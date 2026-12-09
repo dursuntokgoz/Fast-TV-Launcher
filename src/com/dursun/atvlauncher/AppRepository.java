@@ -1,0 +1,260 @@
+package com.dursun.atvlauncher;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public class AppRepository {
+    private static final String PREFS_NAME = "atv_launcher_prefs";
+    private static final String KEY_FAVORITES = "favorites_order";
+    private static final String KEY_HIDDEN = "hidden_packages";
+    private static final String KEY_COLUMNS = "grid_columns";
+    private static final String KEY_THEME = "bg_theme";
+    private static final String KEY_FIRST_RUN = "first_run_seeded";
+
+    private static final String[] DEFAULT_FAVORITES = {
+            "com.livetuner",
+            "com.lagradost.cloudstream3",
+            "com.bp.box",
+            "org.smarttube.stable",
+            "com.google.android.youtube.tv",
+            "com.netflix.ninja"
+    };
+
+    private final Context context;
+    private final PackageManager pm;
+    private final SharedPreferences prefs;
+
+    public AppRepository(Context context) {
+        this.context = context.getApplicationContext();
+        this.pm = this.context.getPackageManager();
+        this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public int getColumns() {
+        return prefs.getInt(KEY_COLUMNS, 5);
+    }
+
+    public void setColumns(int cols) {
+        prefs.edit().putInt(KEY_COLUMNS, Math.max(4, Math.min(6, cols))).apply();
+    }
+
+    public int getThemeIndex() {
+        return prefs.getInt(KEY_THEME, 0);
+    }
+
+    public void setThemeIndex(int index) {
+        prefs.edit().putInt(KEY_THEME, index).apply();
+    }
+
+    public List<String> getFavoriteOrder() {
+        String raw = prefs.getString(KEY_FAVORITES, "");
+        List<String> list = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String s : raw.split(",")) {
+                if (!s.trim().isEmpty()) {
+                    list.add(s.trim());
+                }
+            }
+        }
+        return list;
+    }
+
+    private void saveFavoriteOrder(List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(",");
+            sb.append(list.get(i));
+        }
+        prefs.edit().putString(KEY_FAVORITES, sb.toString()).apply();
+    }
+
+    public Set<String> getHiddenPackages() {
+        return new HashSet<>(prefs.getStringSet(KEY_HIDDEN, Collections.<String>emptySet()));
+    }
+
+    public void hidePackage(String pkg) {
+        Set<String> hidden = getHiddenPackages();
+        hidden.add(pkg);
+        prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
+        List<String> favs = getFavoriteOrder();
+        if (favs.remove(pkg)) {
+            saveFavoriteOrder(favs);
+        }
+    }
+
+    public void unhidePackage(String pkg) {
+        Set<String> hidden = getHiddenPackages();
+        hidden.remove(pkg);
+        prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
+    }
+
+    public void toggleFavorite(String pkg) {
+        List<String> favs = getFavoriteOrder();
+        if (favs.contains(pkg)) {
+            favs.remove(pkg);
+        } else {
+            favs.add(pkg);
+        }
+        saveFavoriteOrder(favs);
+    }
+
+    public void moveFavorite(String pkg, int delta) {
+        List<String> favs = getFavoriteOrder();
+        int idx = favs.indexOf(pkg);
+        if (idx < 0) return;
+        int target = idx + delta;
+        if (target < 0 || target >= favs.size()) return;
+        Collections.swap(favs, idx, target);
+        saveFavoriteOrder(favs);
+    }
+
+    public void clearHidden() {
+        prefs.edit().putStringSet(KEY_HIDDEN, Collections.<String>emptySet()).apply();
+    }
+
+    public Map<String, AppItem> loadAllAppsMap() {
+        Map<String, ResolveInfo> leanbackMap = new LinkedHashMap<>();
+        Map<String, ResolveInfo> standardMap = new LinkedHashMap<>();
+
+        Intent leanbackIntent = new Intent(Intent.ACTION_MAIN);
+        leanbackIntent.addCategory("android.intent.category.LEANBACK_LAUNCHER");
+        for (ResolveInfo ri : pm.queryIntentActivities(leanbackIntent, 0)) {
+            if (ri.activityInfo != null) {
+                leanbackMap.put(ri.activityInfo.packageName, ri);
+            }
+        }
+
+        Intent mainIntent = new Intent(Intent.ACTION_MAIN);
+        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
+            if (ri.activityInfo != null) {
+                standardMap.put(ri.activityInfo.packageName, ri);
+            }
+        }
+
+        Set<String> allPackages = new HashSet<>();
+        allPackages.addAll(leanbackMap.keySet());
+        allPackages.addAll(standardMap.keySet());
+        allPackages.remove(context.getPackageName());
+
+        if (!prefs.getBoolean(KEY_FIRST_RUN, false)) {
+            List<String> initialFavs = new ArrayList<>();
+            for (String def : DEFAULT_FAVORITES) {
+                if (allPackages.contains(def)) {
+                    initialFavs.add(def);
+                }
+            }
+            saveFavoriteOrder(initialFavs);
+            prefs.edit().putBoolean(KEY_FIRST_RUN, true).apply();
+        }
+
+        Set<String> favSet = new HashSet<>(getFavoriteOrder());
+        Map<String, AppItem> result = new HashMap<>();
+
+        for (String pkg : allPackages) {
+            boolean isLeanback = leanbackMap.containsKey(pkg);
+            ResolveInfo ri = isLeanback ? leanbackMap.get(pkg) : standardMap.get(pkg);
+            if (ri == null || ri.activityInfo == null) continue;
+
+            CharSequence labelCs = ri.loadLabel(pm);
+            String label = labelCs != null ? labelCs.toString() : pkg;
+
+            Intent launch = null;
+            if (isLeanback) {
+                launch = pm.getLeanbackLaunchIntentForPackage(pkg);
+            }
+            if (launch == null) {
+                launch = pm.getLaunchIntentForPackage(pkg);
+            }
+            if (launch == null) {
+                launch = new Intent(Intent.ACTION_MAIN);
+                launch.setClassName(pkg, ri.activityInfo.name);
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            Drawable banner = null;
+            try {
+                banner = ri.activityInfo.loadBanner(pm);
+                if (banner == null) {
+                    banner = pm.getApplicationBanner(pkg);
+                }
+            } catch (Exception ignored) {}
+
+            Drawable icon = null;
+            try {
+                icon = ri.loadIcon(pm);
+            } catch (Exception ignored) {}
+
+            result.put(pkg, new AppItem(
+                    pkg,
+                    label,
+                    launch,
+                    banner,
+                    icon,
+                    isLeanback,
+                    favSet.contains(pkg)
+            ));
+        }
+
+        return result;
+    }
+
+    public List<AppItem> getFavorites(Map<String, AppItem> allMap) {
+        Set<String> hidden = getHiddenPackages();
+        List<AppItem> favs = new ArrayList<>();
+        for (String pkg : getFavoriteOrder()) {
+            if (!hidden.contains(pkg) && allMap.containsKey(pkg)) {
+                favs.add(allMap.get(pkg));
+            }
+        }
+        return favs;
+    }
+
+    public List<AppItem> getVisibleApps(Map<String, AppItem> allMap) {
+        Set<String> hidden = getHiddenPackages();
+        List<AppItem> list = new ArrayList<>();
+        for (AppItem item : allMap.values()) {
+            if (!hidden.contains(item.packageName)) {
+                list.add(item);
+            }
+        }
+        Collections.sort(list, new Comparator<AppItem>() {
+            @Override
+            public int compare(AppItem a, AppItem b) {
+                return a.label.compareToIgnoreCase(b.label);
+            }
+        });
+        return list;
+    }
+
+    public List<AppItem> getHiddenAppItems(Map<String, AppItem> allMap) {
+        Set<String> hidden = getHiddenPackages();
+        List<AppItem> list = new ArrayList<>();
+        for (String pkg : hidden) {
+            if (allMap.containsKey(pkg)) {
+                list.add(allMap.get(pkg));
+            }
+        }
+        Collections.sort(list, new Comparator<AppItem>() {
+            @Override
+            public int compare(AppItem a, AppItem b) {
+                return a.label.compareToIgnoreCase(b.label);
+            }
+        });
+        return list;
+    }
+}
