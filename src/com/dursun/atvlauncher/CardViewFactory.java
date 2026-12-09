@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -34,11 +35,11 @@ public final class CardViewFactory {
             final CardCallbacks callbacks) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
-        final int cornerRadiusPx = Math.round(10 * density);
+        final int cornerRadiusPx = Math.round(12 * density);
 
         final FrameLayout card = new FrameLayout(ctx);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cardWidthPx, cardHeightPx);
-        int margin = Math.round(7 * density);
+        int margin = Math.round(6 * density);
         params.setMargins(margin, margin, margin, margin);
         card.setLayoutParams(params);
         card.setFocusable(true);
@@ -62,81 +63,47 @@ public final class CardViewFactory {
         int baseColor = pickCardColor(item.packageName);
         GradientDrawable cardBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{baseColor, darken(baseColor, 0.55f)});
+                new int[]{withAlpha(baseColor, 210), withAlpha(darken(baseColor, 0.50f), 225)});
         cardBg.setCornerRadius(cornerRadiusPx);
         content.setBackground(cardBg);
 
-        if (item.banner != null) {
-            ImageView bannerView = new ImageView(ctx);
-            bannerView.setLayoutParams(new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            bannerView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            bannerView.setImageDrawable(item.banner);
-            content.addView(bannerView);
+        // Icon + App Name below icon
+        LinearLayout iconLayout = new LinearLayout(ctx);
+        iconLayout.setOrientation(LinearLayout.VERTICAL);
+        iconLayout.setGravity(Gravity.CENTER);
+        iconLayout.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        int pad = Math.round(8 * density);
+        iconLayout.setPadding(pad, pad, pad, pad);
 
-            // Subtle bottom label bar shown on focus
-            final TextView bannerLabel = new TextView(ctx);
-            FrameLayout.LayoutParams lblParams = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM);
-            bannerLabel.setLayoutParams(lblParams);
-            bannerLabel.setPadding(
-                    Math.round(10 * density),
-                    Math.round(14 * density),
-                    Math.round(10 * density),
-                    Math.round(6 * density));
-            bannerLabel.setText(item.label);
-            bannerLabel.setTextColor(Color.WHITE);
-            bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            bannerLabel.setTypeface(Typeface.DEFAULT_BOLD);
-            bannerLabel.setMaxLines(1);
-            bannerLabel.setEllipsize(TextUtils.TruncateAt.END);
-            bannerLabel.setBackground(new GradientDrawable(
-                    GradientDrawable.Orientation.BOTTOM_TOP,
-                    new int[]{0xD9000000, 0x00000000}));
-            bannerLabel.setAlpha(0f);
-            content.addView(bannerLabel);
-            card.setTag(bannerLabel);
-        } else {
-            LinearLayout iconLayout = new LinearLayout(ctx);
-            iconLayout.setOrientation(LinearLayout.VERTICAL);
-            iconLayout.setGravity(Gravity.CENTER);
-            iconLayout.setLayoutParams(new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            int pad = Math.round(8 * density);
-            iconLayout.setPadding(pad, pad, pad, pad);
-
-            ImageView iconView = new ImageView(ctx);
-            int iconSize = Math.round(cardHeightPx * 0.48f);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
-            iconView.setLayoutParams(iconParams);
-            iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (item.icon != null) {
-                iconView.setImageDrawable(item.icon);
-            }
-            iconLayout.addView(iconView);
-
-            TextView titleView = new TextView(ctx);
-            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            titleParams.topMargin = Math.round(6 * density);
-            titleView.setLayoutParams(titleParams);
-            titleView.setGravity(Gravity.CENTER);
-            titleView.setText(item.label);
-            titleView.setTextColor(0xFFF1F5F9);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            titleView.setTypeface(Typeface.DEFAULT_BOLD);
-            titleView.setMaxLines(1);
-            titleView.setEllipsize(TextUtils.TruncateAt.END);
-            iconLayout.addView(titleView);
-
-            content.addView(iconLayout);
+        ImageView iconView = new ImageView(ctx);
+        int iconSize = Math.round(cardHeightPx * 0.50f);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
+        iconView.setLayoutParams(iconParams);
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Drawable displayIcon = item.icon != null ? item.icon : item.banner;
+        if (displayIcon != null) {
+            iconView.setImageDrawable(displayIcon);
         }
+        iconLayout.addView(iconView);
 
+        TextView titleView = new TextView(ctx);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleParams.topMargin = Math.round(6 * density);
+        titleView.setLayoutParams(titleParams);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setText(item.label);
+        titleView.setTextColor(0xFFF8FAFC);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setMaxLines(1);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        iconLayout.addView(titleView);
+
+        content.addView(iconLayout);
         card.addView(content);
 
         // Focus ring overlay
@@ -159,10 +126,6 @@ public final class CardViewFactory {
                 v.animate().scaleX(targetScale).scaleY(targetScale).setDuration(110).start();
                 v.setElevation(hasFocus ? 14 * density : 2 * density);
                 focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(110).start();
-                Object tag = v.getTag();
-                if (tag instanceof View) {
-                    ((View) tag).animate().alpha(hasFocus ? 1f : 0f).setDuration(110).start();
-                }
             }
         });
 
@@ -215,5 +178,9 @@ public final class CardViewFactory {
         int g = Math.round(Color.green(color) * factor);
         int b = Math.round(Color.blue(color) * factor);
         return Color.rgb(r, g, b);
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
     }
 }

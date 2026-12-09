@@ -45,7 +45,7 @@ public class AppRepository {
     }
 
     public int getColumns() {
-        return prefs.getInt(KEY_COLUMNS, 5);
+        return prefs.getInt(KEY_COLUMNS, 6);
     }
 
     public void setColumns(int cols) {

@@ -15,6 +15,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
@@ -34,6 +35,8 @@ import java.util.Map;
 
 public class MainActivity extends Activity implements CardViewFactory.CardCallbacks {
 
+    private static final long DOUBLE_HOME_WINDOW_MS = 900L;
+
     private static final int[][] THEMES = {
             {0xFF0F172A, 0xFF1E293B, 0xFF0B1120}, // Midnight Slate
             {0xFF0A192F, 0xFF112240, 0xFF020C1B}, // Deep Ocean
@@ -50,10 +53,17 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
     private AppRepository repository;
     private LinearLayout rootLayout;
-    private LinearLayout sectionsContainer;
-    private ScrollView scrollView;
+    private LinearLayout homeDockContainer;
+    private LinearLayout allAppsContainer;
+    private ScrollView allAppsScrollView;
+    private View homeSpacer;
     private TextView netStatusView;
-    private View firstCardFocusTarget;
+    private TextView allAppsBtn;
+    private View firstHomeFocusTarget;
+    private View firstDrawerFocusTarget;
+
+    private boolean isAllAppsOpen = false;
+    private long lastHomeIntentMs = 0L;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -68,6 +78,27 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         repository = new AppRepository(this);
         buildUi();
         reloadApps();
+        setStage(false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+
+        if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            long now = SystemClock.uptimeMillis();
+            if (isAllAppsOpen) {
+                setStage(false);
+                lastHomeIntentMs = 0L;
+            } else if (now - lastHomeIntentMs <= DOUBLE_HOME_WINDOW_MS) {
+                setStage(true);
+                lastHomeIntentMs = 0L;
+            } else {
+                lastHomeIntentMs = now;
+            }
+        }
     }
 
     @Override
@@ -101,11 +132,38 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
     @Override
     public void onBackPressed() {
-        if (scrollView != null) {
-            scrollView.smoothScrollTo(0, 0);
+        if (isAllAppsOpen) {
+            setStage(false);
+            return;
         }
-        if (firstCardFocusTarget != null) {
-            firstCardFocusTarget.requestFocus();
+        if (firstHomeFocusTarget != null) {
+            firstHomeFocusTarget.requestFocus();
+        }
+    }
+
+    private void setStage(boolean openAllApps) {
+        isAllAppsOpen = openAllApps;
+        if (openAllApps) {
+            homeSpacer.setVisibility(View.GONE);
+            homeDockContainer.setVisibility(View.GONE);
+            allAppsScrollView.setVisibility(View.VISIBLE);
+            allAppsScrollView.scrollTo(0, 0);
+            if (allAppsBtn != null) {
+                allAppsBtn.setText("Ana Ekran");
+            }
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.requestFocus();
+            }
+        } else {
+            allAppsScrollView.setVisibility(View.GONE);
+            homeSpacer.setVisibility(View.VISIBLE);
+            homeDockContainer.setVisibility(View.VISIBLE);
+            if (allAppsBtn != null) {
+                allAppsBtn.setText("Tum Uygulamalar");
+            }
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.requestFocus();
+            }
         }
     }
 
@@ -119,6 +177,8 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         rootLayout.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        rootLayout.setClipChildren(false);
+        rootLayout.setClipToPadding(false);
         applyThemeBackground();
 
         // Top Bar
@@ -129,13 +189,11 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         topBar.setClipChildren(false);
         topBar.setClipToPadding(false);
 
-        // Left action pills
         LinearLayout leftActions = new LinearLayout(this);
         leftActions.setOrientation(LinearLayout.HORIZONTAL);
         leftActions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        leftActions.setLayoutParams(leftParams);
+        leftActions.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView assistantBtn = createTopPillButton("Sesli Asistan", density);
         assistantBtn.setOnClickListener(new View.OnClickListener() {
@@ -146,9 +204,18 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         });
         leftActions.addView(assistantBtn);
 
+        allAppsBtn = createTopPillButton("Tum Uygulamalar", density);
+        ((LinearLayout.LayoutParams) allAppsBtn.getLayoutParams()).leftMargin = Math.round(12 * density);
+        allAppsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setStage(!isAllAppsOpen);
+            }
+        });
+        leftActions.addView(allAppsBtn);
+
         TextView settingsBtn = createTopPillButton("Ayarlar", density);
-        LinearLayout.LayoutParams setParams = (LinearLayout.LayoutParams) settingsBtn.getLayoutParams();
-        setParams.leftMargin = Math.round(12 * density);
+        ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(12 * density);
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -194,23 +261,37 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
         rootLayout.addView(topBar);
 
-        // Scrollable grid body
-        scrollView = new ScrollView(this);
-        scrollView.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        scrollView.setVerticalScrollBarEnabled(false);
-        scrollView.setClipChildren(false);
-        scrollView.setClipToPadding(false);
+        // Stage 1 Spacer (pushes favorites dock to the bottom)
+        homeSpacer = new View(this);
+        homeSpacer.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        rootLayout.addView(homeSpacer);
 
-        sectionsContainer = new LinearLayout(this);
-        sectionsContainer.setOrientation(LinearLayout.VERTICAL);
-        sectionsContainer.setPadding(padH, Math.round(6 * density), padH, Math.round(32 * density));
-        sectionsContainer.setClipChildren(false);
-        sectionsContainer.setClipToPadding(false);
+        // Stage 1 Bottom Dock (6-column Favorites at the bottom)
+        homeDockContainer = new LinearLayout(this);
+        homeDockContainer.setOrientation(LinearLayout.VERTICAL);
+        homeDockContainer.setPadding(padH, Math.round(8 * density), padH, Math.round(24 * density));
+        homeDockContainer.setClipChildren(false);
+        homeDockContainer.setClipToPadding(false);
+        rootLayout.addView(homeDockContainer);
 
-        scrollView.addView(sectionsContainer);
-        rootLayout.addView(scrollView);
+        // Stage 2 All Apps Grid (scrollable side-by-side & top-to-bottom)
+        allAppsScrollView = new ScrollView(this);
+        allAppsScrollView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        allAppsScrollView.setVerticalScrollBarEnabled(false);
+        allAppsScrollView.setClipChildren(false);
+        allAppsScrollView.setClipToPadding(false);
+        allAppsScrollView.setVisibility(View.GONE);
+
+        allAppsContainer = new LinearLayout(this);
+        allAppsContainer.setOrientation(LinearLayout.VERTICAL);
+        allAppsContainer.setPadding(padH, Math.round(6 * density), padH, Math.round(32 * density));
+        allAppsContainer.setClipChildren(false);
+        allAppsContainer.setClipToPadding(false);
+
+        allAppsScrollView.addView(allAppsContainer);
+        rootLayout.addView(allAppsScrollView);
 
         setContentView(rootLayout);
         updateNetworkStatus();
@@ -292,9 +373,11 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
     }
 
     private void reloadApps() {
-        if (sectionsContainer == null) return;
-        sectionsContainer.removeAllViews();
-        firstCardFocusTarget = null;
+        if (homeDockContainer == null || allAppsContainer == null) return;
+        homeDockContainer.removeAllViews();
+        allAppsContainer.removeAllViews();
+        firstHomeFocusTarget = null;
+        firstDrawerFocusTarget = null;
 
         Map<String, AppItem> allMap = repository.loadAllAppsMap();
         List<AppItem> favorites = repository.getFavorites(allMap);
@@ -302,49 +385,68 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float density = dm.density;
-        int cols = repository.getColumns();
-        int totalMarginPerCard = Math.round(14 * density);
         int horizontalPadding = Math.round(64 * density);
         int usableWidth = dm.widthPixels - horizontalPadding;
-        int cardWidth = (usableWidth / cols) - totalMarginPerCard;
-        int cardHeight = Math.round(cardWidth * 0.5625f); // 16:9 ATV card ratio
+        int totalMarginPerCard = Math.round(12 * density);
 
-        if (!favorites.isEmpty()) {
-            addSectionTitle("Favoriler", density);
-            addAppRows(favorites, cols, cardWidth, cardHeight, density);
+        // Stage 1: Bottom 6-column Favorites Dock
+        int homeCols = 6;
+        int homeCardW = (usableWidth / homeCols) - totalMarginPerCard;
+        int homeCardH = Math.round(homeCardW * 0.72f);
+
+        addSectionTitle(homeDockContainer, "Favoriler  (Tum uygulamalar icin Home tusuna 2 kez basin)", density);
+        if (favorites.isEmpty()) {
+            TextView emptyHint = new TextView(this);
+            emptyHint.setText("Henuz favori eklenmedi. Tum Uygulamalar'da bir ikona uzun basip favorilere ekleyin.");
+            emptyHint.setTextColor(0xFF94A3B8);
+            emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            emptyHint.setPadding(Math.round(6 * density), Math.round(8 * density), 0, Math.round(8 * density));
+            homeDockContainer.addView(emptyHint);
+            firstHomeFocusTarget = allAppsBtn;
+        } else {
+            firstHomeFocusTarget = addAppRows(homeDockContainer, favorites, homeCols, homeCardW, homeCardH, density);
         }
 
-        addSectionTitle("Tum Uygulamalar (" + allApps.size() + ")", density);
-        addAppRows(allApps, cols, cardWidth, cardHeight, density);
+        // Stage 2: Full All-Apps Grid
+        int drawerCols = repository.getColumns();
+        int drawerCardW = (usableWidth / drawerCols) - totalMarginPerCard;
+        int drawerCardH = Math.round(drawerCardW * 0.72f);
 
-        if (firstCardFocusTarget != null) {
-            firstCardFocusTarget.requestFocus();
+        addSectionTitle(allAppsContainer, "Tum Uygulamalar (" + allApps.size() + ")", density);
+        firstDrawerFocusTarget = addAppRows(allAppsContainer, allApps, drawerCols, drawerCardW, drawerCardH, density);
+
+        if (isAllAppsOpen && firstDrawerFocusTarget != null) {
+            firstDrawerFocusTarget.requestFocus();
+        } else if (!isAllAppsOpen && firstHomeFocusTarget != null) {
+            firstHomeFocusTarget.requestFocus();
         }
     }
 
-    private void addSectionTitle(String title, float density) {
+    private void addSectionTitle(LinearLayout parent, String title, float density) {
         TextView tv = new TextView(this);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        p.topMargin = Math.round(12 * density);
+        p.topMargin = Math.round(6 * density);
         p.bottomMargin = Math.round(6 * density);
-        p.leftMargin = Math.round(7 * density);
+        p.leftMargin = Math.round(6 * density);
         tv.setLayoutParams(p);
         tv.setText(title);
         tv.setTextColor(0xFFCBD5E1);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        sectionsContainer.addView(tv);
+        parent.addView(tv);
     }
 
-    private void addAppRows(
+    private View addAppRows(
+            LinearLayout parent,
             List<AppItem> items,
             int cols,
             int cardWidth,
             int cardHeight,
             float density) {
 
+        View firstCard = null;
         LinearLayout currentRow = null;
         for (int i = 0; i < items.size(); i++) {
             if (i % cols == 0) {
@@ -357,14 +459,15 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                         ViewGroup.LayoutParams.WRAP_CONTENT);
                 rp.bottomMargin = Math.round(4 * density);
                 currentRow.setLayoutParams(rp);
-                sectionsContainer.addView(currentRow);
+                parent.addView(currentRow);
             }
             View card = CardViewFactory.createCard(this, items.get(i), cardWidth, cardHeight, this);
-            if (firstCardFocusTarget == null) {
-                firstCardFocusTarget = card;
+            if (firstCard == null) {
+                firstCard = card;
             }
             currentRow.addView(card);
         }
+        return firstCard;
     }
 
     @Override
@@ -459,7 +562,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
     private void openLauncherSettings() {
         String[] items = {
-                "Sutun Sayisi: " + repository.getColumns() + " (Degistir: 4 / 5 / 6)",
+                "Tum Uygulamalar Sutun Sayisi: " + repository.getColumns() + " (Degistir: 4 / 5 / 6)",
                 "Arka Plan Temasi: " + THEME_NAMES[repository.getThemeIndex() % THEME_NAMES.length],
                 "Gizlenen Uygulamalari Yonet",
                 "TV Sistem Ayarlarini Ac"
