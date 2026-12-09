@@ -122,8 +122,9 @@ public final class OttWidgetFactory {
                 Math.round(24 * density),
                 Math.round(8 * density));
 
-        int tileW = Math.round(188 * density);
-        int tileH = Math.round(106 * density);
+        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+        int tileH = Math.round(screenH * 0.19f);
+        int tileW = Math.round(tileH * 1.72f);
 
         // 1. Live TvContract channels (if available on TV)
         if (liveChannels != null) {
@@ -138,7 +139,7 @@ public final class OttWidgetFactory {
         }
 
         // 3. "+ Ekle" management card at end of strip
-        strip.addView(createAddCard(ctx, hsv, Math.round(112 * density), tileH, density, callbacks));
+        strip.addView(createAddCard(ctx, hsv, Math.round(tileH * 1.05f), tileH, density, callbacks));
 
         hsv.addView(strip);
         section.addView(hsv);
