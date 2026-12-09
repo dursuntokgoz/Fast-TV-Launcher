@@ -24,7 +24,9 @@ public class AppRepository {
     private static final String KEY_COLUMNS = "grid_columns";
     private static final String KEY_THEME = "bg_theme";
     private static final String KEY_FIRST_RUN = "first_run_seeded";
-    private static final String KEY_WIDGET_CHANNELS = "widget_tv_channels";
+    private static final String KEY_WIDGET_OTT = "widget_ott_channels";
+    private static final String KEY_OTT_ORDER = "ott_channels_order";
+    private static final String KEY_OTT_SEEDED = "ott_seeded";
     private static final String KEY_WIDGET_SYSINFO = "widget_sys_info";
     private static final String KEY_APPWIDGET_ID = "bound_appwidget_id";
 
@@ -35,6 +37,24 @@ public class AppRepository {
             "org.smarttube.stable",
             "com.google.android.youtube.tv",
             "com.netflix.ninja"
+    };
+
+    private static final String[] DEFAULT_OTT_PACKAGES = {
+            "com.livetuner",
+            "org.droidtv.playtv",
+            "com.mediatek.wwtv.tvcenter",
+            "com.bp.box",
+            "com.lagradost.cloudstream3",
+            "org.smarttube.stable",
+            "com.google.android.youtube.tv",
+            "com.netflix.ninja",
+            "com.amazon.amazonvideo.livingroom",
+            "com.disney.disneyplus",
+            "com.tvplus.app",
+            "com.tabii.tv",
+            "com.wbd.stream",
+            "com.spotify.tv.android",
+            "com.plexapp.android"
     };
 
     private final Context context;
@@ -63,12 +83,12 @@ public class AppRepository {
         prefs.edit().putInt(KEY_THEME, index).apply();
     }
 
-    public boolean isTvChannelsWidgetEnabled() {
-        return prefs.getBoolean(KEY_WIDGET_CHANNELS, true);
+    public boolean isOttWidgetEnabled() {
+        return prefs.getBoolean(KEY_WIDGET_OTT, true);
     }
 
-    public void setTvChannelsWidgetEnabled(boolean enabled) {
-        prefs.edit().putBoolean(KEY_WIDGET_CHANNELS, enabled).apply();
+    public void setOttWidgetEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WIDGET_OTT, enabled).apply();
     }
 
     public boolean isSysInfoWidgetEnabled() {
@@ -87,8 +107,8 @@ public class AppRepository {
         prefs.edit().putInt(KEY_APPWIDGET_ID, id).apply();
     }
 
-    public List<String> getFavoriteOrder() {
-        String raw = prefs.getString(KEY_FAVORITES, "");
+    private List<String> parseCsv(String key) {
+        String raw = prefs.getString(key, "");
         List<String> list = new ArrayList<>();
         if (raw != null && !raw.isEmpty()) {
             for (String s : raw.split(",")) {
@@ -100,13 +120,21 @@ public class AppRepository {
         return list;
     }
 
-    private void saveFavoriteOrder(List<String> list) {
+    private void saveCsv(String key, List<String> list) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < list.size(); i++) {
             if (i > 0) sb.append(",");
             sb.append(list.get(i));
         }
-        prefs.edit().putString(KEY_FAVORITES, sb.toString()).apply();
+        prefs.edit().putString(key, sb.toString()).apply();
+    }
+
+    public List<String> getFavoriteOrder() {
+        return parseCsv(KEY_FAVORITES);
+    }
+
+    public List<String> getOttChannelOrder() {
+        return parseCsv(KEY_OTT_ORDER);
     }
 
     public Set<String> getHiddenPackages() {
@@ -119,7 +147,7 @@ public class AppRepository {
         prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
         List<String> favs = getFavoriteOrder();
         if (favs.remove(pkg)) {
-            saveFavoriteOrder(favs);
+            saveCsv(KEY_FAVORITES, favs);
         }
     }
 
@@ -136,7 +164,7 @@ public class AppRepository {
         } else {
             favs.add(pkg);
         }
-        saveFavoriteOrder(favs);
+        saveCsv(KEY_FAVORITES, favs);
     }
 
     public void moveFavorite(String pkg, int delta) {
@@ -146,7 +174,27 @@ public class AppRepository {
         int target = idx + delta;
         if (target < 0 || target >= favs.size()) return;
         Collections.swap(favs, idx, target);
-        saveFavoriteOrder(favs);
+        saveCsv(KEY_FAVORITES, favs);
+    }
+
+    public void toggleOttChannel(String pkg) {
+        List<String> ott = getOttChannelOrder();
+        if (ott.contains(pkg)) {
+            ott.remove(pkg);
+        } else {
+            ott.add(pkg);
+        }
+        saveCsv(KEY_OTT_ORDER, ott);
+    }
+
+    public void moveOttChannel(String pkg, int delta) {
+        List<String> ott = getOttChannelOrder();
+        int idx = ott.indexOf(pkg);
+        if (idx < 0) return;
+        int target = idx + delta;
+        if (target < 0 || target >= ott.size()) return;
+        Collections.swap(ott, idx, target);
+        saveCsv(KEY_OTT_ORDER, ott);
     }
 
     public void clearHidden() {
@@ -178,20 +226,7 @@ public class AppRepository {
         allPackages.addAll(standardMap.keySet());
         allPackages.remove(context.getPackageName());
 
-        if (!prefs.getBoolean(KEY_FIRST_RUN, false)) {
-            List<String> initialFavs = new ArrayList<>();
-            for (String def : DEFAULT_FAVORITES) {
-                if (allPackages.contains(def)) {
-                    initialFavs.add(def);
-                }
-            }
-            saveFavoriteOrder(initialFavs);
-            prefs.edit().putBoolean(KEY_FIRST_RUN, true).apply();
-        }
-
-        Set<String> favSet = new HashSet<>(getFavoriteOrder());
         Map<String, AppItem> result = new HashMap<>();
-
         for (String pkg : allPackages) {
             boolean isLeanback = leanbackMap.containsKey(pkg);
             ResolveInfo ri = isLeanback ? leanbackMap.get(pkg) : standardMap.get(pkg);
@@ -233,8 +268,49 @@ public class AppRepository {
                     banner,
                     icon,
                     isLeanback,
-                    favSet.contains(pkg)
+                    false
             ));
+        }
+
+        // Seed favorites on first run
+        if (!prefs.getBoolean(KEY_FIRST_RUN, false)) {
+            List<String> initialFavs = new ArrayList<>();
+            for (String def : DEFAULT_FAVORITES) {
+                if (result.containsKey(def)) {
+                    initialFavs.add(def);
+                }
+            }
+            if (initialFavs.isEmpty()) {
+                List<AppItem> sorted = getVisibleApps(result);
+                for (int i = 0; i < Math.min(6, sorted.size()); i++) {
+                    initialFavs.add(sorted.get(i).packageName);
+                }
+            }
+            saveCsv(KEY_FAVORITES, initialFavs);
+            prefs.edit().putBoolean(KEY_FIRST_RUN, true).apply();
+        }
+
+        // Seed OTT channels on first run
+        if (!prefs.getBoolean(KEY_OTT_SEEDED, false)) {
+            List<String> initialOtt = new ArrayList<>();
+            for (String def : DEFAULT_OTT_PACKAGES) {
+                if (result.containsKey(def)) {
+                    initialOtt.add(def);
+                }
+            }
+            if (initialOtt.isEmpty()) {
+                List<AppItem> sorted = getVisibleApps(result);
+                for (int i = 0; i < Math.min(8, sorted.size()); i++) {
+                    initialOtt.add(sorted.get(i).packageName);
+                }
+            }
+            saveCsv(KEY_OTT_ORDER, initialOtt);
+            prefs.edit().putBoolean(KEY_OTT_SEEDED, true).apply();
+        }
+
+        Set<String> favSet = new HashSet<>(getFavoriteOrder());
+        for (AppItem item : result.values()) {
+            item.isFavorite = favSet.contains(item.packageName);
         }
 
         return result;
@@ -249,6 +325,16 @@ public class AppRepository {
             }
         }
         return favs;
+    }
+
+    public List<AppItem> getOttChannelApps(Map<String, AppItem> allMap) {
+        List<AppItem> ott = new ArrayList<>();
+        for (String pkg : getOttChannelOrder()) {
+            if (allMap.containsKey(pkg)) {
+                ott.add(allMap.get(pkg));
+            }
+        }
+        return ott;
     }
 
     public List<AppItem> getVisibleApps(Map<String, AppItem> allMap) {

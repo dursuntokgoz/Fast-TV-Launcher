@@ -38,7 +38,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-public class MainActivity extends Activity implements CardViewFactory.CardCallbacks {
+public class MainActivity extends Activity implements CardViewFactory.CardCallbacks, OttWidgetFactory.OttCallbacks {
 
     private static final long DOUBLE_HOME_WINDOW_MS = 1200L;
     private static final DecelerateInterpolator STAGE_INTERPOLATOR = new DecelerateInterpolator(1.8f);
@@ -537,10 +537,16 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         netIconView.setColorFilter(0xFFEF4444);
     }
 
+    private Map<String, AppItem> cachedAppsMap;
+
     private void reloadWidgets() {
         if (widgetAreaContainer == null) return;
         widgetAreaContainer.removeAllViews();
         float density = getResources().getDisplayMetrics().density;
+
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap();
+        }
 
         if (repository.isSysInfoWidgetEnabled()) {
             widgetAreaContainer.addView(TvChannelWidgetHelper.buildSystemStatusWidget(this, density));
@@ -553,10 +559,12 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
             }
         }
 
-        if (repository.isTvChannelsWidgetEnabled()) {
-            View chWidget = TvChannelWidgetHelper.buildChannelsWidget(this, density);
-            if (chWidget != null) {
-                widgetAreaContainer.addView(chWidget);
+        if (repository.isOttWidgetEnabled()) {
+            List<AppItem> ottApps = repository.getOttChannelApps(cachedAppsMap);
+            List<TvChannelWidgetHelper.ChannelItem> liveCh = TvChannelWidgetHelper.loadOnlyLiveTvChannels(this, 8);
+            View ottWidget = OttWidgetFactory.buildOttWidget(this, ottApps, liveCh, density, this);
+            if (ottWidget != null) {
+                widgetAreaContainer.addView(ottWidget);
             }
         }
     }
@@ -568,7 +576,9 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         firstHomeFocusTarget = null;
         firstDrawerFocusTarget = null;
 
-        Map<String, AppItem> allMap = repository.loadAllAppsMap();
+        cachedAppsMap = repository.loadAllAppsMap();
+        Map<String, AppItem> allMap = cachedAppsMap;
+        reloadWidgets();
         List<AppItem> favorites = repository.getFavorites(allMap);
         List<AppItem> allApps = repository.getVisibleApps(allMap);
 
@@ -837,13 +847,77 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                 });
     }
 
+    @Override
+    public void onOttAppClick(AppItem item) {
+        onAppClick(item);
+    }
+
+    @Override
+    public void onOttAppOptions(final AppItem item) {
+        List<String> options = Arrays.asList(
+                "OTT Şeridinde Sola Taşı",
+                "OTT Şeridinde Sağa Taşı",
+                "OTT Şeridinden Kaldır"
+        );
+        TvDialogHelper.showListDialog(
+                this,
+                item.label,
+                "OTT Kanal Yönetimi",
+                options,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (which == 0) {
+                            repository.moveOttChannel(item.packageName, -1);
+                        } else if (which == 1) {
+                            repository.moveOttChannel(item.packageName, 1);
+                        } else if (which == 2) {
+                            repository.toggleOttChannel(item.packageName);
+                        }
+                        reloadWidgets();
+                    }
+                });
+    }
+
+    @Override
+    public void onAddOttClick() {
+        openOttChannelPicker();
+    }
+
+    private void openOttChannelPicker() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap();
+        }
+        final List<AppItem> all = repository.getVisibleApps(cachedAppsMap);
+        final List<String> currentOtt = repository.getOttChannelOrder();
+        List<String> labels = new ArrayList<>();
+        for (AppItem a : all) {
+            boolean selected = currentOtt.contains(a.packageName);
+            labels.add((selected ? "✓  " : "+  ") + a.label);
+        }
+
+        TvDialogHelper.showListDialog(
+                this,
+                "OTT Kanallarını Düzenle",
+                "Ana sayfadaki kaydırılabilir şeride ekleyin veya çıkarın",
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        repository.toggleOttChannel(all.get(index).packageName);
+                        reloadWidgets();
+                    }
+                });
+    }
+
     private void openWidgetSettings() {
-        boolean chOn = repository.isTvChannelsWidgetEnabled();
+        boolean ottOn = repository.isOttWidgetEnabled();
         boolean sysOn = repository.isSysInfoWidgetEnabled();
         boolean hasAppWidget = repository.getSavedAppWidgetId() != -1;
 
         List<String> items = new ArrayList<>();
-        items.add("TV Kanalları Widget'ı: " + (chOn ? "Açık" : "Kapalı"));
+        items.add("OTT & TV Kanalları Widget'ı: " + (ottOn ? "Açık" : "Kapalı"));
+        items.add("OTT Kanallarını Düzenle (Ekle / Çıkar)");
         items.add("Sistem Bilgisi (RAM/Depolama): " + (sysOn ? "Açık" : "Kapalı"));
         items.add("Android Widget Ekle (AppWidget)");
         if (hasAppWidget) {
@@ -859,14 +933,16 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                     @Override
                     public void onSelect(int which) {
                         if (which == 0) {
-                            repository.setTvChannelsWidgetEnabled(!repository.isTvChannelsWidgetEnabled());
+                            repository.setOttWidgetEnabled(!repository.isOttWidgetEnabled());
                             reloadWidgets();
                         } else if (which == 1) {
+                            openOttChannelPicker();
+                        } else if (which == 2) {
                             repository.setSysInfoWidgetEnabled(!repository.isSysInfoWidgetEnabled());
                             reloadWidgets();
-                        } else if (which == 2) {
-                            widgetContainer.showWidgetPicker();
                         } else if (which == 3) {
+                            widgetContainer.showWidgetPicker();
+                        } else if (which == 4) {
                             widgetContainer.removeCurrentWidget();
                             reloadWidgets();
                             Toast.makeText(MainActivity.this, "Android Widget kaldırıldı", Toast.LENGTH_SHORT).show();

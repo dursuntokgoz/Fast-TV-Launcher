@@ -50,6 +50,51 @@ public final class TvChannelWidgetHelper {
 
     private TvChannelWidgetHelper() {}
 
+    public static List<ChannelItem> loadOnlyLiveTvChannels(Context ctx, int maxCount) {
+        List<ChannelItem> channels = new ArrayList<>();
+        String[] projection = {
+                TvContract.Channels._ID,
+                TvContract.Channels.COLUMN_DISPLAY_NUMBER,
+                TvContract.Channels.COLUMN_DISPLAY_NAME,
+                TvContract.Channels.COLUMN_BROWSABLE
+        };
+
+        Cursor c = null;
+        try {
+            c = ctx.getContentResolver().query(
+                    TvContract.Channels.CONTENT_URI,
+                    projection,
+                    null,
+                    null,
+                    TvContract.Channels._ID + " ASC");
+            if (c != null) {
+                while (c.moveToNext() && channels.size() < maxCount) {
+                    long id = c.getLong(0);
+                    String num = c.getString(1);
+                    String name = c.getString(2);
+                    int browsable = c.isNull(3) ? 1 : c.getInt(3);
+                    if (browsable == 0) continue;
+                    if (name == null || name.trim().isEmpty()) continue;
+
+                    Uri channelUri = TvContract.buildChannelUri(id);
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW, channelUri);
+                    viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    channels.add(new ChannelItem(
+                            id,
+                            num != null ? num.trim() : String.valueOf(channels.size() + 1),
+                            name.trim(),
+                            viewIntent));
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+        return channels;
+    }
+
     public static List<ChannelItem> loadTvChannels(Context ctx, int maxCount) {
         List<ChannelItem> channels = new ArrayList<>();
         String[] projection = {
