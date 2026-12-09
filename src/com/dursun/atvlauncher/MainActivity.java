@@ -138,6 +138,11 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         super.onNewIntent(intent);
         setIntent(intent);
 
+        if (intent != null && intent.getBooleanExtra("open_all_apps", false)) {
+            setStage(true, false);
+            return;
+        }
+
         if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME)) {
             long now = SystemClock.uptimeMillis();

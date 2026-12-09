@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -38,11 +37,11 @@ public final class CardViewFactory {
             final CardCallbacks callbacks) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
-        final int cornerRadiusPx = Math.round(14 * density);
+        final int cornerRadiusPx = Math.round(16 * density);
         final int marginH = Math.round(7 * density);
         final int marginV = Math.round(6 * density);
 
-        // Outer focusable column: frosted glass tile + app name cleanly below
+        // Outer focusable column: large rectangular tile + app name cleanly below
         final LinearLayout wrapper = new LinearLayout(ctx);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -58,13 +57,12 @@ public final class CardViewFactory {
         wrapper.setClickable(true);
         wrapper.setLongClickable(true);
 
-        // Tile container
+        // Rectangular tile container
         final FrameLayout tile = new FrameLayout(ctx);
-        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(tileWidthPx, tileHeightPx);
-        tile.setLayoutParams(tileParams);
-        tile.setElevation(Math.round(2 * density));
+        tile.setLayoutParams(new LinearLayout.LayoutParams(tileWidthPx, tileHeightPx));
+        tile.setElevation(Math.round(3 * density));
 
-        // Clipped frosted surface
+        // Rounded clipped artwork surface
         FrameLayout surface = new FrameLayout(ctx);
         surface.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -77,36 +75,79 @@ public final class CardViewFactory {
             }
         });
 
-        final GradientDrawable normalBg = new GradientDrawable(
+        GradientDrawable baseBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x22FFFFFF, 0x14FFFFFF});
-        normalBg.setCornerRadius(cornerRadiusPx);
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x22FFFFFF);
+                new int[]{0x28FFFFFF, 0x16FFFFFF});
+        baseBg.setCornerRadius(cornerRadiusPx);
+        surface.setBackground(baseBg);
 
-        final GradientDrawable focusBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x38FFFFFF, 0x24FFFFFF});
-        focusBg.setCornerRadius(cornerRadiusPx);
-        focusBg.setStroke(Math.round(2.5f * density), 0xFFF8FAFC);
+        if (item.banner != null) {
+            // Full-bleed rectangular TV banner
+            ImageView bannerView = new ImageView(ctx);
+            bannerView.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            bannerView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            bannerView.setImageDrawable(item.banner);
+            surface.addView(bannerView);
+        } else if (item.icon != null) {
+            // Soft ambient icon backdrop filling the rectangle
+            ImageView backdropView = new ImageView(ctx);
+            backdropView.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            backdropView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            backdropView.setImageDrawable(item.icon);
+            backdropView.setAlpha(0.26f);
+            surface.addView(backdropView);
 
-        surface.setBackground(normalBg);
-
-        // App icon centered cleanly inside the tile
-        ImageView iconView = new ImageView(ctx);
-        int iconSize = Math.round(tileHeightPx * 0.56f);
-        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
-                iconSize, iconSize, Gravity.CENTER);
-        iconView.setLayoutParams(iconParams);
-        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Drawable displayIcon = item.icon != null ? item.icon : item.banner;
-        if (displayIcon != null) {
-            iconView.setImageDrawable(displayIcon);
+            // Large prominent icon centered in the rectangular card
+            ImageView iconView = new ImageView(ctx);
+            int iconSize = Math.round(tileHeightPx * 0.78f);
+            FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
+                    iconSize, iconSize, Gravity.CENTER);
+            iconView.setLayoutParams(iconParams);
+            iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iconView.setImageDrawable(item.icon);
+            surface.addView(iconView);
         }
-        surface.addView(iconView);
+
+        // Soft radial corner/edge fade vignette inside the rounded rectangle
+        final View cornerFade = new View(ctx);
+        cornerFade.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        GradientDrawable fadeDrawable = new GradientDrawable();
+        fadeDrawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        fadeDrawable.setGradientRadius(Math.max(tileWidthPx, tileHeightPx) * 0.68f);
+        fadeDrawable.setGradientCenter(0.5f, 0.5f);
+        fadeDrawable.setColors(new int[]{0x00000000, 0x22090A0E, 0x99090A0E});
+        cornerFade.setBackground(fadeDrawable);
+        surface.addView(cornerFade);
+
+        // Subtle resting hairline border & crisp white focus ring
+        final View borderOverlay = new View(ctx);
+        borderOverlay.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final GradientDrawable normalBorder = new GradientDrawable();
+        normalBorder.setCornerRadius(cornerRadiusPx);
+        normalBorder.setColor(Color.TRANSPARENT);
+        normalBorder.setStroke(Math.max(1, Math.round(1 * density)), 0x24FFFFFF);
+
+        final GradientDrawable focusBorder = new GradientDrawable();
+        focusBorder.setCornerRadius(cornerRadiusPx);
+        focusBorder.setColor(Color.TRANSPARENT);
+        focusBorder.setStroke(Math.round(2.5f * density), 0xFFF8FAFC);
+
+        borderOverlay.setBackground(normalBorder);
+        surface.addView(borderOverlay);
+
         tile.addView(surface);
         wrapper.addView(tile);
 
-        // App name directly below the tile
+        // App name directly below the rectangular tile
         final TextView titleView = new TextView(ctx);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -115,15 +156,14 @@ public final class CardViewFactory {
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
         titleView.setText(item.label);
-        titleView.setTextColor(0xFFA1A1AA);
+        titleView.setTextColor(0xFFB4B8C2);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         titleView.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setShadowLayer(4f, 0f, 1.5f, 0xCC000000);
+        titleView.setShadowLayer(5f, 0f, 1.5f, 0xCC000000);
         wrapper.addView(titleView);
 
-        final FrameLayout surfaceRef = surface;
         wrapper.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
@@ -134,9 +174,10 @@ public final class CardViewFactory {
                         .setDuration(130)
                         .setInterpolator(FOCUS_INTERPOLATOR)
                         .start();
-                tile.setElevation(hasFocus ? Math.round(14 * density) : Math.round(2 * density));
-                surfaceRef.setBackground(hasFocus ? focusBg : normalBg);
-                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFA1A1AA);
+                tile.setElevation(hasFocus ? Math.round(16 * density) : Math.round(3 * density));
+                borderOverlay.setBackground(hasFocus ? focusBorder : normalBorder);
+                cornerFade.animate().alpha(hasFocus ? 0.55f : 1.0f).setDuration(130).start();
+                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFB4B8C2);
                 titleView.setTypeface(hasFocus
                         ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
                         : Typeface.create("sans-serif", Typeface.NORMAL));

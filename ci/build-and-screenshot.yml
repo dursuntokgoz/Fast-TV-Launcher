@@ -1,0 +1,83 @@
+name: Build APK & Capture TV Screenshots
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'screenshots/**'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-screenshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build & sign APK
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-tv-launcher-apk
+          path: build/atv-launcher.apk
+
+      - name: Run Android TV Emulator & Capture Screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: |
+            set -euo pipefail
+            mkdir -p screenshots
+
+            echo "Installing APK..."
+            adb install -r build/atv-launcher.apk
+
+            echo "Launching Stage 1 (Home Screen)..."
+            adb shell am start -n com.dursun.atvlauncher/.MainActivity
+            sleep 5
+            adb exec-out screencap -p > screenshots/stage1_home.png
+
+            echo "Opening Stage 2 (All Apps Grid)..."
+            adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+            sleep 3
+            adb exec-out screencap -p > screenshots/stage2_allapps.png
+
+            echo "Opening Context Menu..."
+            adb shell input keyevent 82
+            sleep 2
+            adb exec-out screencap -p > screenshots/stage3_menu.png
+
+            ls -lh screenshots/
+
+      - name: Commit & Push Screenshots to Repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add screenshots/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update TV launcher screenshots from workflow [skip ci]"
+            git push
+          else
+            echo "No screenshot changes to commit."
+          fi
