@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-and-screenshot:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,21 +37,35 @@ jobs:
           name: android-tv-launcher-apk
           path: build/atv-launcher.apk
 
-      - name: Run Android TV Emulator & Capture Screenshots
+      - name: Enable KVM for fast Android Emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 666 /dev/kvm || true
+          fi
+          ls -la /dev/kvm || true
+
+      - name: Run Android Emulator & Capture TV Screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
-          target: google_apis
-          arch: arm64-v8a
-          profile: tv_1080p
+          api-level: 30
+          target: default
+          arch: x86_64
+          emulator-boot-timeout: 240
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
           script: |
             set -euo pipefail
             mkdir -p screenshots
 
-            adb shell wm size 1920x1080 || true
-            adb shell wm density 320 || true
+            # Configure exact 1080p Android TV display dimensions & density
+            adb shell wm size 1920x1080
+            adb shell wm density 320
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 1
+            adb shell input keyevent 82 || true
 
             echo "Installing APK..."
             adb install -r build/atv-launcher.apk
