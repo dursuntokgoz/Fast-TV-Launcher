@@ -20,7 +20,7 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Custom dark translucent TV modal dialog replacing stock Android AlertDialog.
+ * Floating smoked-glass TV modal dialogs matching SettingsDrawer visual language.
  */
 public final class TvDialogHelper {
 
@@ -51,27 +51,27 @@ public final class TvDialogHelper {
         int padV = Math.round(20 * density);
         container.setPadding(padH, padV, padH, padV);
 
-        GradientDrawable panelBg = new GradientDrawable();
-        panelBg.setColor(0xF215171C);
-        panelBg.setCornerRadius(Math.round(16 * density));
-        panelBg.setStroke(Math.round(1 * density), 0x2AFFFFFF);
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF5141924, 0xF20B0E16});
+        panelBg.setCornerRadius(Math.round(20 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
-        titleView.setTextColor(0xFFF4F4F5);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        titleView.setTextColor(0xFFF8FAFC);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
         titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         container.addView(titleView);
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subView = new TextView(ctx);
             subView.setText(subtitle);
-            subView.setTextColor(0xFF9CA3AF);
+            subView.setTextColor(0xFF8E9BB0);
             subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sp.topMargin = Math.round(3 * density);
             subView.setLayoutParams(sp);
             container.addView(subView);
@@ -79,8 +79,7 @@ public final class TvDialogHelper {
 
         View divider = new View(ctx);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Math.max(1, Math.round(1 * density)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(1 * density)));
         dp.topMargin = Math.round(14 * density);
         dp.bottomMargin = Math.round(10 * density);
         divider.setLayoutParams(dp);
@@ -98,40 +97,37 @@ public final class TvDialogHelper {
             final int index = i;
             final TextView row = new TextView(ctx);
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rp.topMargin = Math.round(3 * density);
             rp.bottomMargin = Math.round(3 * density);
             row.setLayoutParams(rp);
             row.setText(items.get(i));
-            row.setTextColor(0xFFD4D4D8);
-            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            row.setTextColor(0xFFD0D8E6);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             row.setPadding(
-                    Math.round(16 * density),
-                    Math.round(12 * density),
-                    Math.round(16 * density),
-                    Math.round(12 * density));
+                    Math.round(16 * density), Math.round(11 * density),
+                    Math.round(16 * density), Math.round(11 * density));
             row.setFocusable(true);
             row.setFocusableInTouchMode(false);
             row.setClickable(true);
 
             final GradientDrawable normalBg = new GradientDrawable();
-            normalBg.setColor(Color.TRANSPARENT);
-            normalBg.setCornerRadius(Math.round(10 * density));
+            normalBg.setColor(0x0DFFFFFF);
+            normalBg.setCornerRadius(Math.round(12 * density));
 
             final GradientDrawable focusBg = new GradientDrawable();
-            focusBg.setColor(0xFFF4F4F5);
-            focusBg.setCornerRadius(Math.round(10 * density));
+            focusBg.setColor(0xFFF4F7FB);
+            focusBg.setCornerRadius(Math.round(12 * density));
 
             row.setBackground(normalBg);
             row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
                     row.setBackground(hasFocus ? focusBg : normalBg);
-                    row.setTextColor(hasFocus ? 0xFF09090B : 0xFFD4D4D8);
+                    row.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFD0D8E6);
                     row.setTypeface(hasFocus
                             ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                            : Typeface.DEFAULT);
+                            : Typeface.create("sans-serif", Typeface.NORMAL));
                 }
             });
 
@@ -149,10 +145,8 @@ public final class TvDialogHelper {
             listLayout.addView(row);
         }
 
-        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        scroll.setLayoutParams(scrollParams);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         container.addView(scroll);
 
         dialog.setContentView(container);
@@ -163,7 +157,7 @@ public final class TvDialogHelper {
             lp.width = Math.round(360 * density);
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.CENTER;
-            lp.dimAmount = 0.65f;
+            lp.dimAmount = 0.70f;
             win.setAttributes(lp);
             win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -190,31 +184,32 @@ public final class TvDialogHelper {
         int padV = Math.round(20 * density);
         container.setPadding(padH, padV, padH, padV);
 
-        GradientDrawable panelBg = new GradientDrawable();
-        panelBg.setColor(0xF215171C);
-        panelBg.setCornerRadius(Math.round(16 * density));
-        panelBg.setStroke(Math.round(1 * density), 0x2AFFFFFF);
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF5141924, 0xF20B0E16});
+        panelBg.setCornerRadius(Math.round(20 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
-        titleView.setTextColor(0xFFF4F4F5);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        titleView.setTextColor(0xFFF8FAFC);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
         titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         container.addView(titleView);
 
         final EditText input = new EditText(ctx);
         input.setHint(hint);
-        input.setHintTextColor(0xFF71717A);
+        input.setHintTextColor(0xFF7A8699);
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         input.setSingleLine(true);
         int pad = Math.round(12 * density);
         input.setPadding(pad, pad, pad, pad);
         GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(0x22FFFFFF);
-        inputBg.setCornerRadius(Math.round(10 * density));
-        inputBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+        inputBg.setColor(0x1EFFFFFF);
+        inputBg.setCornerRadius(Math.round(12 * density));
+        inputBg.setStroke(Math.max(1, Math.round(1 * density)), 0x34FFFFFF);
         input.setBackground(inputBg);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -226,14 +221,14 @@ public final class TvDialogHelper {
         final TextView okBtn = new TextView(ctx);
         okBtn.setText("Ara ve Kaydet");
         okBtn.setGravity(Gravity.CENTER);
-        okBtn.setTextColor(0xFF09090B);
+        okBtn.setTextColor(0xFF0B0E14);
         okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         okBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         okBtn.setPadding(Math.round(16 * density), Math.round(11 * density),
                 Math.round(16 * density), Math.round(11 * density));
         GradientDrawable okBg = new GradientDrawable();
-        okBg.setColor(0xFFF4F4F5);
-        okBg.setCornerRadius(Math.round(10 * density));
+        okBg.setColor(0xFFF4F7FB);
+        okBg.setCornerRadius(Math.round(12 * density));
         okBtn.setBackground(okBg);
         okBtn.setFocusable(true);
         okBtn.setClickable(true);
@@ -257,7 +252,7 @@ public final class TvDialogHelper {
             lp.width = Math.round(360 * density);
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.CENTER;
-            lp.dimAmount = 0.65f;
+            lp.dimAmount = 0.70f;
             win.setAttributes(lp);
             win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }

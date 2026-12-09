@@ -1,6 +1,7 @@
 package com.dursun.atvlauncher;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -9,6 +10,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
@@ -23,18 +25,22 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Live Weather (Open-Meteo + automatic IP geolocation) and Hero Clock widget.
+ * Live Weather (Open-Meteo + automatic IP geolocation) and editorial floating Hero Clock.
  */
 public final class WeatherWidgetHelper {
 
     public interface WeatherCallback {
         void onWeatherUpdated();
     }
+
+    private static final DecelerateInterpolator FOCUS_INTERP = new DecelerateInterpolator(1.6f);
 
     private static final String[][] PRESET_CITIES = {
             {"İstanbul", "41.0082", "28.9784"},
@@ -56,6 +62,13 @@ public final class WeatherWidgetHelper {
     private static volatile boolean fetchInFlight = false;
 
     private WeatherWidgetHelper() {}
+
+    public static String formatTurkishDate(boolean shortForm) {
+        Locale tr = new Locale("tr", "TR");
+        SimpleDateFormat sdf = new SimpleDateFormat(
+                shortForm ? "d MMM EEE" : "d MMMM EEEE", tr);
+        return sdf.format(new Date());
+    }
 
     public static void ensureWeatherFresh(
             final Context ctx,
@@ -131,7 +144,6 @@ public final class WeatherWidgetHelper {
     }
 
     private static void resolveLocationByIp(UiPreferences uiPrefs) {
-        // Primary: ipwho.is (no API key required)
         try {
             String resp = httpGet("https://ipwho.is/", 3000);
             if (resp != null) {
@@ -148,7 +160,6 @@ public final class WeatherWidgetHelper {
             }
         } catch (Exception ignored) {}
 
-        // Fallback: get.geojs.io
         try {
             String resp = httpGet("https://get.geojs.io/v1/ip/geo.json", 3000);
             if (resp != null) {
@@ -269,11 +280,14 @@ public final class WeatherWidgetHelper {
 
         LinearLayout hero = new LinearLayout(ctx);
         hero.setOrientation(LinearLayout.HORIZONTAL);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setGravity(Gravity.BOTTOM);
+        hero.setClipChildren(false);
+        hero.setClipToPadding(false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.leftMargin = Math.round(7 * density);
+        hp.rightMargin = Math.round(7 * density);
         hp.bottomMargin = Math.round(14 * density);
         hero.setLayoutParams(hp);
 
@@ -284,62 +298,69 @@ public final class WeatherWidgetHelper {
             TextClock timeClock = new TextClock(ctx);
             timeClock.setFormat12Hour("HH:mm");
             timeClock.setFormat24Hour("HH:mm");
-            timeClock.setTextColor(0xFFF8FAFC);
-            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 50);
-            timeClock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+            timeClock.setTextColor(0xFFFCFDFF);
+            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
+            timeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            timeClock.setLetterSpacing(-0.025f);
+            timeClock.setFontFeatureSettings("tnum");
             timeClock.setIncludeFontPadding(false);
-            timeClock.setShadowLayer(8f, 0f, 2f, 0x99000000);
+            timeClock.setShadowLayer(12f, 0f, 3f, 0x80000000);
             clockCol.addView(timeClock);
 
-            TextClock dateClock = new TextClock(ctx);
-            dateClock.setFormat12Hour("d MMMM EEEE");
-            dateClock.setFormat24Hour("d MMMM EEEE");
-            dateClock.setTextColor(0xFFC4C9D4);
-            dateClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            dateClock.setShadowLayer(5f, 0f, 1.5f, 0x99000000);
-            clockCol.addView(dateClock);
+            TextView dateTv = new TextView(ctx);
+            dateTv.setText(formatTurkishDate(false));
+            dateTv.setTextColor(0xFFCBD5E1);
+            dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            dateTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            dateTv.setLetterSpacing(0.02f);
+            dateTv.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
+            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dp.topMargin = Math.round(2 * density);
+            dateTv.setLayoutParams(dp);
+            clockCol.addView(dateTv);
 
             hero.addView(clockCol);
         }
 
         if (showWeather) {
             if (clockMode == UiPreferences.CLOCK_HERO) {
-                View divider = new View(ctx);
-                LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
-                        Math.max(1, Math.round(1 * density)),
-                        Math.round(46 * density));
-                dp.leftMargin = Math.round(24 * density);
-                dp.rightMargin = Math.round(24 * density);
-                divider.setLayoutParams(dp);
-                divider.setBackgroundColor(0x36FFFFFF);
-                hero.addView(divider);
+                View middleSpacer = new View(ctx);
+                middleSpacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                hero.addView(middleSpacer);
             }
 
             final LinearLayout weatherBox = new LinearLayout(ctx);
             weatherBox.setOrientation(LinearLayout.HORIZONTAL);
             weatherBox.setGravity(Gravity.CENTER_VERTICAL);
             weatherBox.setPadding(
-                    Math.round(12 * density), Math.round(8 * density),
-                    Math.round(14 * density), Math.round(8 * density));
+                    Math.round(14 * density), Math.round(8 * density),
+                    Math.round(12 * density), Math.round(8 * density));
             weatherBox.setFocusable(true);
             weatherBox.setFocusableInTouchMode(false);
             weatherBox.setClickable(true);
 
-            final GradientDrawable normalBg = new GradientDrawable();
-            normalBg.setColor(0x14FFFFFF);
-            normalBg.setCornerRadius(Math.round(14 * density));
-            normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x1EFFFFFF);
-
             final GradientDrawable focusBg = new GradientDrawable();
-            focusBg.setColor(0x2EFFFFFF);
-            focusBg.setCornerRadius(Math.round(14 * density));
-            focusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
+            focusBg.setColor(0x28FFFFFF);
+            focusBg.setCornerRadius(Math.round(16 * density));
+            focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
 
-            weatherBox.setBackground(normalBg);
+            // Borderless floating ambient presentation at rest
+            weatherBox.setBackgroundColor(Color.TRANSPARENT);
             weatherBox.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
-                    weatherBox.setBackground(hasFocus ? focusBg : normalBg);
+                    if (hasFocus) {
+                        weatherBox.setBackground(focusBg);
+                    } else {
+                        weatherBox.setBackgroundColor(Color.TRANSPARENT);
+                    }
+                    v.animate()
+                            .scaleX(hasFocus ? 1.04f : 1f)
+                            .scaleY(hasFocus ? 1.04f : 1f)
+                            .setDuration(140)
+                            .setInterpolator(FOCUS_INTERP)
+                            .start();
                 }
             });
             weatherBox.setOnClickListener(new View.OnClickListener() {
@@ -351,25 +372,27 @@ public final class WeatherWidgetHelper {
 
             int code = uiPrefs.hasAnyWeatherCache() ? uiPrefs.getCachedWeatherCode() : 2;
             ImageView icon = new ImageView(ctx);
-            int iconSize = Math.round(34 * density);
+            int iconSize = Math.round(30 * density);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(iconSize, iconSize);
-            ip.rightMargin = Math.round(12 * density);
+            ip.rightMargin = Math.round(10 * density);
             icon.setLayoutParams(ip);
             icon.setImageResource(resolveWeatherIcon(code));
-            icon.setColorFilter(0xFFF4F4F5);
+            icon.setColorFilter(resolveWeatherTint(code));
             weatherBox.addView(icon);
 
             TextView tempTv = new TextView(ctx);
             tempTv.setText(uiPrefs.hasAnyWeatherCache()
                     ? Math.round(uiPrefs.getCachedTemp()) + "°"
                     : "--°");
-            tempTv.setTextColor(0xFFF8FAFC);
-            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            tempTv.setTextColor(0xFFFCFDFF);
+            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
             tempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            tempTv.setShadowLayer(6f, 0f, 2f, 0x99000000);
+            tempTv.setLetterSpacing(-0.02f);
+            tempTv.setIncludeFontPadding(false);
+            tempTv.setShadowLayer(10f, 0f, 2.5f, 0x80000000);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tp.rightMargin = Math.round(14 * density);
+            tp.rightMargin = Math.round(12 * density);
             tempTv.setLayoutParams(tp);
             weatherBox.addView(tempTv);
 
@@ -380,22 +403,22 @@ public final class WeatherWidgetHelper {
             if (city.isEmpty()) city = "Konum Alınıyor...";
             TextView cityTv = new TextView(ctx);
             cityTv.setText(city);
-            cityTv.setTextColor(0xFFF4F4F5);
+            cityTv.setTextColor(0xFFF8FAFC);
             cityTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             cityTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            cityTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
+            cityTv.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
             metaCol.addView(cityTv);
 
             String condText = uiPrefs.hasAnyWeatherCache()
-                    ? resolveWeatherLabel(code) + "  •  "
-                            + Math.round(uiPrefs.getCachedMin()) + "° / "
-                            + Math.round(uiPrefs.getCachedMax()) + "°"
+                    ? resolveWeatherLabel(code) + "  ·  "
+                            + Math.round(uiPrefs.getCachedMax()) + "° / "
+                            + Math.round(uiPrefs.getCachedMin()) + "°"
                     : "Güncelleniyor...";
             TextView condTv = new TextView(ctx);
             condTv.setText(condText);
-            condTv.setTextColor(0xFFB8BDC7);
+            condTv.setTextColor(0xFFA6B2C4);
             condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            condTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
+            condTv.setShadowLayer(5f, 0f, 1.5f, 0x80000000);
             metaCol.addView(condTv);
 
             weatherBox.addView(metaCol);
@@ -411,6 +434,13 @@ public final class WeatherWidgetHelper {
         if (wmo == 3 || wmo == 45 || wmo == 48) return R.drawable.ic_weather_cloud;
         if ((wmo >= 71 && wmo <= 77) || wmo == 85 || wmo == 86) return R.drawable.ic_weather_snow;
         return R.drawable.ic_weather_rain;
+    }
+
+    private static int resolveWeatherTint(int wmo) {
+        if (wmo == 0 || wmo == 1) return 0xFFFDE68A;
+        if (wmo == 2) return 0xFFF1F5F9;
+        if ((wmo >= 51 && wmo <= 99)) return 0xFFBAE6FD;
+        return 0xFFE2E8F0;
     }
 
     private static String resolveWeatherLabel(int wmo) {
@@ -433,7 +463,7 @@ public final class WeatherWidgetHelper {
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/2.0");
+            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/3.0");
             if (conn.getResponseCode() != 200) return null;
             BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
             StringBuilder sb = new StringBuilder();

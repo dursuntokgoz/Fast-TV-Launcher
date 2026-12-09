@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
@@ -14,6 +15,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -62,9 +66,11 @@ public class MainActivity extends Activity implements
     private ScrollView allAppsScrollView;
     private View homeSpacer;
 
-    private TextView moveModeBanner;
+    private LinearLayout moveModeBanner;
+    private View moveDotIndicator;
     private ImageView netIconView;
     private LinearLayout compactClockBox;
+    private TextView compactDateTv;
     private ImageView appsToggleIcon;
     private View appsToggleBtn;
     private View firstHomeFocusTarget;
@@ -84,9 +90,18 @@ public class MainActivity extends Activity implements
         }
     };
 
+    private final BroadcastReceiver timeTickReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            updateCompactDateText();
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        enableImmersiveFullscreen();
+
         repository = new AppRepository(this);
         uiPrefs = new UiPreferences(this);
         widgetContainer = new AppWidgetContainer(this, repository);
@@ -98,6 +113,25 @@ public class MainActivity extends Activity implements
         reloadAll(false);
         handleShowcaseExtras(getIntent());
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            enableImmersiveFullscreen();
+        }
+    }
+
+    private void enableImmersiveFullscreen() {
+        if (getWindow() == null || getWindow().getDecorView() == null) return;
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
     @Override
@@ -161,6 +195,14 @@ public class MainActivity extends Activity implements
 
     private boolean handleShowcaseExtras(Intent intent) {
         if (intent == null) return false;
+        if (intent.getBooleanExtra("open_appearance", false)) {
+            exitMoveMode();
+            setStage(false, false);
+            if (settingsDrawer != null) {
+                settingsDrawer.openAppearance(false);
+            }
+            return true;
+        }
         if (intent.getBooleanExtra("open_settings", false)) {
             exitMoveMode();
             setStage(false, false);
@@ -201,15 +243,21 @@ public class MainActivity extends Activity implements
         updateNetworkStatus();
         applyBackground();
         updateTopClockVisibility();
+        updateCompactDateText();
         reloadWidgets();
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
 
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
-        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
-        filter.addDataScheme("package");
-        registerReceiver(packageReceiver, filter);
+        IntentFilter pkgFilter = new IntentFilter();
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        pkgFilter.addDataScheme("package");
+        registerReceiver(packageReceiver, pkgFilter);
+
+        IntentFilter timeFilter = new IntentFilter();
+        timeFilter.addAction(Intent.ACTION_TIME_TICK);
+        timeFilter.addAction(Intent.ACTION_DATE_CHANGED);
+        registerReceiver(timeTickReceiver, timeFilter);
     }
 
     @Override
@@ -217,6 +265,9 @@ public class MainActivity extends Activity implements
         super.onPause();
         try {
             unregisterReceiver(packageReceiver);
+        } catch (IllegalArgumentException ignored) {}
+        try {
+            unregisterReceiver(timeTickReceiver);
         } catch (IllegalArgumentException ignored) {}
     }
 
@@ -250,6 +301,7 @@ public class MainActivity extends Activity implements
     private void setStage(boolean openAllApps, boolean animate) {
         isAllAppsOpen = openAllApps;
         float density = getResources().getDisplayMetrics().density;
+        updateTopClockVisibility();
 
         if (openAllApps) {
             homeSpacer.setVisibility(View.GONE);
@@ -301,64 +353,74 @@ public class MainActivity extends Activity implements
 
     private void buildUi() {
         float density = getResources().getDisplayMetrics().density;
-        int padH = Math.round(44 * density);
-        int padTop = Math.round(22 * density);
+        int padH = Math.round(48 * density);
+        int padTop = Math.round(18 * density);
 
         rootFrame = new FrameLayout(this);
         rootFrame.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         wallpaperView = new ImageView(this);
         wallpaperView.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wallpaperView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         wallpaperView.setVisibility(View.GONE);
         rootFrame.addView(wallpaperView);
 
         wallpaperScrim = new View(this);
         wallpaperScrim.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wallpaperScrim.setVisibility(View.GONE);
         rootFrame.addView(wallpaperScrim);
 
         foregroundLayout = new LinearLayout(this);
         foregroundLayout.setOrientation(LinearLayout.VERTICAL);
         foregroundLayout.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         foregroundLayout.setClipChildren(false);
         foregroundLayout.setClipToPadding(false);
 
-        // Top Bar
+        // Minimalist floating top bar
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(padH, padTop, padH, Math.round(6 * density));
+        topBar.setPadding(padH, padTop, padH, Math.round(4 * density));
         topBar.setClipChildren(false);
         topBar.setClipToPadding(false);
 
-        LinearLayout leftActions = new LinearLayout(this);
-        leftActions.setOrientation(LinearLayout.HORIZONTAL);
-        leftActions.setGravity(Gravity.CENTER_VERTICAL);
-        leftActions.setClipChildren(false);
-        leftActions.setClipToPadding(false);
+        // Unified floating smoked-glass pill capsule for Mic / Apps / Settings
+        LinearLayout leftPill = new LinearLayout(this);
+        leftPill.setOrientation(LinearLayout.HORIZONTAL);
+        leftPill.setGravity(Gravity.CENTER_VERTICAL);
+        leftPill.setClipChildren(false);
+        leftPill.setClipToPadding(false);
+        leftPill.setPadding(
+                Math.round(4 * density), Math.round(4 * density),
+                Math.round(4 * density), Math.round(4 * density));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pillLp.leftMargin = Math.round(7 * density);
+        leftPill.setLayoutParams(pillLp);
 
-        View micBtn = createCircleIconButton(R.drawable.ic_mic, density, null);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(0x420C1018);
+        pillBg.setCornerRadius(Math.round(22 * density));
+        pillBg.setStroke(Math.max(1, Math.round(0.8f * density)), 0x22FFFFFF);
+        leftPill.setBackground(pillBg);
+
+        View micBtn = createCapsuleActionButton(R.drawable.ic_mic, density, null);
         micBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 AssistantHelper.launchAssistant(MainActivity.this);
             }
         });
-        leftActions.addView(micBtn);
+        leftPill.addView(micBtn);
 
         ImageView[] toggleIconHolder = new ImageView[1];
-        appsToggleBtn = createCircleIconButton(R.drawable.ic_apps, density, toggleIconHolder);
+        appsToggleBtn = createCapsuleActionButton(R.drawable.ic_apps, density, toggleIconHolder);
         appsToggleIcon = toggleIconHolder[0];
-        ((LinearLayout.LayoutParams) appsToggleBtn.getLayoutParams()).leftMargin = Math.round(12 * density);
+        ((LinearLayout.LayoutParams) appsToggleBtn.getLayoutParams()).leftMargin = Math.round(3 * density);
         appsToggleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -366,10 +428,10 @@ public class MainActivity extends Activity implements
                 setStage(!isAllAppsOpen, true);
             }
         });
-        leftActions.addView(appsToggleBtn);
+        leftPill.addView(appsToggleBtn);
 
-        View settingsBtn = createCircleIconButton(R.drawable.ic_settings, density, null);
-        ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(12 * density);
+        View settingsBtn = createCapsuleActionButton(R.drawable.ic_settings, density, null);
+        ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(3 * density);
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -383,42 +445,61 @@ public class MainActivity extends Activity implements
                 }
             }
         });
-        leftActions.addView(settingsBtn);
+        leftPill.addView(settingsBtn);
 
-        topBar.addView(leftActions);
+        topBar.addView(leftPill);
 
-        // Center Live Move Mode indicator banner
+        // Understated dark frosted obsidian HUD pill for Live Move Mode
         FrameLayout centerBannerSlot = new FrameLayout(this);
         centerBannerSlot.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        moveModeBanner = new TextView(this);
-        FrameLayout.LayoutParams mbp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        moveModeBanner.setLayoutParams(mbp);
-        moveModeBanner.setText("Taşıma Modu — Yön tuşlarıyla kaydırın, OK ile sabitleyin");
-        moveModeBanner.setTextColor(0xFF101216);
-        moveModeBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        moveModeBanner.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        moveModeBanner = new LinearLayout(this);
+        moveModeBanner.setOrientation(LinearLayout.HORIZONTAL);
+        moveModeBanner.setGravity(Gravity.CENTER_VERTICAL);
+        moveModeBanner.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         moveModeBanner.setPadding(
-                Math.round(16 * density), Math.round(6 * density),
+                Math.round(14 * density), Math.round(6 * density),
                 Math.round(16 * density), Math.round(6 * density));
-        GradientDrawable mbBg = new GradientDrawable();
-        mbBg.setColor(0xFFF5C563);
-        mbBg.setCornerRadius(Math.round(16 * density));
-        moveModeBanner.setBackground(mbBg);
+        moveModeBanner.setElevation(Math.round(10 * density));
+        GradientDrawable hudBg = new GradientDrawable();
+        hudBg.setColor(0xE811151F);
+        hudBg.setCornerRadius(Math.round(20 * density));
+        hudBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+        moveModeBanner.setBackground(hudBg);
         moveModeBanner.setVisibility(View.GONE);
+
+        moveDotIndicator = new View(this);
+        int dotSize = Math.round(7 * density);
+        LinearLayout.LayoutParams mdp = new LinearLayout.LayoutParams(dotSize, dotSize);
+        mdp.rightMargin = Math.round(9 * density);
+        moveDotIndicator.setLayoutParams(mdp);
+        updateMoveDotColor();
+        moveModeBanner.addView(moveDotIndicator);
+
+        TextView moveHudText = new TextView(this);
+        moveHudText.setText("Taşıma Modu  ·  Yön tuşlarıyla taşıyın  ·  OK ile sabitleyin");
+        moveHudText.setTextColor(0xFFF4F7FB);
+        moveHudText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        moveHudText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        moveModeBanner.addView(moveHudText);
+
         centerBannerSlot.addView(moveModeBanner);
         topBar.addView(centerBannerSlot);
 
-        // Right status icon + compact top clock (visible when Hero clock is off/compact)
+        // Right status cluster: crisp Wi-Fi/Ethernet + minimal compact clock & Turkish date
         LinearLayout rightInfo = new LinearLayout(this);
         rightInfo.setOrientation(LinearLayout.HORIZONTAL);
         rightInfo.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.rightMargin = Math.round(7 * density);
+        rightInfo.setLayoutParams(rlp);
 
         netIconView = new ImageView(this);
-        int netSize = Math.round(20 * density);
+        int netSize = Math.round(18 * density);
         netIconView.setLayoutParams(new LinearLayout.LayoutParams(netSize, netSize));
-        netIconView.setAlpha(0.80f);
+        netIconView.setAlpha(0.84f);
         rightInfo.addView(netIconView);
 
         compactClockBox = new LinearLayout(this);
@@ -426,42 +507,42 @@ public class MainActivity extends Activity implements
         compactClockBox.setGravity(Gravity.END);
         LinearLayout.LayoutParams ccp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ccp.leftMargin = Math.round(16 * density);
+        ccp.leftMargin = Math.round(14 * density);
         compactClockBox.setLayoutParams(ccp);
 
         TextClock timeClock = new TextClock(this);
         timeClock.setFormat12Hour("HH:mm");
         timeClock.setFormat24Hour("HH:mm");
-        timeClock.setTextColor(0xFFF4F4F5);
-        timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        timeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        timeClock.setTextColor(0xFFF8FAFC);
+        timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        timeClock.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        timeClock.setFontFeatureSettings("tnum");
         timeClock.setIncludeFontPadding(false);
-        timeClock.setShadowLayer(6f, 0f, 2f, 0x99000000);
+        timeClock.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
         compactClockBox.addView(timeClock);
 
-        TextClock dateClock = new TextClock(this);
-        dateClock.setFormat12Hour("d MMMM EEEE");
-        dateClock.setFormat24Hour("d MMMM EEEE");
-        dateClock.setTextColor(0xFFA1A1AA);
-        dateClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        dateClock.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
-        compactClockBox.addView(dateClock);
+        compactDateTv = new TextView(this);
+        compactDateTv.setText(WeatherWidgetHelper.formatTurkishDate(true));
+        compactDateTv.setTextColor(0xFFA6B2C4);
+        compactDateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        compactDateTv.setShadowLayer(4f, 0f, 1.5f, 0x80000000);
+        compactClockBox.addView(compactDateTv);
 
         rightInfo.addView(compactClockBox);
         topBar.addView(rightInfo);
 
         foregroundLayout.addView(topBar);
 
-        // Stage 1 Flexible top spacer
+        // Stage 1 Flexible top showcase spacer
         homeSpacer = new View(this);
         homeSpacer.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         foregroundLayout.addView(homeSpacer);
 
-        // Stage 1 Hero Clock + Live Weather container
+        // Stage 1 Editorial Hero Clock + Floating Ambient Weather
         heroWidgetContainer = new LinearLayout(this);
         heroWidgetContainer.setOrientation(LinearLayout.VERTICAL);
-        heroWidgetContainer.setPadding(padH, 0, padH, Math.round(2 * density));
+        heroWidgetContainer.setPadding(padH, 0, padH, 0);
         heroWidgetContainer.setClipChildren(false);
         heroWidgetContainer.setClipToPadding(false);
         foregroundLayout.addView(heroWidgetContainer);
@@ -477,7 +558,7 @@ public class MainActivity extends Activity implements
         // Stage 1 Bottom Favorites Dock
         homeDockContainer = new LinearLayout(this);
         homeDockContainer.setOrientation(LinearLayout.VERTICAL);
-        homeDockContainer.setPadding(padH, Math.round(6 * density), padH, Math.round(22 * density));
+        homeDockContainer.setPadding(padH, Math.round(4 * density), padH, Math.round(18 * density));
         homeDockContainer.setClipChildren(false);
         homeDockContainer.setClipToPadding(false);
         foregroundLayout.addView(homeDockContainer);
@@ -493,7 +574,7 @@ public class MainActivity extends Activity implements
 
         allAppsContainer = new LinearLayout(this);
         allAppsContainer.setOrientation(LinearLayout.VERTICAL);
-        allAppsContainer.setPadding(padH, Math.round(8 * density), padH, Math.round(36 * density));
+        allAppsContainer.setPadding(padH, Math.round(12 * density), padH, Math.round(32 * density));
         allAppsContainer.setClipChildren(false);
         allAppsContainer.setClipToPadding(false);
 
@@ -508,32 +589,27 @@ public class MainActivity extends Activity implements
         updateTopClockVisibility();
     }
 
-    private View createCircleIconButton(int drawableRes, final float density, ImageView[] iconOut) {
-        int size = Math.round(40 * density);
-        int iconSize = Math.round(19 * density);
+    private View createCapsuleActionButton(int drawableRes, final float density, ImageView[] iconOut) {
+        int width = Math.round(38 * density);
+        int height = Math.round(32 * density);
+        int iconSize = Math.round(17 * density);
 
         final FrameLayout btn = new FrameLayout(this);
-        btn.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        btn.setLayoutParams(new LinearLayout.LayoutParams(width, height));
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(false);
         btn.setClickable(true);
 
-        final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setShape(GradientDrawable.OVAL);
-        normalBg.setColor(0x22FFFFFF);
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
-
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setShape(GradientDrawable.OVAL);
-        focusBg.setColor(0xFFF4F4F5);
-        focusBg.setStroke(Math.round(2 * density), 0xFFFFFFFF);
+        focusBg.setColor(0xFFF4F7FB);
+        focusBg.setCornerRadius(Math.round(18 * density));
 
-        btn.setBackground(normalBg);
+        btn.setBackgroundColor(Color.TRANSPARENT);
 
         final ImageView icon = new ImageView(this);
         icon.setLayoutParams(new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
         icon.setImageResource(drawableRes);
-        icon.setColorFilter(0xFFE4E4E7);
+        icon.setColorFilter(0xFFDCE4F0);
         btn.addView(icon);
 
         if (iconOut != null && iconOut.length > 0) {
@@ -543,11 +619,15 @@ public class MainActivity extends Activity implements
         btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                btn.setBackground(hasFocus ? focusBg : normalBg);
-                icon.setColorFilter(hasFocus ? 0xFF09090B : 0xFFE4E4E7);
+                if (hasFocus) {
+                    btn.setBackground(focusBg);
+                } else {
+                    btn.setBackgroundColor(Color.TRANSPARENT);
+                }
+                icon.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFFDCE4F0);
                 v.animate()
-                        .scaleX(hasFocus ? 1.12f : 1f)
-                        .scaleY(hasFocus ? 1.12f : 1f)
+                        .scaleX(hasFocus ? 1.08f : 1f)
+                        .scaleY(hasFocus ? 1.08f : 1f)
                         .setDuration(120)
                         .setInterpolator(STAGE_INTERPOLATOR)
                         .start();
@@ -555,6 +635,16 @@ public class MainActivity extends Activity implements
         });
 
         return btn;
+    }
+
+    private void updateMoveDotColor() {
+        if (moveDotIndicator == null) return;
+        int accent = uiPrefs.getAccentColor();
+        int dotColor = (accent == Color.WHITE) ? PremiumTileView.MOVE_RING_DEFAULT : accent;
+        GradientDrawable dg = new GradientDrawable();
+        dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(dotColor);
+        moveDotIndicator.setBackground(dg);
     }
 
     private void applyBackground() {
@@ -565,7 +655,14 @@ public class MainActivity extends Activity implements
     private void updateTopClockVisibility() {
         if (compactClockBox == null) return;
         int mode = uiPrefs.getClockMode();
-        compactClockBox.setVisibility(mode == UiPreferences.CLOCK_COMPACT ? View.VISIBLE : View.GONE);
+        boolean show = isAllAppsOpen || mode == UiPreferences.CLOCK_COMPACT;
+        compactClockBox.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateCompactDateText() {
+        if (compactDateTv != null) {
+            compactDateTv.setText(WeatherWidgetHelper.formatTurkishDate(true));
+        }
     }
 
     private void updateNetworkStatus() {
@@ -578,22 +675,23 @@ public class MainActivity extends Activity implements
                 if (caps != null) {
                     if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
                         netIconView.setImageResource(R.drawable.ic_ethernet);
-                        netIconView.setColorFilter(0xFFE4E4E7);
+                        netIconView.setColorFilter(0xFFE2E8F0);
                         return;
                     } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
                         netIconView.setImageResource(R.drawable.ic_wifi);
-                        netIconView.setColorFilter(0xFFE4E4E7);
+                        netIconView.setColorFilter(0xFFE2E8F0);
                         return;
                     }
                 }
             }
         } catch (Exception ignored) {}
         netIconView.setImageResource(R.drawable.ic_offline);
-        netIconView.setColorFilter(0xFFEF4444);
+        netIconView.setColorFilter(0xFFF87171);
     }
 
     private void reloadAll(boolean preserveMoveFocus) {
         cachedAppsMap = repository.loadAllAppsMap();
+        updateMoveDotColor();
         reloadWidgets();
         reloadAppsGrid(preserveMoveFocus);
     }
@@ -657,17 +755,16 @@ public class MainActivity extends Activity implements
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float density = dm.density;
-        int horizontalPadding = Math.round(88 * density);
+        int horizontalPadding = Math.round(96 * density);
         int usableWidth = dm.widthPixels - horizontalPadding;
         int totalMarginPerCard = Math.round(14 * density);
-        float aspectRatio = uiPrefs.getAspectRatio();
+        float aspectRatio = (uiPrefs.getCardAspect() == UiPreferences.ASPECT_SQUARE) ? 0.96f : 0.57f;
 
         // Stage 1: Bottom Favorites Dock (4..7 columns)
         int favCols = uiPrefs.getFavColumns();
         int favTileW = (usableWidth / favCols) - totalMarginPerCard;
         int favTileH = Math.round(favTileW * aspectRatio);
-        // Clamp card height on Square mode so home dock + OTT never exceed screen height
-        int maxHomeTileH = Math.round(dm.heightPixels * 0.175f);
+        int maxHomeTileH = Math.round(dm.heightPixels * 0.155f);
         if (favTileH > maxHomeTileH) {
             favTileH = maxHomeTileH;
         }
@@ -675,9 +772,9 @@ public class MainActivity extends Activity implements
         addSectionHeader(homeDockContainer, "Favoriler", null, density);
         if (favorites.isEmpty()) {
             TextView emptyHint = new TextView(this);
-            emptyHint.setText("Henüz favori eklenmedi. Tüm Uygulamalar'da bir ikona uzun basıp ekleyebilirsiniz.");
-            emptyHint.setTextColor(0xFF9CA3AF);
-            emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            emptyHint.setText("Henüz favori eklenmedi. Uygulamalar'da bir ikona uzun basıp ekleyebilirsiniz.");
+            emptyHint.setTextColor(0xFF94A3B8);
+            emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             emptyHint.setPadding(Math.round(7 * density), Math.round(8 * density), 0, Math.round(8 * density));
             homeDockContainer.addView(emptyHint);
             firstHomeFocusTarget = appsToggleBtn;
@@ -719,47 +816,31 @@ public class MainActivity extends Activity implements
         }
     }
 
-    private void addSectionHeader(LinearLayout parent, String title, String badgeText, float density) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.topMargin = Math.round(2 * density);
-        rp.bottomMargin = Math.round(8 * density);
-        rp.leftMargin = Math.round(7 * density);
-        row.setLayoutParams(rp);
-
+    private void addSectionHeader(LinearLayout parent, String title, String countText, float density) {
         TextView tv = new TextView(this);
-        tv.setText(title);
-        tv.setTextColor(0xFFE4E4E7);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
-        row.addView(tv);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Math.round(2 * density);
+        lp.bottomMargin = Math.round(7 * density);
+        lp.leftMargin = Math.round(7 * density);
+        tv.setLayoutParams(lp);
 
-        if (badgeText != null) {
-            TextView badge = new TextView(this);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            bp.leftMargin = Math.round(10 * density);
-            badge.setLayoutParams(bp);
-            badge.setText(badgeText);
-            badge.setTextColor(0xFFA1A1AA);
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            badge.setPadding(
-                    Math.round(8 * density), Math.round(2 * density),
-                    Math.round(8 * density), Math.round(2 * density));
-            GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setColor(0x22FFFFFF);
-            badgeBg.setCornerRadius(Math.round(10 * density));
-            badge.setBackground(badgeBg);
-            row.addView(badge);
+        if (countText != null) {
+            String suffix = "  ·  " + countText;
+            SpannableString span = new SpannableString(title + suffix);
+            span.setSpan(new ForegroundColorSpan(0xFFD0D8E6), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new ForegroundColorSpan(0xFF6E7B90), title.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            tv.setText(span);
+        } else {
+            tv.setText(title);
+            tv.setTextColor(0xFFD0D8E6);
         }
 
-        parent.addView(row);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setLetterSpacing(0.04f);
+        tv.setShadowLayer(4f, 0f, 1.5f, 0x80000000);
+        parent.addView(tv);
     }
 
     private View addAppRows(
@@ -781,8 +862,7 @@ public class MainActivity extends Activity implements
                 currentRow.setClipChildren(false);
                 currentRow.setClipToPadding(false);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 rp.bottomMargin = Math.round(4 * density);
                 currentRow.setLayoutParams(rp);
                 parent.addView(currentRow);
@@ -803,6 +883,7 @@ public class MainActivity extends Activity implements
     private void enterMoveMode(MoveZone zone, String pkg) {
         moveZone = zone;
         movingPkg = pkg;
+        updateMoveDotColor();
         if (moveModeBanner != null) {
             moveModeBanner.setVisibility(View.VISIBLE);
         }
@@ -1013,7 +1094,7 @@ public class MainActivity extends Activity implements
         reloadWidgets();
     }
 
-    // SettingsDrawer callbacks (live preview on Home/Apps)
+    // SettingsDrawer callbacks
     @Override
     public void onAppearanceChanged() {
         reloadAll(false);

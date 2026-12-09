@@ -128,9 +128,9 @@ public class UiPreferences {
 
     public String getCardSurfaceName() {
         switch (getCardSurface()) {
-            case SURFACE_FROSTED_GLASS: return "Koyu Cam";
+            case SURFACE_FROSTED_GLASS: return "Obsidyen Cam";
             case SURFACE_TRANSPARENT: return "Şeffaf";
-            default: return "Otomatik Renk";
+            default: return "Stüdyo Renk";
         }
     }
 
@@ -178,8 +178,21 @@ public class UiPreferences {
         return ACCENT_COLORS[getAccentIndex() % ACCENT_COLORS.length];
     }
 
+    public int[] getAccentColors() {
+        return ACCENT_COLORS;
+    }
+
     public String getAccentName() {
         return ACCENT_NAMES[getAccentIndex() % ACCENT_NAMES.length];
+    }
+
+    public float getScrimAlphaMultiplier() {
+        switch (getScrimLevel()) {
+            case 0: return 0.55f;
+            case 2: return 1.32f;
+            case 3: return 1.65f;
+            default: return 1.0f;
+        }
     }
 
     public int getScrimLevel() {

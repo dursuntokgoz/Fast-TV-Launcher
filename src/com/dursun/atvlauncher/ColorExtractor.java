@@ -9,23 +9,30 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Extracts a refined, muted dark brand tint from an app icon/banner
- * so cards look cohesive and editorial instead of muddy or neon.
+ * Extracts curated luxury studio tones and luminous ambient backlight colors
+ * from app artwork while eliminating muddy olive/brown artifacts.
  */
 public final class ColorExtractor {
 
-    private static final int FALLBACK_DARK = 0xFF1E222B;
-    private static final Map<String, Integer> CACHE = new HashMap<>();
+    private static final int FALLBACK_STUDIO_BASE = 0xFF161B26;
+    private static final int FALLBACK_GLOW_COLOR = 0xFF4A74B8;
+
+    private static final Map<String, int[]> PALETTE_CACHE = new HashMap<>();
 
     private ColorExtractor() {}
 
-    public static int getRefinedCardColor(String pkg, Drawable drawable) {
-        Integer cached = CACHE.get(pkg);
+    /**
+     * Returns [studioBaseColor, ambientGlowColor].
+     */
+    public static int[] getStudioPalette(String pkg, Drawable drawable) {
+        int[] cached = PALETTE_CACHE.get(pkg);
         if (cached != null) {
             return cached;
         }
 
-        int color = FALLBACK_DARK;
+        int studioBase = FALLBACK_STUDIO_BASE;
+        int ambientGlow = FALLBACK_GLOW_COLOR;
+
         if (drawable != null) {
             try {
                 int size = 24;
@@ -50,11 +57,11 @@ public final class ColorExtractor {
                         int r = Color.red(px);
                         int g = Color.green(px);
                         int b = Color.blue(px);
-                        if ((r > 235 && g > 235 && b > 235) || (r < 18 && g < 18 && b < 18)) {
+                        if ((r > 236 && g > 236 && b > 236) || (r < 18 && g < 18 && b < 18)) {
                             continue;
                         }
                         Color.RGBToHSV(r, g, b, hsv);
-                        double weight = 0.25d + hsv[1];
+                        double weight = 0.20d + (hsv[1] * 1.35d);
                         sumR += r * weight;
                         sumG += g * weight;
                         sumB += b * weight;
@@ -69,18 +76,51 @@ public final class ColorExtractor {
                     int avgB = clampByte((int) Math.round(sumB / totalWeight));
                     Color.RGBToHSV(avgR, avgG, avgB, hsv);
 
-                    // Clamp saturation and value into a mature dark TV palette
-                    hsv[1] = Math.max(0.18f, Math.min(0.50f, hsv[1] * 0.72f));
-                    hsv[2] = Math.max(0.22f, Math.min(0.34f, hsv[2] * 0.58f));
-                    color = Color.HSVToColor(hsv);
+                    float hue = hsv[0];
+                    float sat = hsv[1];
+                    float val = hsv[2];
+
+                    // Eliminate murky olive / khaki / brown tones -> cool obsidian slate
+                    if (hue >= 42f && hue <= 85f && sat < 0.65f) {
+                        studioBase = FALLBACK_STUDIO_BASE;
+                        ambientGlow = FALLBACK_GLOW_COLOR;
+                    } else {
+                        float[] baseHsv = new float[]{
+                                hue,
+                                clampFloat(sat * 0.58f, 0.16f, 0.34f),
+                                clampFloat(val * 0.42f, 0.13f, 0.21f)
+                        };
+                        studioBase = Color.HSVToColor(baseHsv);
+
+                        float[] glowHsv = new float[]{
+                                hue,
+                                clampFloat(sat * 0.92f, 0.42f, 0.72f),
+                                clampFloat(Math.max(val, 0.62f), 0.58f, 0.80f)
+                        };
+                        ambientGlow = Color.HSVToColor(glowHsv);
+                    }
                 }
             } catch (Exception ignored) {
-                color = FALLBACK_DARK;
+                studioBase = FALLBACK_STUDIO_BASE;
+                ambientGlow = FALLBACK_GLOW_COLOR;
             }
         }
 
-        CACHE.put(pkg, color);
-        return color;
+        int[] pair = new int[]{studioBase, ambientGlow};
+        PALETTE_CACHE.put(pkg, pair);
+        return pair;
+    }
+
+    public static int getStudioBaseColor(String pkg, Drawable drawable) {
+        return getStudioPalette(pkg, drawable)[0];
+    }
+
+    public static int getAmbientGlowColor(String pkg, Drawable drawable) {
+        return getStudioPalette(pkg, drawable)[1];
+    }
+
+    public static int getRefinedCardColor(String pkg, Drawable drawable) {
+        return getStudioBaseColor(pkg, drawable);
     }
 
     public static int scaleColor(int color, float factor) {
@@ -91,10 +131,14 @@ public final class ColorExtractor {
     }
 
     public static int withAlpha(int color, int alpha) {
-        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+        return Color.argb(clampByte(alpha), Color.red(color), Color.green(color), Color.blue(color));
     }
 
     private static int clampByte(int val) {
         return Math.max(0, Math.min(255, val));
+    }
+
+    private static float clampFloat(float val, float min, float max) {
+        return Math.max(min, Math.min(max, val));
     }
 }

@@ -4,6 +4,15 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Environment;
@@ -20,8 +29,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Manages built-in 1080p wallpapers, dark solid themes, and user-chosen
- * wallpapers via Android system picker (SAF) or local TV/USB folder browser.
+ * Manages built-in 1080p wallpapers, dark solid themes, user-chosen
+ * wallpapers via Android system picker (SAF) or local TV/USB folder browser,
+ * and the 5-stop atmospheric cinema scrim.
  */
 public final class WallpaperManagerHelper {
 
@@ -41,8 +51,8 @@ public final class WallpaperManagerHelper {
             null,
             null,
             null,
-            {0xFF1A1C22, 0xFF111317, 0xFF0A0B0E},
-            {0xFF000000, 0xFF060606, 0xFF000000}
+            {0xFF161B26, 0xFF0E121B, 0xFF07090E},
+            {0xFF000000, 0xFF050608, 0xFF000000}
     };
 
     public static final String[] THEME_NAMES = {
@@ -133,9 +143,7 @@ public final class WallpaperManagerHelper {
             AppRepository repository,
             UiPreferences uiPrefs) {
 
-        wallpaperScrim.setBackground(new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                uiPrefs.getScrimColors()));
+        wallpaperScrim.setBackground(new CinematicScrimDrawable(uiPrefs.getScrimAlphaMultiplier()));
 
         // 1. User-picked wallpaper stored in private filesDir
         File savedUserWp = uiPrefs.getCustomWallpaperFile();
@@ -145,7 +153,7 @@ public final class WallpaperManagerHelper {
                 wallpaperView.setImageBitmap(bmp);
                 wallpaperView.setVisibility(View.VISIBLE);
                 wallpaperScrim.setVisibility(View.VISIBLE);
-                rootFrame.setBackgroundColor(0xFF0A0B0E);
+                rootFrame.setBackgroundColor(0xFF06090F);
                 return;
             }
         }
@@ -162,7 +170,7 @@ public final class WallpaperManagerHelper {
                 wallpaperView.setImageBitmap(bmp);
                 wallpaperView.setVisibility(View.VISIBLE);
                 wallpaperScrim.setVisibility(View.VISIBLE);
-                rootFrame.setBackgroundColor(0xFF0A0B0E);
+                rootFrame.setBackgroundColor(0xFF06090F);
                 return;
             }
         }
@@ -175,7 +183,7 @@ public final class WallpaperManagerHelper {
             wallpaperView.setImageResource(WALLPAPER_RES[idx]);
             wallpaperView.setVisibility(View.VISIBLE);
             wallpaperScrim.setVisibility(View.VISIBLE);
-            rootFrame.setBackgroundColor(0xFF0A0B0E);
+            rootFrame.setBackgroundColor(0xFF06090F);
         } else {
             wallpaperView.setVisibility(View.GONE);
             wallpaperScrim.setVisibility(View.GONE);
@@ -184,6 +192,66 @@ public final class WallpaperManagerHelper {
                     SOLID_THEMES[idx]);
             rootFrame.setBackground(bg);
         }
+    }
+
+    /**
+     * Multi-stop vertical cinema scrim preserving clean scenic wallpaper in the upper/middle
+     * viewport while softly anchoring the Hero Clock and bottom Favorites dock.
+     */
+    private static final class CinematicScrimDrawable extends Drawable {
+
+        private final float multiplier;
+        private final Paint verticalPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint heroShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int cachedW = -1;
+        private int cachedH = -1;
+
+        CinematicScrimDrawable(float multiplier) {
+            this.multiplier = multiplier;
+        }
+
+        private int argb(int baseAlpha, int rgb) {
+            int a = Math.max(0, Math.min(250, Math.round(baseAlpha * multiplier)));
+            return (a << 24) | (rgb & 0x00FFFFFF);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
+            if (w <= 0 || h <= 0) return;
+
+            if (w != cachedW || h != cachedH) {
+                cachedW = w;
+                cachedH = h;
+                int ink = 0x06090F;
+                verticalPaint.setShader(new LinearGradient(
+                        0f, 0f, 0f, h,
+                        new int[]{
+                                argb(0x42, ink),
+                                0x0006090F,
+                                argb(0x0C, ink),
+                                argb(0x88, ink),
+                                argb(0xDE, ink)
+                        },
+                        new float[]{0.00f, 0.16f, 0.44f, 0.72f, 1.00f},
+                        Shader.TileMode.CLAMP));
+
+                heroShadowPaint.setShader(new RadialGradient(
+                        w * 0.14f, h * 0.45f, Math.max(24f, h * 0.36f),
+                        new int[]{argb(0x4E, ink), 0x0006090F},
+                        new float[]{0f, 1f},
+                        Shader.TileMode.CLAMP));
+            }
+
+            canvas.drawRect(b, verticalPaint);
+            canvas.drawRect(b, heroShadowPaint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter cf) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static boolean saveUriAsWallpaper(Activity activity, Uri uri, UiPreferences uiPrefs) {
