@@ -59,10 +59,12 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
     };
 
     private AppRepository repository;
+    private AppWidgetContainer widgetContainer;
     private FrameLayout rootFrame;
     private ImageView wallpaperView;
     private View wallpaperScrim;
     private LinearLayout foregroundLayout;
+    private LinearLayout widgetAreaContainer;
     private LinearLayout homeDockContainer;
     private LinearLayout allAppsContainer;
     private ScrollView allAppsScrollView;
@@ -87,9 +89,35 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         repository = new AppRepository(this);
+        widgetContainer = new AppWidgetContainer(this, repository);
         buildUi();
+        reloadWidgets();
         reloadApps();
         setStage(false, false);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (widgetContainer != null) {
+            widgetContainer.startListening();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (widgetContainer != null) {
+            widgetContainer.stopListening();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (widgetContainer != null && widgetContainer.handleActivityResult(requestCode, resultCode, data)) {
+            reloadWidgets();
+        }
     }
 
     @Override
@@ -117,6 +145,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         super.onResume();
         updateNetworkStatus();
         applyBackground();
+        reloadWidgets();
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
         filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -159,6 +188,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
         if (openAllApps) {
             homeSpacer.setVisibility(View.GONE);
+            widgetAreaContainer.setVisibility(View.GONE);
             homeDockContainer.setVisibility(View.GONE);
             allAppsScrollView.setVisibility(View.VISIBLE);
             allAppsScrollView.scrollTo(0, 0);
@@ -181,6 +211,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         } else {
             allAppsScrollView.setVisibility(View.GONE);
             homeSpacer.setVisibility(View.VISIBLE);
+            widgetAreaContainer.setVisibility(View.VISIBLE);
             homeDockContainer.setVisibility(View.VISIBLE);
             if (appsToggleIcon != null) {
                 appsToggleIcon.setImageResource(R.drawable.ic_apps);
@@ -335,6 +366,14 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         foregroundLayout.addView(homeSpacer);
 
+        // Stage 1 Widget Area (TV Channels, AppWidgetHost, System Info)
+        widgetAreaContainer = new LinearLayout(this);
+        widgetAreaContainer.setOrientation(LinearLayout.VERTICAL);
+        widgetAreaContainer.setPadding(padH, Math.round(4 * density), padH, Math.round(6 * density));
+        widgetAreaContainer.setClipChildren(false);
+        widgetAreaContainer.setClipToPadding(false);
+        foregroundLayout.addView(widgetAreaContainer);
+
         // Stage 1 Bottom Favorites Dock (6 columns)
         homeDockContainer = new LinearLayout(this);
         homeDockContainer.setOrientation(LinearLayout.VERTICAL);
@@ -471,6 +510,30 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
         } catch (Exception ignored) {}
         netIconView.setImageResource(R.drawable.ic_offline);
         netIconView.setColorFilter(0xFFEF4444);
+    }
+
+    private void reloadWidgets() {
+        if (widgetAreaContainer == null) return;
+        widgetAreaContainer.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+
+        if (repository.isSysInfoWidgetEnabled()) {
+            widgetAreaContainer.addView(TvChannelWidgetHelper.buildSystemStatusWidget(this, density));
+        }
+
+        if (widgetContainer != null) {
+            View hosted = widgetContainer.buildHostedWidgetView(density);
+            if (hosted != null) {
+                widgetAreaContainer.addView(hosted);
+            }
+        }
+
+        if (repository.isTvChannelsWidgetEnabled()) {
+            View chWidget = TvChannelWidgetHelper.buildChannelsWidget(this, density);
+            if (chWidget != null) {
+                widgetAreaContainer.addView(chWidget);
+            }
+        }
     }
 
     private void reloadApps() {
@@ -694,6 +757,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
 
     private void openLauncherSettings() {
         List<String> items = Arrays.asList(
+                "Widget Yönetimi (TV Kanalları / Android Widget)",
                 "Uygulamalar Sütun Sayısı: " + repository.getColumns() + " (4 / 5 / 6)",
                 "Arka Plan: " + THEME_NAMES[repository.getThemeIndex() % THEME_NAMES.length],
                 "Gizlenen Uygulamaları Yönet",
@@ -709,20 +773,60 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                     @Override
                     public void onSelect(int which) {
                         if (which == 0) {
+                            openWidgetSettings();
+                        } else if (which == 1) {
                             int next = repository.getColumns() + 1;
                             if (next > 6) next = 4;
                             repository.setColumns(next);
                             reloadApps();
-                        } else if (which == 1) {
+                        } else if (which == 2) {
                             int nextTheme = (repository.getThemeIndex() + 1) % THEMES.length;
                             repository.setThemeIndex(nextTheme);
                             applyBackground();
-                        } else if (which == 2) {
-                            showHiddenAppsDialog();
                         } else if (which == 3) {
+                            showHiddenAppsDialog();
+                        } else if (which == 4) {
                             try {
                                 startActivity(new Intent(Settings.ACTION_SETTINGS));
                             } catch (Exception ignored) {}
+                        }
+                    }
+                });
+    }
+
+    private void openWidgetSettings() {
+        boolean chOn = repository.isTvChannelsWidgetEnabled();
+        boolean sysOn = repository.isSysInfoWidgetEnabled();
+        boolean hasAppWidget = repository.getSavedAppWidgetId() != -1;
+
+        List<String> items = new ArrayList<>();
+        items.add("TV Kanalları Widget'ı: " + (chOn ? "Açık" : "Kapalı"));
+        items.add("Sistem Bilgisi (RAM/Depolama): " + (sysOn ? "Açık" : "Kapalı"));
+        items.add("Android Widget Ekle (AppWidget)");
+        if (hasAppWidget) {
+            items.add("Ekli Android Widget'ı Kaldır");
+        }
+
+        TvDialogHelper.showListDialog(
+                this,
+                "Widget Yönetimi",
+                "Ana ekranda gösterilecek widget'ları seçin",
+                items,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (which == 0) {
+                            repository.setTvChannelsWidgetEnabled(!repository.isTvChannelsWidgetEnabled());
+                            reloadWidgets();
+                        } else if (which == 1) {
+                            repository.setSysInfoWidgetEnabled(!repository.isSysInfoWidgetEnabled());
+                            reloadWidgets();
+                        } else if (which == 2) {
+                            widgetContainer.showWidgetPicker();
+                        } else if (which == 3) {
+                            widgetContainer.removeCurrentWidget();
+                            reloadWidgets();
+                            Toast.makeText(MainActivity.this, "Android Widget kaldırıldı", Toast.LENGTH_SHORT).show();
                         }
                     }
                 });

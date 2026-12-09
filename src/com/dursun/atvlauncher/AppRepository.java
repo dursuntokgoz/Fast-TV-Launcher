@@ -24,6 +24,9 @@ public class AppRepository {
     private static final String KEY_COLUMNS = "grid_columns";
     private static final String KEY_THEME = "bg_theme";
     private static final String KEY_FIRST_RUN = "first_run_seeded";
+    private static final String KEY_WIDGET_CHANNELS = "widget_tv_channels";
+    private static final String KEY_WIDGET_SYSINFO = "widget_sys_info";
+    private static final String KEY_APPWIDGET_ID = "bound_appwidget_id";
 
     private static final String[] DEFAULT_FAVORITES = {
             "com.livetuner",
@@ -58,6 +61,30 @@ public class AppRepository {
 
     public void setThemeIndex(int index) {
         prefs.edit().putInt(KEY_THEME, index).apply();
+    }
+
+    public boolean isTvChannelsWidgetEnabled() {
+        return prefs.getBoolean(KEY_WIDGET_CHANNELS, true);
+    }
+
+    public void setTvChannelsWidgetEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WIDGET_CHANNELS, enabled).apply();
+    }
+
+    public boolean isSysInfoWidgetEnabled() {
+        return prefs.getBoolean(KEY_WIDGET_SYSINFO, false);
+    }
+
+    public void setSysInfoWidgetEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WIDGET_SYSINFO, enabled).apply();
+    }
+
+    public int getSavedAppWidgetId() {
+        return prefs.getInt(KEY_APPWIDGET_ID, -1);
+    }
+
+    public void setSavedAppWidgetId(int id) {
+        prefs.edit().putInt(KEY_APPWIDGET_ID, id).apply();
     }
 
     public List<String> getFavoriteOrder() {
