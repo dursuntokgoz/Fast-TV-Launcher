@@ -516,7 +516,6 @@ public class MainActivity extends Activity implements
         timeClock.setTextColor(0xFFF8FAFC);
         timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         timeClock.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        timeClock.setFontFeatureSettings("tnum");
         timeClock.setIncludeFontPadding(false);
         timeClock.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
         compactClockBox.addView(timeClock);

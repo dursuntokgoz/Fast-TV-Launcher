@@ -294,7 +294,12 @@ public class SettingsDrawer {
                 }
             }));
 
-            String wpSummary = curTheme + " · " + uiPrefs.getScrimLabel();
+            int parenIdx = curTheme.indexOf(" (");
+            String shortTheme = parenIdx > 0 ? curTheme.substring(0, parenIdx) : curTheme;
+            String scrimRaw = uiPrefs.getScrimLabel();
+            int spIdx = scrimRaw.indexOf(" (");
+            String shortScrim = spIdx > 0 ? scrimRaw.substring(0, spIdx) : scrimRaw;
+            String wpSummary = shortTheme + " · " + shortScrim;
             rows.add(new RowSpec(R.drawable.ic_wallpaper, "Duvar Kağıdı", wpSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override

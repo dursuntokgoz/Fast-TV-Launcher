@@ -246,8 +246,8 @@ public final class WallpaperManagerHelper {
                         Shader.TileMode.CLAMP));
 
                 weatherShadowPaint.setShader(new RadialGradient(
-                        w * 0.84f, h * 0.44f, Math.max(24f, h * 0.34f),
-                        new int[]{argb(0x4E, ink), 0x0006090F},
+                        w * 0.84f, h * 0.44f, Math.max(24f, h * 0.36f),
+                        new int[]{argb(0x64, ink), 0x0006090F},
                         new float[]{0f, 1f},
                         Shader.TileMode.CLAMP));
             }

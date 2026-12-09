@@ -296,14 +296,16 @@ public final class WeatherWidgetHelper {
             clockCol.setOrientation(LinearLayout.VERTICAL);
 
             TextClock timeClock = new TextClock(ctx);
+            timeClock.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            timeClock.setSingleLine(true);
             timeClock.setFormat12Hour("HH:mm");
             timeClock.setFormat24Hour("HH:mm");
             timeClock.setTextColor(0xFFFCFDFF);
             timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
             timeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            timeClock.setFontFeatureSettings("tnum");
             timeClock.setIncludeFontPadding(false);
-            timeClock.setPadding(0, 0, Math.round(6 * density), 0);
+            timeClock.setMinWidth(Math.round(175 * density));
             timeClock.setShadowLayer(12f, 0f, 3f, 0x80000000);
             clockCol.addView(timeClock);
 
@@ -388,8 +390,9 @@ public final class WeatherWidgetHelper {
             tempTv.setTextColor(0xFFFCFDFF);
             tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
             tempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            tempTv.setSingleLine(true);
             tempTv.setIncludeFontPadding(false);
-            tempTv.setPadding(0, 0, Math.round(4 * density), 0);
+            tempTv.setMinWidth(Math.round(54 * density));
             tempTv.setShadowLayer(10f, 0f, 2.5f, 0x99000000);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
