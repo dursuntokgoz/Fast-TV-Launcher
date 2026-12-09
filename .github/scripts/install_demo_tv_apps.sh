@@ -34,6 +34,7 @@ build_and_install_stub() {
     local accent="$5"
     local glyph_path="$6"
     local glyph2_path="${7:-}"
+    local glyph2_color="${8:-#FFFFFFFF}"
 
     local app_dir="$WORK_DIR/$pkg"
     local pkg_path="${pkg//./\/}"
@@ -72,7 +73,7 @@ EOF
 
     local g2_tag=""
     if [ -n "$glyph2_path" ]; then
-        g2_tag="<path android:fillColor=\"$accent\" android:pathData=\"$glyph2_path\" />"
+        g2_tag="<path android:fillColor=\"$glyph2_color\" android:pathData=\"$glyph2_path\" />"
     fi
 
     # Crisp 16:9 Leanback TV Banner (320dp x 180dp)
@@ -138,31 +139,31 @@ build_and_install_stub "com.lagradost.cloudstream3" "CloudStream" "#15192E" "#1E
     ""
 
 build_and_install_stub "com.bp.box" "IPTV Box" "#1A1429" "#2A1F42" "#C084FC" \
-    "M22,26h52v44H22z" \
-    "M36,36v24l24,-12z"
+    "M20,26h56c2.2,0 4,1.8 4,4v36c0,2.2 -1.8,4 -4,4H20c-2.2,0 -4,-1.8 -4,-4V30c0,-2.2 1.8,-4 4,-4z" \
+    "M40,36v24l20,-12z" "#FFFFFF"
 
 build_and_install_stub "org.smarttube.stable" "SmartTube" "#1E1418" "#311B24" "#FB7185" \
-    "M18,32c0,-4.4 3.6,-8 8,-8h44c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V32zM42,38v20l18,-10z" \
-    ""
+    "M18,32c0,-4.4 3.6,-8 8,-8h44c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V32z" \
+    "M42,38v20l18,-10z" "#FFFFFF"
 
 build_and_install_stub "com.google.android.youtube.tv" "YouTube" "#240C10" "#401119" "#EF4444" \
     "M18,30c0,-4.4 3.6,-8 8,-8h44c4.4,0 8,3.6 8,8v36c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V30z" \
-    "M41,37v22l19,-11z"
+    "M41,37v22l19,-11z" "#FFFFFF"
 
-build_and_install_stub "com.netflix.ninja" "Netflix" "#180A0D" "#2B0D14" "#E50914" \
+build_and_install_stub "com.netflix.ninja" "Netflix" "#180A0D" "#2B0D14" "#B91C1C" \
     "M28,20h10v56H28zM58,20h10v56H58z" \
-    "M28,20h10l30,56H58z"
+    "M28,20h10l30,56H58z" "#EF4444"
 
-build_and_install_stub "com.amazon.amazonvideo.livingroom" "Prime Video" "#0A1B2E" "#0E2D4C" "#00A8E1" \
-    "M24,42h48c2.2,0 4,1.8 4,4v12c0,2.2 -1.8,4 -4,4H24c-2.2,0 -4,-1.8 -4,-4V46c0,-2.2 1.8,-4 4,-4z" \
-    "M28,68c12,7 28,7 40,0l4,4c-14,9 -34,9 -48,0z"
+build_and_install_stub "com.amazon.amazonvideo.livingroom" "Prime Video" "#0A1B2E" "#0E2D4C" "#38BDF8" \
+    "M24,40h48c2.2,0 4,1.8 4,4v12c0,2.2 -1.8,4 -4,4H24c-2.2,0 -4,-1.8 -4,-4V44c0,-2.2 1.8,-4 4,-4z" \
+    "M28,66c12,7 28,7 40,0l4,4c-14,9 -34,9 -48,0z" "#F8FAFC"
 
 build_and_install_stub "com.disney.disneyplus" "Disney+" "#08142E" "#0D2452" "#38BDF8" \
     "M20,58c10,-16 32,-24 56,-14 -18,-4 -36,4 -46,18z" \
-    "M62,24h6v14h-6zM55,31h20v6h-20z"
+    "M62,24h6v14h-6zM55,31h20v6h-20z" "#E0F2FE"
 
 build_and_install_stub "com.spotify.tv.android" "Spotify" "#0B1F16" "#103223" "#1DB954" \
     "M48,18c16.6,0 30,13.4 30,30S64.6,78 48,78 18,64.6 18,48 31.4,18 48,18z" \
-    "M30,40c11,-3.2 25,-2.6 35,2.4l-2,4.5c-8.8,-4.4 -21,-5 -31,-2z"
+    "M28,39c12,-3.4 28,-2.8 40,2.6l-2.4,4.8c-10.5,-4.6 -24.5,-5.2 -35,-2.2zM31,50c10,-2.8 23,-2.2 33,2.2l-2,4.4c-8.8,-3.8 -20,-4.4 -29,-1.8z" "#0B1F16"
 
 echo "9 CI demo TV apps installed."

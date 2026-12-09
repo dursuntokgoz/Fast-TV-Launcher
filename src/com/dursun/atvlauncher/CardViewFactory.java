@@ -61,6 +61,7 @@ public final class CardViewFactory {
         wrapper.setFocusableInTouchMode(false);
         wrapper.setClickable(true);
         wrapper.setLongClickable(true);
+        wrapper.setDefaultFocusHighlightEnabled(false);
 
         final PremiumTileView tile = new PremiumTileView(
                 ctx,

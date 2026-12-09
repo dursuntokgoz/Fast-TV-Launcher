@@ -107,13 +107,13 @@ public class PremiumTileView extends FrameLayout {
             bannerView.setImageDrawable(item.banner);
             surface.addView(bannerView);
 
-            // Subtle 14% bottom cinema vignette so native banners sit naturally
+            // Subtle cinema vignette so native banners sit naturally
             View vignette = new View(ctx);
             vignette.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             vignette.setBackground(new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00000000, 0x00000000, 0x24000000}));
+                    new int[]{0x0E000000, 0x00000000, 0x2E000000}));
             surface.addView(vignette);
         } else {
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;

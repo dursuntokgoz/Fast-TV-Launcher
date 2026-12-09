@@ -203,6 +203,16 @@ public class SettingsDrawer {
         return true;
     }
 
+    public void closeImmediate() {
+        if (!isOpen) return;
+        isOpen = false;
+        scrimBackdrop.animate().cancel();
+        scrimBackdrop.setVisibility(View.GONE);
+        drawerRoot.animate().cancel();
+        drawerRoot.setTranslationX(drawerOffscreenPx);
+        drawerRoot.setVisibility(View.GONE);
+    }
+
     public void close() {
         if (!isOpen) return;
         isOpen = false;
@@ -593,7 +603,14 @@ public class SettingsDrawer {
             }
         }
         if (targetFocus != null) {
-            targetFocus.requestFocus();
+            final View fTarget = targetFocus;
+            fTarget.requestFocus();
+            fTarget.post(new Runnable() {
+                @Override
+                public void run() {
+                    fTarget.requestFocus();
+                }
+            });
         }
     }
 
@@ -611,6 +628,7 @@ public class SettingsDrawer {
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
+        row.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(0x0DFFFFFF);
@@ -736,14 +754,15 @@ public class SettingsDrawer {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.bottomMargin = Math.round(6 * density);
+        rp.bottomMargin = Math.round(4 * density);
         row.setLayoutParams(rp);
         row.setPadding(
-                Math.round(14 * density), Math.round(10 * density),
-                Math.round(14 * density), Math.round(10 * density));
+                Math.round(13 * density), Math.round(8 * density),
+                Math.round(13 * density), Math.round(8 * density));
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
+        row.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(0x0DFFFFFF);
@@ -869,6 +888,8 @@ public class SettingsDrawer {
             rightCol.setLayoutParams(rcp);
 
             final TextView pill = new TextView(activity);
+            pill.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             pill.setText(spec.subtitleOrValue);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             pill.setTextColor(0xFFE2E8F0);

@@ -301,9 +301,9 @@ public final class WeatherWidgetHelper {
             timeClock.setTextColor(0xFFFCFDFF);
             timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
             timeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            timeClock.setLetterSpacing(-0.025f);
             timeClock.setFontFeatureSettings("tnum");
             timeClock.setIncludeFontPadding(false);
+            timeClock.setPadding(0, 0, Math.round(6 * density), 0);
             timeClock.setShadowLayer(12f, 0f, 3f, 0x80000000);
             clockCol.addView(timeClock);
 
@@ -339,6 +339,7 @@ public final class WeatherWidgetHelper {
             weatherBox.setFocusable(true);
             weatherBox.setFocusableInTouchMode(false);
             weatherBox.setClickable(true);
+            weatherBox.setDefaultFocusHighlightEnabled(false);
 
             final GradientDrawable focusBg = new GradientDrawable();
             focusBg.setColor(0x28FFFFFF);
@@ -387,9 +388,9 @@ public final class WeatherWidgetHelper {
             tempTv.setTextColor(0xFFFCFDFF);
             tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
             tempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            tempTv.setLetterSpacing(-0.02f);
             tempTv.setIncludeFontPadding(false);
-            tempTv.setShadowLayer(10f, 0f, 2.5f, 0x80000000);
+            tempTv.setPadding(0, 0, Math.round(4 * density), 0);
+            tempTv.setShadowLayer(10f, 0f, 2.5f, 0x99000000);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tp.rightMargin = Math.round(12 * density);
@@ -416,9 +417,9 @@ public final class WeatherWidgetHelper {
                     : "Güncelleniyor...";
             TextView condTv = new TextView(ctx);
             condTv.setText(condText);
-            condTv.setTextColor(0xFFA6B2C4);
+            condTv.setTextColor(0xFFCBD5E1);
             condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            condTv.setShadowLayer(5f, 0f, 1.5f, 0x80000000);
+            condTv.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
             metaCol.addView(condTv);
 
             weatherBox.addView(metaCol);

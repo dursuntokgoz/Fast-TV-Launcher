@@ -148,6 +148,7 @@ public final class OttWidgetFactory {
         wrapper.setFocusableInTouchMode(false);
         wrapper.setClickable(true);
         wrapper.setLongClickable(true);
+        wrapper.setDefaultFocusHighlightEnabled(false);
 
         final PremiumTileView tile = new PremiumTileView(
                 ctx,
@@ -276,6 +277,7 @@ public final class OttWidgetFactory {
         wrapper.setFocusable(true);
         wrapper.setFocusableInTouchMode(false);
         wrapper.setClickable(true);
+        wrapper.setDefaultFocusHighlightEnabled(false);
 
         final LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -405,6 +407,7 @@ public final class OttWidgetFactory {
         wrapper.setFocusable(true);
         wrapper.setFocusableInTouchMode(false);
         wrapper.setClickable(true);
+        wrapper.setDefaultFocusHighlightEnabled(false);
 
         final FrameLayout tile = new FrameLayout(ctx);
         tile.setLayoutParams(new LinearLayout.LayoutParams(tileW, tileH));

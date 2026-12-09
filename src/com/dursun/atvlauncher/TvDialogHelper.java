@@ -110,6 +110,7 @@ public final class TvDialogHelper {
             row.setFocusable(true);
             row.setFocusableInTouchMode(false);
             row.setClickable(true);
+            row.setDefaultFocusHighlightEnabled(false);
 
             final GradientDrawable normalBg = new GradientDrawable();
             normalBg.setColor(0x0DFFFFFF);
@@ -232,6 +233,7 @@ public final class TvDialogHelper {
         okBtn.setBackground(okBg);
         okBtn.setFocusable(true);
         okBtn.setClickable(true);
+        okBtn.setDefaultFocusHighlightEnabled(false);
         okBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

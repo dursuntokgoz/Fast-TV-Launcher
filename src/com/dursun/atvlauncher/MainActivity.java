@@ -213,7 +213,7 @@ public class MainActivity extends Activity implements
         }
         if (intent.getBooleanExtra("demo_move_mode", false)) {
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
-                settingsDrawer.close();
+                settingsDrawer.closeImmediate();
             }
             setStage(true, false);
             List<AppItem> apps = repository.getOrderedVisibleApps(cachedAppsMap);
@@ -226,7 +226,7 @@ public class MainActivity extends Activity implements
         if (intent.getBooleanExtra("open_all_apps", false)) {
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
-                settingsDrawer.close();
+                settingsDrawer.closeImmediate();
             }
             setStage(true, false);
             return true;
@@ -599,6 +599,7 @@ public class MainActivity extends Activity implements
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(false);
         btn.setClickable(true);
+        btn.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF4F7FB);
@@ -799,19 +800,30 @@ public class MainActivity extends Activity implements
             View container = (moveZone == MoveZone.FAVORITES) ? homeDockContainer
                     : (moveZone == MoveZone.ALL_APPS ? allAppsContainer : null);
             if (container != null) {
-                View target = container.findViewWithTag(movingPkg);
+                final View target = container.findViewWithTag(movingPkg);
                 if (target != null) {
                     target.requestFocus();
+                    target.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            target.requestFocus();
+                        }
+                    });
                     return;
                 }
             }
         }
 
         if (moveZone == MoveZone.NONE && (settingsDrawer == null || !settingsDrawer.isOpen())) {
-            if (isAllAppsOpen && firstDrawerFocusTarget != null) {
-                firstDrawerFocusTarget.requestFocus();
-            } else if (!isAllAppsOpen && firstHomeFocusTarget != null) {
-                firstHomeFocusTarget.requestFocus();
+            final View focusTarget = isAllAppsOpen ? firstDrawerFocusTarget : firstHomeFocusTarget;
+            if (focusTarget != null) {
+                focusTarget.requestFocus();
+                focusTarget.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        focusTarget.requestFocus();
+                    }
+                });
             }
         }
     }
@@ -1123,6 +1135,7 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onDrawerClosed() {
+        if (moveZone != MoveZone.NONE) return;
         if (isAllAppsOpen && firstDrawerFocusTarget != null) {
             firstDrawerFocusTarget.requestFocus();
         } else if (!isAllAppsOpen && firstHomeFocusTarget != null) {

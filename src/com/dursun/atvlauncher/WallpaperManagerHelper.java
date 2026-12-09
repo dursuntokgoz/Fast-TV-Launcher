@@ -203,6 +203,7 @@ public final class WallpaperManagerHelper {
         private final float multiplier;
         private final Paint verticalPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint heroShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint weatherShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int cachedW = -1;
         private int cachedH = -1;
 
@@ -240,6 +241,12 @@ public final class WallpaperManagerHelper {
 
                 heroShadowPaint.setShader(new RadialGradient(
                         w * 0.14f, h * 0.45f, Math.max(24f, h * 0.36f),
+                        new int[]{argb(0x52, ink), 0x0006090F},
+                        new float[]{0f, 1f},
+                        Shader.TileMode.CLAMP));
+
+                weatherShadowPaint.setShader(new RadialGradient(
+                        w * 0.84f, h * 0.44f, Math.max(24f, h * 0.34f),
                         new int[]{argb(0x4E, ink), 0x0006090F},
                         new float[]{0f, 1f},
                         Shader.TileMode.CLAMP));
@@ -247,6 +254,7 @@ public final class WallpaperManagerHelper {
 
             canvas.drawRect(b, verticalPaint);
             canvas.drawRect(b, heroShadowPaint);
+            canvas.drawRect(b, weatherShadowPaint);
         }
 
         @Override public void setAlpha(int alpha) {}

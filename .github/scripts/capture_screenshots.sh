@@ -35,7 +35,13 @@ adb install -r build/atv-launcher.apk
 echo "Stage 1: Home Screen (Hero Clock + Weather + OTT + Favorites)..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity
 sleep 7
-# Exit touch mode and highlight 2nd favorite card cleanly
+# Step down from top bar through OTT onto Favorites card #2 so card focus & lift show cleanly
+adb shell input keyevent 20
+sleep 0.4
+adb shell input keyevent 20
+sleep 0.4
+adb shell input keyevent 20
+sleep 0.4
 adb shell input keyevent 22
 sleep 1
 adb exec-out screencap -p > screenshots/stage1_home.png
