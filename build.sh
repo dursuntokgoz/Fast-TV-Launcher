@@ -45,7 +45,8 @@ echo "[1/5] Generating R.java and packaging resources..."
     -F "$UNSIGNED_APK"
 
 echo "[2/5] Compiling Java sources..."
-mapfile -t JAVA_FILES < <(find "$ROOT_DIR/src" "$GEN_DIR" -name "*.java")
+JAVA_FILES=()
+while IFS= read -r f; do JAVA_FILES+=("$f"); done < <(find "$ROOT_DIR/src" "$GEN_DIR" -name "*.java")
 if [ "$USE_JAVAC" -eq 1 ]; then
     javac -encoding UTF-8 -source 1.8 -target 1.8 -classpath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
 else
@@ -53,7 +54,8 @@ else
 fi
 
 echo "[3/5] Converting bytecode to DEX..."
-mapfile -t CLASS_FILES < <(find "$OBJ_DIR" -name "*.class")
+CLASS_FILES=()
+while IFS= read -r f; do CLASS_FILES+=("$f"); done < <(find "$OBJ_DIR" -name "*.class")
 if [ -n "$D8_BIN" ]; then
     "$D8_BIN" --min-api 26 --lib "$ANDROID_JAR" --output "$DEX_DIR" "${CLASS_FILES[@]}"
 else

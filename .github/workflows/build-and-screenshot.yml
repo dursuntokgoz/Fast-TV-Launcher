@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-and-screenshot:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,22 +37,12 @@ jobs:
           name: android-tv-launcher-apk
           path: build/atv-launcher.apk
 
-      - name: Enable KVM for fast Android TV Emulator
-        run: |
-          if [ -e /dev/kvm ]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-            sudo chmod 666 /dev/kvm || true
-          fi
-          ls -la /dev/kvm || true
-
       - name: Run Android TV Emulator & Capture Screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: tv_1080p
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
