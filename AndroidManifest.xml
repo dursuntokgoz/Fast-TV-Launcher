@@ -22,7 +22,7 @@
         android:allowBackup="true"
         android:banner="@drawable/app_banner"
         android:icon="@drawable/app_icon"
-        android:label="ATV Launcher"
+        android:label="Android Tv Launcher"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
         <activity
