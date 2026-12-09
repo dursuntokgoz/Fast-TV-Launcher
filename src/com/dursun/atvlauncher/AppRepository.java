@@ -29,6 +29,7 @@ public class AppRepository {
     private static final String KEY_OTT_SEEDED = "ott_seeded";
     private static final String KEY_WIDGET_SYSINFO = "widget_sys_info";
     private static final String KEY_APPWIDGET_ID = "bound_appwidget_id";
+    private static final String KEY_ALL_APPS_ORDER = "all_apps_custom_order";
 
     private static final String[] DEFAULT_FAVORITES = {
             "com.livetuner",
@@ -167,34 +168,101 @@ public class AppRepository {
         saveCsv(KEY_FAVORITES, favs);
     }
 
-    public void moveFavorite(String pkg, int delta) {
+    public boolean moveFavorite(String pkg, int delta) {
         List<String> favs = getFavoriteOrder();
         int idx = favs.indexOf(pkg);
-        if (idx < 0) return;
+        if (idx < 0) return false;
         int target = idx + delta;
-        if (target < 0 || target >= favs.size()) return;
+        if (target < 0 || target >= favs.size()) return false;
         Collections.swap(favs, idx, target);
         saveCsv(KEY_FAVORITES, favs);
+        return true;
     }
 
-    public void toggleOttChannel(String pkg) {
+    public boolean toggleOttChannel(String pkg) {
         List<String> ott = getOttChannelOrder();
+        boolean added;
         if (ott.contains(pkg)) {
             ott.remove(pkg);
+            added = false;
         } else {
             ott.add(pkg);
+            added = true;
         }
         saveCsv(KEY_OTT_ORDER, ott);
+        return added;
     }
 
-    public void moveOttChannel(String pkg, int delta) {
+    public boolean moveOttChannel(String pkg, int delta) {
         List<String> ott = getOttChannelOrder();
         int idx = ott.indexOf(pkg);
-        if (idx < 0) return;
+        if (idx < 0) return false;
         int target = idx + delta;
-        if (target < 0 || target >= ott.size()) return;
+        if (target < 0 || target >= ott.size()) return false;
         Collections.swap(ott, idx, target);
         saveCsv(KEY_OTT_ORDER, ott);
+        return true;
+    }
+
+    public List<AppItem> getOrderedVisibleApps(Map<String, AppItem> allMap) {
+        Set<String> hidden = getHiddenPackages();
+        List<String> savedOrder = parseCsv(KEY_ALL_APPS_ORDER);
+
+        List<String> reconciled = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String pkg : savedOrder) {
+            if (!hidden.contains(pkg) && allMap.containsKey(pkg) && seen.add(pkg)) {
+                reconciled.add(pkg);
+            }
+        }
+
+        List<AppItem> remaining = new ArrayList<>();
+        for (AppItem item : allMap.values()) {
+            if (!hidden.contains(item.packageName) && !seen.contains(item.packageName)) {
+                remaining.add(item);
+            }
+        }
+        Collections.sort(remaining, new Comparator<AppItem>() {
+            @Override
+            public int compare(AppItem a, AppItem b) {
+                return a.label.compareToIgnoreCase(b.label);
+            }
+        });
+        for (AppItem item : remaining) {
+            reconciled.add(item.packageName);
+        }
+
+        if (!reconciled.equals(savedOrder)) {
+            saveCsv(KEY_ALL_APPS_ORDER, reconciled);
+        }
+
+        List<AppItem> result = new ArrayList<>(reconciled.size());
+        for (String pkg : reconciled) {
+            AppItem item = allMap.get(pkg);
+            if (item != null) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    public boolean moveAppInDrawer(String pkg, int delta, Map<String, AppItem> allMap) {
+        List<AppItem> current = getOrderedVisibleApps(allMap);
+        List<String> order = new ArrayList<>(current.size());
+        for (AppItem item : current) {
+            order.add(item.packageName);
+        }
+        int idx = order.indexOf(pkg);
+        if (idx < 0) return false;
+        int target = idx + delta;
+        if (target < 0 || target >= order.size()) return false;
+        Collections.swap(order, idx, target);
+        saveCsv(KEY_ALL_APPS_ORDER, order);
+        return true;
+    }
+
+    public void resetDrawerOrder() {
+        prefs.edit().remove(KEY_ALL_APPS_ORDER).apply();
     }
 
     public void clearHidden() {

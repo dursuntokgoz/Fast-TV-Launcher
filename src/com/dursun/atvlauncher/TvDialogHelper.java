@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,6 +26,10 @@ public final class TvDialogHelper {
 
     public interface OnItemSelected {
         void onSelect(int index);
+    }
+
+    public interface OnTextSubmitted {
+        void onSubmit(String text);
     }
 
     private TvDialogHelper() {}
@@ -167,5 +172,97 @@ public final class TvDialogHelper {
         if (firstFocus != null) {
             firstFocus.requestFocus();
         }
+    }
+
+    public static void showInputDialog(
+            Context ctx,
+            String title,
+            String hint,
+            final OnTextSubmitted callback) {
+
+        final float density = ctx.getResources().getDisplayMetrics().density;
+        final Dialog dialog = new Dialog(ctx);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout container = new LinearLayout(ctx);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int padH = Math.round(22 * density);
+        int padV = Math.round(20 * density);
+        container.setPadding(padH, padV, padH, padV);
+
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setColor(0xF215171C);
+        panelBg.setCornerRadius(Math.round(16 * density));
+        panelBg.setStroke(Math.round(1 * density), 0x2AFFFFFF);
+        container.setBackground(panelBg);
+
+        TextView titleView = new TextView(ctx);
+        titleView.setText(title);
+        titleView.setTextColor(0xFFF4F4F5);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        container.addView(titleView);
+
+        final EditText input = new EditText(ctx);
+        input.setHint(hint);
+        input.setHintTextColor(0xFF71717A);
+        input.setTextColor(Color.WHITE);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        input.setSingleLine(true);
+        int pad = Math.round(12 * density);
+        input.setPadding(pad, pad, pad, pad);
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(0x22FFFFFF);
+        inputBg.setCornerRadius(Math.round(10 * density));
+        inputBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+        input.setBackground(inputBg);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ip.topMargin = Math.round(14 * density);
+        ip.bottomMargin = Math.round(14 * density);
+        input.setLayoutParams(ip);
+        container.addView(input);
+
+        final TextView okBtn = new TextView(ctx);
+        okBtn.setText("Ara ve Kaydet");
+        okBtn.setGravity(Gravity.CENTER);
+        okBtn.setTextColor(0xFF09090B);
+        okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        okBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        okBtn.setPadding(Math.round(16 * density), Math.round(11 * density),
+                Math.round(16 * density), Math.round(11 * density));
+        GradientDrawable okBg = new GradientDrawable();
+        okBg.setColor(0xFFF4F4F5);
+        okBg.setCornerRadius(Math.round(10 * density));
+        okBtn.setBackground(okBg);
+        okBtn.setFocusable(true);
+        okBtn.setClickable(true);
+        okBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String q = input.getText() != null ? input.getText().toString().trim() : "";
+                dialog.dismiss();
+                if (!q.isEmpty()) {
+                    callback.onSubmit(q);
+                }
+            }
+        });
+        container.addView(okBtn);
+
+        dialog.setContentView(container);
+        Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams lp = win.getAttributes();
+            lp.width = Math.round(360 * density);
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0.65f;
+            win.setAttributes(lp);
+            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+
+        dialog.show();
+        input.requestFocus();
     }
 }

@@ -60,30 +60,37 @@ jobs:
             set -euo pipefail
             mkdir -p screenshots
 
-            # Configure exact 1080p Android TV display dimensions & density
-            adb shell wm size 1920x1080
+            # Set true 1920x1080 landscape Android TV dimensions (portrait 1080x1920 rotated 90 deg)
+            adb shell wm size 1080x1920
             adb shell wm density 320
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
             adb shell input keyevent 82 || true
+            sleep 2
+            adb shell wm size
 
             echo "Installing APK..."
             adb install -r build/atv-launcher.apk
 
-            echo "Launching Stage 1 (Home Screen)..."
+            echo "Launching Stage 1 (Home Screen + Hero Clock + Weather + OTT + Favorites)..."
             adb shell am start -n com.dursun.atvlauncher/.MainActivity
-            sleep 5
+            sleep 7
             adb exec-out screencap -p > screenshots/stage1_home.png
 
-            echo "Opening Stage 2 (All Apps Grid)..."
+            echo "Opening Stage 2 (All Apps 2D Grid)..."
             adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
             sleep 3
             adb exec-out screencap -p > screenshots/stage2_allapps.png
 
-            echo "Opening Context Menu..."
-            adb shell input keyevent 82
-            sleep 2
-            adb exec-out screencap -p > screenshots/stage3_menu.png
+            echo "Opening Stage 3 (Live-Preview Right Settings Drawer)..."
+            adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
+            sleep 3
+            adb exec-out screencap -p > screenshots/stage3_settings.png
+
+            echo "Opening Stage 4 (Live Move Mode)..."
+            adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_move_mode true
+            sleep 3
+            adb exec-out screencap -p > screenshots/stage4_move_mode.png
 
             ls -lh screenshots/
 
@@ -93,7 +100,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add screenshots/
           if ! git diff --cached --quiet; then
-            git commit -m "chore: update TV launcher screenshots from workflow [skip ci]"
+            git commit -m "chore: update v2.0 TV launcher screenshots from workflow [skip ci]"
             git push
           else
             echo "No screenshot changes to commit."

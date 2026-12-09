@@ -1,26 +1,32 @@
-# Android Tv Launcher
+# Android Tv Launcher (v2.0)
 
-Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları için geliştirilmiş, **ATV Launcher** tasarım dilinde ultra hafif, reklamsız ve kumandadaki **Sesli Asistan (Google Assistant)** tuşunu aktif tutan 2 aşamalı özel ana ekran başlatıcısı.
+Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları için geliştirilmiş, modern, tamamen özelleştirilebilir, **Sesli Asistan (Google Assistant)** tuşunu aktif tutan 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri
 *(GitHub Actions Android TV emülatör iş akışı tarafından otomatik üretilir)*
 
-### 1. Aşama — Ana Ekran (Duvar Kağıdı + TV Kanalları + 6 Sütun Favoriler)
+### 1. Aşama — Ana Ekran (Saat + Canlı Hava Durumu + OTT & TV Kanalları + 6 Sütun Favoriler)
 ![Ana Ekran](screenshots/stage1_home.png)
 
-### 2. Aşama — Tüm Uygulamalar (Home x2)
+### 2. Aşama — Tüm Uygulamalar (Home x2 — Özel 2D Sıralama)
 ![Tüm Uygulamalar](screenshots/stage2_allapps.png)
 
-### Özel Koyu TV Bağlam Menüsü
-![Bağlam Menüsü](screenshots/stage3_menu.png)
+### Canlı Önizlemeli Sağ Ayar Çekmecesi
+![Ayar Çekmecesi](screenshots/stage3_settings.png)
 
-## Özellikler
+### Canlı Kaydırarak Konum Değiştirme (Taşıma Modu)
+![Taşıma Modu](screenshots/stage4_move_mode.png)
+
+## Özellikler (v2.0)
 - **Sesli Asistan Koruması:** `com.google.android.katniss` servisine dokunulmaz; kumandadaki Asistan/Arama tuşları ve üst çubuktaki Mikrofon ikonu doğrudan Google Asistan'ı başlatır.
-- **2 Aşamalı Tasarım:**
-  - **1. Aşama (Ana Ekran):** 4 dahili 1080p sinematik duvar kağıdı (+ `/sdcard/Download/wallpaper.jpg`), TV Kanalları & Android AppWidget alanı ve en altta **6 sütunlu Favoriler**.
-  - **2. Aşama (Tüm Uygulamalar):** Home tuşuna 2 kez basınca tüm uygulamalar yan yana ve alt alta ızgara halinde açılır.
-- **Büyük Dikdörtgen Kartlar & Köşe Fade:** Büyük dikdörtgen ikon/banner kartları, yumuşak köşe fade efekti ve kartın hemen altında uygulama ismi.
-- **Widget Desteği:** Dahili **TV Kanalları** şeridi, **Sistem Bilgisi (RAM/Depolama)** ve standart **Android AppWidgetHost** desteği.
+- **Canlı Kaydırarak Konum Değiştirme (Taşıma Modu):** Hem *Favoriler*, hem *Tüm Uygulamalar* (2D ızgara) hem de *OTT Kanalları* üzerinde uzun basıp **Konumu Değiştir (Taşı)** seçerek yön tuşlarıyla istediğiniz konuma kaydırabilir, OK ile sabitleyebilirsiniz.
+- **Canlı Önizlemeli Görünüm Stüdyosu (Sağ Çekmece):**
+  - **Köşe Şekli:** Köşeli (`4dp`) / Yumuşak (`12dp`) / Yuvarlak (`24dp`)
+  - **Kart Biçimi & Yüzeyi:** Dikdörtgen / Kare, ikondan otomatik çıkarılan olgun koyu marka rengi / Koyu Cam / Şeffaf
+  - **Sütun & Etiket & Odak Rengi:** Favoriler ve Uygulamalar için ayrı `4–7` sütun seçimi, etiket görünürlüğü ve odak rengi
+- **Saat & Otomatik Konumlu Canlı Hava Durumu:** Open-Meteo ve otomatik IP konum tespiti (+ ayarlardan manuel şehir seçimi / arama) ile çalışan Hero Saat & Hava Durumu widget'ı.
+- **Kullanıcı Duvar Kağıdı Seçici:** Android sistem dosya seçici (`ACTION_OPEN_DOCUMENT`) veya dahili TV/USB görsel tarayıcı ile kendi fotoğrafınızı arka plan yapma + ayarlanabilir karartma seviyesi.
+- **Widget Desteği:** Kaydırılabilir **OTT & TV Kanalları** şeridi, **Sistem Bilgisi** ve standart **Android AppWidgetHost** desteği.
 
 ## Derleme ve Kurulum
 ```bash
