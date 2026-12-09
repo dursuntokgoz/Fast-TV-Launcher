@@ -37,10 +37,20 @@ jobs:
           name: android-tv-launcher-apk
           path: build/atv-launcher.apk
 
+      - name: Enable KVM for fast Android TV Emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 666 /dev/kvm || true
+          fi
+          ls -la /dev/kvm || true
+
       - name: Run Android TV Emulator & Capture Screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: 33
           target: android-tv
           arch: x86_64
           profile: tv_1080p
