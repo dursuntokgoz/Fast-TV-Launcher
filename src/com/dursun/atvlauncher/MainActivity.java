@@ -40,21 +40,34 @@ import java.util.Map;
 
 public class MainActivity extends Activity implements CardViewFactory.CardCallbacks {
 
-    private static final long DOUBLE_HOME_WINDOW_MS = 900L;
+    private static final long DOUBLE_HOME_WINDOW_MS = 1200L;
     private static final DecelerateInterpolator STAGE_INTERPOLATOR = new DecelerateInterpolator(1.8f);
 
-    // Neutral, cinematic dark TV palettes (no neon AI gradients)
-    private static final int[][] THEMES = {
-            {0xFF1A1C22, 0xFF111317, 0xFF0A0B0E}, // Obsidyen (Koyu Grafit)
-            {0xFF201E1D, 0xFF151413, 0xFF0C0B0A}, // Sıcak Antrasit
-            {0xFF14181C, 0xFF0E1114, 0xFF080A0C}, // Derin Gece
-            {0xFF000000, 0xFF060606, 0xFF000000}  // Saf Siyah (OLED)
+    // Built-in high-resolution TV wallpapers + minimal dark modes
+    private static final int[] WALLPAPER_RES = {
+            R.drawable.wp_mountains,
+            R.drawable.wp_ocean,
+            R.drawable.wp_forest,
+            R.drawable.wp_waves,
+            0, // Obsidyen (Koyu Grafit)
+            0  // Saf Siyah (OLED)
+    };
+
+    private static final int[][] SOLID_THEMES = {
+            null,
+            null,
+            null,
+            null,
+            {0xFF1A1C22, 0xFF111317, 0xFF0A0B0E},
+            {0xFF000000, 0xFF060606, 0xFF000000}
     };
 
     private static final String[] THEME_NAMES = {
-            "Obsidyen (Koyu Grafit)",
-            "Sıcak Antrasit",
-            "Derin Gece",
+            "Dağ Manzarası (Alacakaranlık)",
+            "Okyanus Kıyısı (Gün Batımı)",
+            "Sisli Orman",
+            "Koyu Mimari Dalgalar",
+            "Obsidyen (Düz Koyu)",
             "Saf Siyah (OLED)"
     };
 
@@ -258,7 +271,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                 ViewGroup.LayoutParams.MATCH_PARENT));
         wallpaperScrim.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x77000000, 0x33000000, 0xCC000000}));
+                new int[]{0x55000000, 0x18000000, 0xB8000000}));
         wallpaperScrim.setVisibility(View.GONE);
         rootFrame.addView(wallpaperScrim);
 
@@ -477,15 +490,22 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
             } catch (Exception ignored) {}
         }
 
-        wallpaperView.setVisibility(View.GONE);
-        wallpaperScrim.setVisibility(View.GONE);
-
         int idx = repository.getThemeIndex();
-        if (idx < 0 || idx >= THEMES.length) idx = 0;
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                THEMES[idx]);
-        rootFrame.setBackground(bg);
+        if (idx < 0 || idx >= THEME_NAMES.length) idx = 0;
+
+        if (WALLPAPER_RES[idx] != 0) {
+            wallpaperView.setImageResource(WALLPAPER_RES[idx]);
+            wallpaperView.setVisibility(View.VISIBLE);
+            wallpaperScrim.setVisibility(View.VISIBLE);
+            rootFrame.setBackgroundColor(0xFF0A0B0E);
+        } else {
+            wallpaperView.setVisibility(View.GONE);
+            wallpaperScrim.setVisibility(View.GONE);
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    SOLID_THEMES[idx]);
+            rootFrame.setBackground(bg);
+        }
     }
 
     private void updateNetworkStatus() {
@@ -780,9 +800,7 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                             repository.setColumns(next);
                             reloadApps();
                         } else if (which == 2) {
-                            int nextTheme = (repository.getThemeIndex() + 1) % THEMES.length;
-                            repository.setThemeIndex(nextTheme);
-                            applyBackground();
+                            openBackgroundPicker();
                         } else if (which == 3) {
                             showHiddenAppsDialog();
                         } else if (which == 4) {
@@ -790,6 +808,26 @@ public class MainActivity extends Activity implements CardViewFactory.CardCallba
                                 startActivity(new Intent(Settings.ACTION_SETTINGS));
                             } catch (Exception ignored) {}
                         }
+                    }
+                });
+    }
+
+    private void openBackgroundPicker() {
+        List<String> list = new ArrayList<>();
+        int current = repository.getThemeIndex() % THEME_NAMES.length;
+        for (int i = 0; i < THEME_NAMES.length; i++) {
+            list.add((i == current ? "✓  " : "") + THEME_NAMES[i]);
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                "Arka Plan Seç",
+                "Dahili 1080p duvar kağıtları ve koyu temalar",
+                list,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        repository.setThemeIndex(index);
+                        applyBackground();
                     }
                 });
     }
