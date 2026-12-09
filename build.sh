@@ -28,7 +28,7 @@ aapt package -f -m \
 
 echo "[2/5] Compiling Java sources with ecj..."
 mapfile -t JAVA_FILES < <(find "$ROOT_DIR/src" "$GEN_DIR" -name "*.java")
-ecj -proc:none -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
+ecj -proc:none -encoding UTF-8 -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
 
 echo "[3/5] Converting bytecode to DEX with r8..."
 mapfile -t CLASS_FILES < <(find "$OBJ_DIR" -name "*.class")

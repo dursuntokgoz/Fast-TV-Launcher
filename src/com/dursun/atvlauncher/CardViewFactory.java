@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -25,118 +26,131 @@ public final class CardViewFactory {
         void onAppOptions(AppItem item);
     }
 
+    private static final DecelerateInterpolator FOCUS_INTERPOLATOR = new DecelerateInterpolator(1.6f);
+
     private CardViewFactory() {}
 
     public static View createCard(
             final Context ctx,
             final AppItem item,
-            int cardWidthPx,
-            int cardHeightPx,
+            int tileWidthPx,
+            int tileHeightPx,
             final CardCallbacks callbacks) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
-        final int cornerRadiusPx = Math.round(12 * density);
+        final int cornerRadiusPx = Math.round(14 * density);
+        final int marginH = Math.round(7 * density);
+        final int marginV = Math.round(6 * density);
 
-        final FrameLayout card = new FrameLayout(ctx);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cardWidthPx, cardHeightPx);
-        int margin = Math.round(6 * density);
-        params.setMargins(margin, margin, margin, margin);
-        card.setLayoutParams(params);
-        card.setFocusable(true);
-        card.setFocusableInTouchMode(false);
-        card.setClickable(true);
-        card.setLongClickable(true);
+        // Outer focusable column: frosted glass tile + app name cleanly below
+        final LinearLayout wrapper = new LinearLayout(ctx);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setGravity(Gravity.CENTER_HORIZONTAL);
+        wrapper.setClipChildren(false);
+        wrapper.setClipToPadding(false);
+        LinearLayout.LayoutParams wrapperParams = new LinearLayout.LayoutParams(
+                tileWidthPx,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        wrapperParams.setMargins(marginH, marginV, marginH, marginV);
+        wrapper.setLayoutParams(wrapperParams);
+        wrapper.setFocusable(true);
+        wrapper.setFocusableInTouchMode(false);
+        wrapper.setClickable(true);
+        wrapper.setLongClickable(true);
 
-        // Inner clipped content container
-        FrameLayout content = new FrameLayout(ctx);
-        content.setLayoutParams(new FrameLayout.LayoutParams(
+        // Tile container
+        final FrameLayout tile = new FrameLayout(ctx);
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(tileWidthPx, tileHeightPx);
+        tile.setLayoutParams(tileParams);
+        tile.setElevation(Math.round(2 * density));
+
+        // Clipped frosted surface
+        FrameLayout surface = new FrameLayout(ctx);
+        surface.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        content.setClipToOutline(true);
-        content.setOutlineProvider(new ViewOutlineProvider() {
+        surface.setClipToOutline(true);
+        surface.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
             }
         });
 
-        int baseColor = pickCardColor(item.packageName);
-        GradientDrawable cardBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{withAlpha(baseColor, 210), withAlpha(darken(baseColor, 0.50f), 225)});
-        cardBg.setCornerRadius(cornerRadiusPx);
-        content.setBackground(cardBg);
+        final GradientDrawable normalBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x22FFFFFF, 0x14FFFFFF});
+        normalBg.setCornerRadius(cornerRadiusPx);
+        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x22FFFFFF);
 
-        // Icon + App Name below icon
-        LinearLayout iconLayout = new LinearLayout(ctx);
-        iconLayout.setOrientation(LinearLayout.VERTICAL);
-        iconLayout.setGravity(Gravity.CENTER);
-        iconLayout.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        int pad = Math.round(8 * density);
-        iconLayout.setPadding(pad, pad, pad, pad);
+        final GradientDrawable focusBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x38FFFFFF, 0x24FFFFFF});
+        focusBg.setCornerRadius(cornerRadiusPx);
+        focusBg.setStroke(Math.round(2.5f * density), 0xFFF8FAFC);
 
+        surface.setBackground(normalBg);
+
+        // App icon centered cleanly inside the tile
         ImageView iconView = new ImageView(ctx);
-        int iconSize = Math.round(cardHeightPx * 0.50f);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
+        int iconSize = Math.round(tileHeightPx * 0.56f);
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(
+                iconSize, iconSize, Gravity.CENTER);
         iconView.setLayoutParams(iconParams);
         iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Drawable displayIcon = item.icon != null ? item.icon : item.banner;
         if (displayIcon != null) {
             iconView.setImageDrawable(displayIcon);
         }
-        iconLayout.addView(iconView);
+        surface.addView(iconView);
+        tile.addView(surface);
+        wrapper.addView(tile);
 
-        TextView titleView = new TextView(ctx);
+        // App name directly below the tile
+        final TextView titleView = new TextView(ctx);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = Math.round(6 * density);
+        titleParams.topMargin = Math.round(7 * density);
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
         titleView.setText(item.label);
-        titleView.setTextColor(0xFFF8FAFC);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(0xFFA1A1AA);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        titleView.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        iconLayout.addView(titleView);
+        titleView.setShadowLayer(4f, 0f, 1.5f, 0xCC000000);
+        wrapper.addView(titleView);
 
-        content.addView(iconLayout);
-        card.addView(content);
-
-        // Focus ring overlay
-        final View focusRing = new View(ctx);
-        focusRing.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        final GradientDrawable ringDrawable = new GradientDrawable();
-        ringDrawable.setCornerRadius(cornerRadiusPx);
-        ringDrawable.setColor(Color.TRANSPARENT);
-        ringDrawable.setStroke(Math.round(3 * density), 0xFF38BDF8);
-        focusRing.setBackground(ringDrawable);
-        focusRing.setAlpha(0f);
-        card.addView(focusRing);
-
-        card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+        final FrameLayout surfaceRef = surface;
+        wrapper.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 float targetScale = hasFocus ? 1.07f : 1.0f;
-                v.animate().scaleX(targetScale).scaleY(targetScale).setDuration(110).start();
-                v.setElevation(hasFocus ? 14 * density : 2 * density);
-                focusRing.animate().alpha(hasFocus ? 1f : 0f).setDuration(110).start();
+                tile.animate()
+                        .scaleX(targetScale)
+                        .scaleY(targetScale)
+                        .setDuration(130)
+                        .setInterpolator(FOCUS_INTERPOLATOR)
+                        .start();
+                tile.setElevation(hasFocus ? Math.round(14 * density) : Math.round(2 * density));
+                surfaceRef.setBackground(hasFocus ? focusBg : normalBg);
+                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFA1A1AA);
+                titleView.setTypeface(hasFocus
+                        ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        : Typeface.create("sans-serif", Typeface.NORMAL));
             }
         });
 
-        card.setOnClickListener(new View.OnClickListener() {
+        wrapper.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 callbacks.onAppClick(item);
             }
         });
 
-        card.setOnLongClickListener(new View.OnLongClickListener() {
+        wrapper.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
                 callbacks.onAppOptions(item);
@@ -144,7 +158,7 @@ public final class CardViewFactory {
             }
         });
 
-        card.setOnKeyListener(new View.OnKeyListener() {
+        wrapper.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN
@@ -156,31 +170,6 @@ public final class CardViewFactory {
             }
         });
 
-        return card;
-    }
-
-    private static int pickCardColor(String pkg) {
-        int[] palette = {
-                0xFF1E293B, // Slate
-                0xFF1E3A5F, // Steel Blue
-                0xFF312E81, // Indigo
-                0xFF134E4A, // Teal
-                0xFF3B0764, // Deep Purple
-                0xFF4C1D95, // Violet
-                0xFF1F2937  // Charcoal
-        };
-        int hash = Math.abs(pkg.hashCode());
-        return palette[hash % palette.length];
-    }
-
-    private static int darken(int color, float factor) {
-        int r = Math.round(Color.red(color) * factor);
-        int g = Math.round(Color.green(color) * factor);
-        int b = Math.round(Color.blue(color) * factor);
-        return Color.rgb(r, g, b);
-    }
-
-    private static int withAlpha(int color, int alpha) {
-        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+        return wrapper;
     }
 }

@@ -50,7 +50,7 @@ public final class AssistantHelper {
         if (launch != null && tryStart(context, launch)) {
             return;
         }
-        Toast.makeText(context, "Sesli Asistan uygulamasi bulunamadi", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, "Sesli Asistan uygulaması bulunamadı", Toast.LENGTH_SHORT).show();
     }
 
     private static boolean tryStart(Context context, Intent intent) {
