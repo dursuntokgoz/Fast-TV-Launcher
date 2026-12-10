@@ -359,7 +359,7 @@ sleep 0.4
 adb shell input keyevent 4
 sleep 1.2
 dump_ui /tmp/ui_stress_home.xml
-assert_ui_contains /tmp/ui_stress_home.xml "OTT & TV Kanalları"
+assert_ui_contains /tmp/ui_stress_home.xml "OTT &amp; TV Kanalları"
 assert_ui_contains /tmp/ui_stress_home.xml "Favoriler"
 assert_ui_contains /tmp/ui_stress_home.xml "YouTube"
 python3 - /tmp/ui_stress_home.xml <<'PYEOF'
