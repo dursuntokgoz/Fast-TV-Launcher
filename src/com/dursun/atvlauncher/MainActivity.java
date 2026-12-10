@@ -876,7 +876,7 @@ public class MainActivity extends Activity implements
         int horizontalPadding = Math.round(96 * density);
         int usableWidth = dm.widthPixels - horizontalPadding;
         int totalMarginPerCard = Math.round(14 * density);
-        float aspectRatio = (uiPrefs.getCardAspect() == UiPreferences.ASPECT_SQUARE) ? 0.96f : 0.57f;
+        float aspectRatio = (uiPrefs.getCardAspect() == UiPreferences.ASPECT_SQUARE) ? 0.96f : 0.5625f;
 
         // Stage 1: Floating Frosted-Glass Favorites Dock (4..7 columns)
         addSectionHeader(homeDockContainer, "Favoriler", null, density);

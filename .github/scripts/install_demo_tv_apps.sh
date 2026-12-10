@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # CI-only helper: builds and installs 9 lightweight TV Leanback stub apps
-# with crisp 16:9 vector banners and icons so CI screenshots demonstrate real
-# Android TV / Google TV visuals without modifying the launcher APK.
+# with crisp full-bleed 640x360 (16:9) PNG TV banners and icons so CI screenshots
+# accurately demonstrate how rectangular TV banners fill the grid edge-to-edge.
 
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 BT_DIR="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
@@ -26,19 +26,187 @@ keytool -genkeypair -v \
     -keyalg RSA -keysize 2048 -validity 3650 \
     -dname "CN=CI, OU=TV, O=CI, L=CI, S=CI, C=US" >/dev/null 2>&1
 
+# Tiny Java2D generator for crisp anti-aliased full-bleed 640x360 TV banners & 192x192 icons
+cat > "$WORK_DIR/BannerGen.java" <<'JAVAEOF'
+import java.awt.*;
+import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import javax.imageio.ImageIO;
+
+public class BannerGen {
+    public static void main(String[] args) throws Exception {
+        String outBanner = args[0];
+        String outIcon = args[1];
+        String title = args[2];
+        String subtitle = args[3];
+        Color c1 = Color.decode(args[4]);
+        Color c2 = Color.decode(args[5]);
+        Color fg = Color.decode(args[6]);
+        Color badgeBg = Color.decode(args[7]);
+        String style = args[8];
+
+        renderBanner(outBanner, title, subtitle, c1, c2, fg, badgeBg, style);
+        renderIcon(outIcon, title, c1, c2, fg, badgeBg, style);
+    }
+
+    private static void setupHints(Graphics2D g) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+    }
+
+    private static void renderBanner(String path, String title, String sub,
+            Color c1, Color c2, Color fg, Color badgeBg, String style) throws Exception {
+        int w = 640, h = 360;
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        setupHints(g);
+
+        // Full-bleed rich brand gradient
+        g.setPaint(new GradientPaint(0, 0, c1, w, h, c2));
+        g.fillRect(0, 0, w, h);
+
+        // Subtle studio diagonal light sheen
+        g.setPaint(new GradientPaint(0, 0, new Color(255, 255, 255, 28), w * 0.6f, h, new Color(255, 255, 255, 0)));
+        Polygon sheen = new Polygon(new int[]{0, w, w, 0}, new int[]{0, 0, h / 3, (int)(h * 0.65)}, 4);
+        g.fill(sheen);
+
+        if ("wordmark".equals(style)) {
+            // Bold full-width wordmark (e.g., NETFLIX)
+            g.setColor(fg);
+            Font f = new Font("SansSerif", Font.BOLD, 96);
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            int tw = fm.stringWidth(title);
+            int tx = (w - tw) / 2;
+            int ty = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g.drawString(title, tx, ty);
+        } else if ("prime".equals(style)) {
+            g.setColor(fg);
+            Font f = new Font("SansSerif", Font.BOLD, 68);
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            int tx = (w - fm.stringWidth(title)) / 2;
+            g.drawString(title, tx, 178);
+            g.setColor(badgeBg);
+            g.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(new QuadCurve2D.Float(175, 222, 320, 285, 465, 222));
+        } else if ("disney".equals(style)) {
+            g.setColor(badgeBg);
+            g.setStroke(new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(new QuadCurve2D.Float(130, 145, 320, 52, 510, 145));
+            g.setColor(fg);
+            Font f = new Font("SansSerif", Font.BOLD, 82);
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            g.drawString(title, (w - fm.stringWidth(title)) / 2, 240);
+        } else {
+            // Crisp left emblem + bold brand wordmark filling the tile (YouTube, Spotify, Canlı TV, etc.)
+            int iconSize = 112;
+            int gap = 28;
+            Font f = new Font("SansSerif", Font.BOLD, title.length() > 9 ? 54 : 66);
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            int textW = fm.stringWidth(title);
+            int totalW = iconSize + gap + textW;
+            int startX = Math.max(36, (w - totalW) / 2);
+            int iconY = (h - iconSize) / 2;
+
+            if ("play".equals(style)) {
+                g.setColor(badgeBg);
+                g.fillRoundRect(startX, iconY + 12, iconSize, iconSize - 24, 28, 28);
+                g.setColor(Color.WHITE);
+                Polygon tri = new Polygon(
+                        new int[]{startX + 42, startX + 42, startX + 80},
+                        new int[]{iconY + 34, iconY + 78, iconY + 56}, 3);
+                g.fill(tri);
+            } else if ("spotify".equals(style)) {
+                g.setColor(badgeBg);
+                g.fillOval(startX, iconY, iconSize, iconSize);
+                g.setColor(c1);
+                g.setStroke(new BasicStroke(9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new QuadCurve2D.Float(startX + 24, iconY + 40, startX + 56, iconY + 28, startX + 88, iconY + 42));
+                g.draw(new QuadCurve2D.Float(startX + 28, iconY + 60, startX + 56, iconY + 50, startX + 82, iconY + 62));
+                g.draw(new QuadCurve2D.Float(startX + 34, iconY + 78, startX + 56, iconY + 70, startX + 76, iconY + 80));
+            } else {
+                g.setColor(badgeBg);
+                g.fillRoundRect(startX, iconY, iconSize, iconSize, 28, 28);
+                g.setColor(Color.WHITE);
+                Polygon tri = new Polygon(
+                        new int[]{startX + 40, startX + 40, startX + 80},
+                        new int[]{iconY + 32, iconY + 80, iconY + 56}, 3);
+                g.fill(tri);
+            }
+
+            g.setColor(fg);
+            int textY = (h - fm.getHeight()) / 2 + fm.getAscent() - (sub.isEmpty() ? 0 : 12);
+            g.drawString(title, startX + iconSize + gap, textY);
+            if (!sub.isEmpty()) {
+                g.setFont(new Font("SansSerif", Font.PLAIN, 26));
+                g.setColor(new Color(fg.getRed(), fg.getGreen(), fg.getBlue(), 195));
+                g.drawString(sub, startX + iconSize + gap + 2, textY + 36);
+            }
+        }
+
+        g.dispose();
+        ImageIO.write(img, "png", new File(path));
+    }
+
+    private static void renderIcon(String path, String title,
+            Color c1, Color c2, Color fg, Color badgeBg, String style) throws Exception {
+        int s = 192;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        setupHints(g);
+
+        g.setPaint(new GradientPaint(0, 0, c1, s, s, c2));
+        g.fillRoundRect(0, 0, s, s, 36, 36);
+
+        if ("play".equals(style)) {
+            g.setColor(badgeBg);
+            g.fillRoundRect(28, 44, 136, 104, 30, 30);
+            g.setColor(Color.WHITE);
+            g.fill(new Polygon(new int[]{78, 78, 126}, new int[]{68, 124, 96}, 3));
+        } else if ("spotify".equals(style)) {
+            g.setColor(badgeBg);
+            g.fillOval(30, 30, 132, 132);
+            g.setColor(c1);
+            g.setStroke(new BasicStroke(10f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(new QuadCurve2D.Float(58, 76, 96, 62, 134, 78));
+            g.draw(new QuadCurve2D.Float(64, 98, 96, 86, 128, 100));
+            g.draw(new QuadCurve2D.Float(70, 120, 96, 110, 122, 122));
+        } else {
+            g.setColor(fg);
+            String mark = title.substring(0, 1).toUpperCase();
+            Font f = new Font("SansSerif", Font.BOLD, 104);
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            g.drawString(mark, (s - fm.stringWidth(mark)) / 2, (s - fm.getHeight()) / 2 + fm.getAscent());
+        }
+
+        g.dispose();
+        ImageIO.write(img, "png", new File(path));
+    }
+}
+JAVAEOF
+
+javac "$WORK_DIR/BannerGen.java"
+
 build_and_install_stub() {
     local pkg="$1"
     local label="$2"
-    local bg1="$3"
-    local bg2="$4"
-    local accent="$5"
-    local glyph_path="$6"
-    local glyph2_path="${7:-}"
-    local glyph2_color="${8:-#FFFFFFFF}"
+    local banner_title="$3"
+    local banner_sub="$4"
+    local c1="$5"
+    local c2="$6"
+    local fg="$7"
+    local badge="$8"
+    local style="$9"
 
     local app_dir="$WORK_DIR/$pkg"
     local pkg_path="${pkg//./\/}"
-    mkdir -p "$app_dir/src/$pkg_path" "$app_dir/res/drawable" "$app_dir/gen" "$app_dir/obj" "$app_dir/dex"
+    mkdir -p "$app_dir/src/$pkg_path" "$app_dir/res/drawable-xhdpi" "$app_dir/gen" "$app_dir/obj" "$app_dir/dex"
 
     cat > "$app_dir/AndroidManifest.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
@@ -71,43 +239,10 @@ import android.app.Activity;
 public class MainActivity extends Activity {}
 EOF
 
-    local g2_tag=""
-    if [ -n "$glyph2_path" ]; then
-        g2_tag="<path android:fillColor=\"$glyph2_color\" android:pathData=\"$glyph2_path\" />"
-    fi
-
-    # Crisp 16:9 Leanback TV Banner (320dp x 180dp)
-    cat > "$app_dir/res/drawable/banner.xml" <<EOF
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp"
-    android:height="180dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-    <path android:fillColor="$bg1" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="$bg2" android:pathData="M0,78L320,18L320,180L0,180z" />
-    <path android:fillColor="#18FFFFFF" android:pathData="M160,90m-44,0a44,44 0,1 1,88 0a44,44 0,1 1,-88 0" />
-    <group android:translateX="112" android:translateY="42">
-        <path android:fillColor="$accent" android:pathData="$glyph_path" />
-        $g2_tag
-    </group>
-</vector>
-EOF
-
-    # Matching crisp 96dp Icon
-    cat > "$app_dir/res/drawable/icon.xml" <<EOF
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="96dp"
-    android:height="96dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
-    <path android:fillColor="$bg1" android:pathData="M0,0h96v96h-96z" />
-    <path android:fillColor="$bg2" android:pathData="M0,48L96,12L96,96L0,96z" />
-    <path android:fillColor="$accent" android:pathData="$glyph_path" />
-    $g2_tag
-</vector>
-EOF
+    java -Djava.awt.headless=true -cp "$WORK_DIR" BannerGen \
+        "$app_dir/res/drawable-xhdpi/banner.png" \
+        "$app_dir/res/drawable-xhdpi/icon.png" \
+        "$banner_title" "$banner_sub" "$c1" "$c2" "$fg" "$badge" "$style"
 
     "$AAPT" package -f -m \
         -J "$app_dir/gen" \
@@ -129,41 +264,15 @@ EOF
     adb install -r "$app_dir/signed.apk"
 }
 
-echo "Installing clean CI TV demo banner apps..."
-build_and_install_stub "com.livetuner" "Canlı TV" "#0B1E2E" "#112E46" "#38BDF8" \
-    "M20,26h56c3.3,0 6,2.7 6,6v30c0,3.3 -2.7,6 -6,6H20c-3.3,0 -6,-2.7 -6,-6V32c0,-3.3 2.7,-6 6,-6zM36,74h24v4H36zM42,38v20l18,-10z" \
-    ""
+echo "Installing 9 CI TV demo apps with full-bleed 640x360 banners..."
+build_and_install_stub "com.livetuner" "Canlı TV" "CANLI TV" "HD Yayın" "#0284C7" "#0C4A6E" "#FFFFFF" "#38BDF8" "tv"
+build_and_install_stub "com.lagradost.cloudstream3" "CloudStream" "CloudStream" "Film & Dizi" "#4338CA" "#1E1B4B" "#FFFFFF" "#818CF8" "tv"
+build_and_install_stub "com.bp.box" "IPTV Box" "IPTV Box" "Canlı Kanallar" "#7C3AED" "#3B0764" "#FFFFFF" "#C084FC" "play"
+build_and_install_stub "org.smarttube.stable" "SmartTube" "SmartTube" "Reklamsız TV" "#DC2626" "#7F1D1D" "#FFFFFF" "#FB7185" "play"
+build_and_install_stub "com.google.android.youtube.tv" "YouTube" "YouTube" "" "#F3F4F6" "#E2E6EE" "#18181B" "#FF0000" "play"
+build_and_install_stub "com.netflix.ninja" "Netflix" "NETFLIX" "" "#18181B" "#09090B" "#E50914" "#E50914" "wordmark"
+build_and_install_stub "com.amazon.amazonvideo.livingroom" "Prime Video" "prime video" "" "#005EA8" "#002B52" "#FFFFFF" "#00C8FF" "prime"
+build_and_install_stub "com.disney.disneyplus" "Disney+" "Disney+" "" "#0C215E" "#050E2B" "#FFFFFF" "#38BDF8" "disney"
+build_and_install_stub "com.spotify.tv.android" "Spotify" "Spotify" "" "#169C46" "#0A4D22" "#FFFFFF" "#FFFFFF" "spotify"
 
-build_and_install_stub "com.lagradost.cloudstream3" "CloudStream" "#15192E" "#1E2646" "#818CF8" \
-    "M32,64c-8.8,0 -16,-7.2 -16,-16 0,-8.1 6,-14.8 13.8,-15.8C33,24.8 40.2,20 48.5,20 59.8,20 69,29.2 69,40.5c0,0.6 0,1.2 -0.1,1.8C75.2,43.5 80,49.1 80,55.8 80,63.6 73.6,70 65.8,70H32z" \
-    ""
-
-build_and_install_stub "com.bp.box" "IPTV Box" "#1A1429" "#2A1F42" "#C084FC" \
-    "M20,26h56c2.2,0 4,1.8 4,4v36c0,2.2 -1.8,4 -4,4H20c-2.2,0 -4,-1.8 -4,-4V30c0,-2.2 1.8,-4 4,-4z" \
-    "M40,36v24l20,-12z" "#FFFFFF"
-
-build_and_install_stub "org.smarttube.stable" "SmartTube" "#1E1418" "#311B24" "#FB7185" \
-    "M18,32c0,-4.4 3.6,-8 8,-8h44c4.4,0 8,3.6 8,8v32c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V32z" \
-    "M42,38v20l18,-10z" "#FFFFFF"
-
-build_and_install_stub "com.google.android.youtube.tv" "YouTube" "#240C10" "#401119" "#EF4444" \
-    "M18,30c0,-4.4 3.6,-8 8,-8h44c4.4,0 8,3.6 8,8v36c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V30z" \
-    "M41,37v22l19,-11z" "#FFFFFF"
-
-build_and_install_stub "com.netflix.ninja" "Netflix" "#180A0D" "#2B0D14" "#B91C1C" \
-    "M28,20h10v56H28zM58,20h10v56H58z" \
-    "M28,20h10l30,56H58z" "#EF4444"
-
-build_and_install_stub "com.amazon.amazonvideo.livingroom" "Prime Video" "#0A1B2E" "#0E2D4C" "#38BDF8" \
-    "M24,40h48c2.2,0 4,1.8 4,4v12c0,2.2 -1.8,4 -4,4H24c-2.2,0 -4,-1.8 -4,-4V44c0,-2.2 1.8,-4 4,-4z" \
-    "M28,66c12,7 28,7 40,0l4,4c-14,9 -34,9 -48,0z" "#F8FAFC"
-
-build_and_install_stub "com.disney.disneyplus" "Disney+" "#08142E" "#0D2452" "#38BDF8" \
-    "M20,58c10,-16 32,-24 56,-14 -18,-4 -36,4 -46,18z" \
-    "M62,24h6v14h-6zM55,31h20v6h-20z" "#E0F2FE"
-
-build_and_install_stub "com.spotify.tv.android" "Spotify" "#0B1F16" "#103223" "#1DB954" \
-    "M48,18c16.6,0 30,13.4 30,30S64.6,78 48,78 18,64.6 18,48 31.4,18 48,18z" \
-    "M28,39c12,-3.4 28,-2.8 40,2.6l-2.4,4.8c-10.5,-4.6 -24.5,-5.2 -35,-2.2zM31,50c10,-2.8 23,-2.2 33,2.2l-2,4.4c-8.8,-3.8 -20,-4.4 -29,-1.8z" "#0B1F16"
-
-echo "9 CI demo TV apps installed."
+echo "9 full-bleed CI demo TV apps installed."

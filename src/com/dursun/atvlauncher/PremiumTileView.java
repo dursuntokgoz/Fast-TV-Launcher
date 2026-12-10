@@ -109,21 +109,19 @@ public class PremiumTileView extends FrameLayout {
             bannerView.setImageDrawable(item.banner);
             surface.addView(bannerView);
 
-            boolean overbright = ColorExtractor.isOverbrightBanner(item.packageName, item.banner);
+            // Keep native rectangular TV banners crisp and full-bleed (whisper-light bottom edge only)
             View vignette = new View(ctx);
             vignette.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             vignette.setBackground(new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    overbright
-                            ? new int[]{0x420A0E16, 0x380A0E16, 0x5C06090F}
-                            : new int[]{0x0C000000, 0x00000000, 0x2C000000}));
+                    new int[]{0x00000000, 0x00000000, 0x16000000}));
             surface.addView(vignette);
         } else {
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
             if (displayIcon != null) {
-                float ratio = (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) ? 0.64f
-                        : (aspect == UiPreferences.ASPECT_SQUARE ? 0.58f : 0.54f);
+                float ratio = (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) ? 0.72f
+                        : (aspect == UiPreferences.ASPECT_SQUARE ? 0.66f : 0.64f);
                 int iconSize = Math.round(tileH * ratio);
                 final int iconCorner = Math.round(iconSize * 0.24f);
 

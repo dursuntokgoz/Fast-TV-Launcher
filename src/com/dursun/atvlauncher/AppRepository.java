@@ -329,13 +329,8 @@ public class AppRepository {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
-            Drawable banner = null;
-            try {
-                banner = ri.activityInfo.loadBanner(pm);
-                if (banner == null) {
-                    banner = pm.getApplicationBanner(pkg);
-                }
-            } catch (Exception ignored) {}
+            Drawable banner = loadRectangularBanner(pm, pkg, ri,
+                    leanbackMap.get(pkg), standardMap.get(pkg));
 
             Drawable icon = null;
             try {
@@ -395,6 +390,64 @@ public class AppRepository {
         }
 
         return result;
+    }
+
+    private static Drawable loadRectangularBanner(
+            PackageManager pm,
+            String pkg,
+            ResolveInfo primary,
+            ResolveInfo leanbackRi,
+            ResolveInfo standardRi) {
+        Drawable d = tryLoadBanner(pm, primary);
+        if (d != null) return d;
+        if (leanbackRi != null && leanbackRi != primary) {
+            d = tryLoadBanner(pm, leanbackRi);
+            if (d != null) return d;
+        }
+        if (standardRi != null && standardRi != primary) {
+            d = tryLoadBanner(pm, standardRi);
+            if (d != null) return d;
+        }
+        try {
+            d = pm.getApplicationBanner(pkg);
+            if (d != null) return d;
+        } catch (Exception ignored) {}
+
+        // Fallback for TV apps that expose 16:9 artwork via android:logo
+        Drawable logo = tryLoadWideLogo(pm, primary);
+        if (logo != null) return logo;
+        try {
+            Drawable appLogo = pm.getApplicationLogo(pkg);
+            if (isLandscapeDrawable(appLogo)) return appLogo;
+        } catch (Exception ignored) {}
+
+        return null;
+    }
+
+    private static Drawable tryLoadBanner(PackageManager pm, ResolveInfo ri) {
+        if (ri == null || ri.activityInfo == null) return null;
+        try {
+            return ri.activityInfo.loadBanner(pm);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static Drawable tryLoadWideLogo(PackageManager pm, ResolveInfo ri) {
+        if (ri == null || ri.activityInfo == null) return null;
+        try {
+            Drawable logo = ri.activityInfo.loadLogo(pm);
+            return isLandscapeDrawable(logo) ? logo : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isLandscapeDrawable(Drawable d) {
+        if (d == null) return false;
+        int w = d.getIntrinsicWidth();
+        int h = d.getIntrinsicHeight();
+        return w > 0 && h > 0 && ((float) w / (float) h) >= 1.25f;
     }
 
     public List<AppItem> getFavorites(Map<String, AppItem> allMap) {
