@@ -4,7 +4,9 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -18,6 +20,7 @@ import android.view.ViewOutlineProvider;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,8 +28,9 @@ import android.widget.Toast;
 import java.util.List;
 
 /**
- * Flagship horizontal OTT & TV Channels strip for Stage 1 Home.
- * Renders clean 16:9 cards without overlapping labels or heavy badges.
+ * Horizontal OTT & TV Channels strip for Stage 1 Home.
+ * Renders distinct slim frosted-glass media pills on Glass Dock mode (breaking visual
+ * duplication with Favorites) or full 16:9 cards on Dual Cards mode, with full font scaling.
  */
 public final class OttWidgetFactory {
 
@@ -36,6 +40,7 @@ public final class OttWidgetFactory {
         void onAddOttClick();
         boolean onOttMoveKey(AppItem item, int keyCode);
         void onOttExitMoveMode();
+        void onOttCardFocused(AppItem item, int glowColor);
     }
 
     private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(1.0f);
@@ -58,7 +63,7 @@ public final class OttWidgetFactory {
 
         int totalCount = ottApps.size() + (liveChannels != null ? liveChannels.size() : 0);
 
-        // Airy editorial section header (no neon dots or grey pill badges)
+        // Airy 10-foot readable editorial section header
         TextView headerTv = new TextView(ctx);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -68,13 +73,13 @@ public final class OttWidgetFactory {
         String prefix = "OTT & TV Kanalları";
         String suffix = "  ·  " + totalCount;
         SpannableString span = new SpannableString(prefix + suffix);
-        span.setSpan(new ForegroundColorSpan(0xFFD0D8E6), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new ForegroundColorSpan(0xFF6E7B90), prefix.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(0xFFEAF0FA), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(0xFF9BAAC0), prefix.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         headerTv.setText(span);
-        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13.5f));
         headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        headerTv.setLetterSpacing(0.04f);
-        headerTv.setShadowLayer(4f, 0f, 1.5f, 0x80000000);
+        headerTv.setLetterSpacing(0.03f);
+        headerTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
         section.addView(headerTv);
 
         final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
@@ -94,27 +99,371 @@ public final class OttWidgetFactory {
                 Math.round(24 * density),
                 Math.round(8 * density));
 
-        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
-        int tileH = Math.round(screenH * 0.144f);
-        int tileW = Math.round(tileH * 1.76f);
+        boolean slimMode = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
+        if (slimMode) {
+            float pillScale = Math.min(1.14f, uiPrefs.getFontScale());
+            int pillH = Math.round(54 * density * pillScale);
+            int pillW = Math.round(166 * density * (uiPrefs.getFontScale() > 1.1f ? 1.08f : 1.0f));
 
-        if (liveChannels != null) {
-            for (TvChannelWidgetHelper.ChannelItem ch : liveChannels) {
-                strip.addView(createLiveChannelCard(ctx, hsv, ch, tileW, tileH, uiPrefs, density));
+            if (liveChannels != null) {
+                for (TvChannelWidgetHelper.ChannelItem ch : liveChannels) {
+                    strip.addView(createSlimChannelPill(ctx, hsv, ch, pillW, pillH, uiPrefs, density));
+                }
             }
-        }
+            for (AppItem item : ottApps) {
+                boolean isMoving = movingOttPkg != null && movingOttPkg.equals(item.packageName);
+                strip.addView(createSlimOttPill(
+                        ctx, hsv, item, pillW, pillH, uiPrefs, isMoving, density, callbacks));
+            }
+            strip.addView(createSlimAddPill(ctx, hsv, pillH, uiPrefs, density, callbacks));
+        } else {
+            int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+            int tileH = Math.round(screenH * 0.142f);
+            int tileW = Math.round(tileH * 1.76f);
 
-        for (AppItem item : ottApps) {
-            boolean isMoving = movingOttPkg != null && movingOttPkg.equals(item.packageName);
-            strip.addView(createOttAppCard(
-                    ctx, hsv, item, tileW, tileH, uiPrefs, isMoving, density, callbacks));
+            if (liveChannels != null) {
+                for (TvChannelWidgetHelper.ChannelItem ch : liveChannels) {
+                    strip.addView(createLiveChannelCard(ctx, hsv, ch, tileW, tileH, uiPrefs, density));
+                }
+            }
+            for (AppItem item : ottApps) {
+                boolean isMoving = movingOttPkg != null && movingOttPkg.equals(item.packageName);
+                strip.addView(createOttAppCard(
+                        ctx, hsv, item, tileW, tileH, uiPrefs, isMoving, density, callbacks));
+            }
+            strip.addView(createAddCard(ctx, hsv, Math.round(tileH * 1.12f), tileH, uiPrefs, density, callbacks));
         }
-
-        strip.addView(createAddCard(ctx, hsv, Math.round(tileH * 1.12f), tileH, uiPrefs, density, callbacks));
 
         hsv.addView(strip);
         section.addView(hsv);
         return section;
+    }
+
+    private static View createSlimOttPill(
+            final Context ctx,
+            final HorizontalScrollView hsv,
+            final AppItem item,
+            int pillW,
+            int pillH,
+            final UiPreferences uiPrefs,
+            final boolean isMoving,
+            final float density,
+            final OttCallbacks callbacks) {
+
+        final float radius = Math.min(Math.round(18 * density), Math.max(Math.round(8 * density), uiPrefs.getCornerRadiusPx(density)));
+        final int accentColor = uiPrefs.getAccentColor();
+        final int moveColor = (accentColor == Color.WHITE) ? PremiumTileView.MOVE_RING_DEFAULT : accentColor;
+        final int glowColor = ColorExtractor.getAmbientGlowColor(
+                item.packageName, item.icon != null ? item.icon : item.banner);
+
+        final LinearLayout pill = new LinearLayout(ctx);
+        pill.setTag("ott:" + item.packageName);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(pillW, pillH);
+        wp.setMargins(Math.round(6 * density), 0, Math.round(6 * density), 0);
+        pill.setLayoutParams(wp);
+        pill.setPadding(Math.round(9 * density), Math.round(7 * density),
+                Math.round(12 * density), Math.round(7 * density));
+        pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setClickable(true);
+        pill.setLongClickable(true);
+        pill.setDefaultFocusHighlightEnabled(false);
+        pill.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+
+        final WallpaperBlurEngine.FrostedGlassDrawable glassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
+                pill, 0x6A0F1522, 0x82090C14, radius, density, true);
+        if (isMoving) {
+            glassBg.setFocusBorder(moveColor, 2.4f);
+            pill.setScaleX(1.07f);
+            pill.setScaleY(1.07f);
+            pill.setElevation(Math.round(16 * density));
+        } else {
+            pill.setElevation(Math.round(4 * density));
+        }
+        pill.setBackground(glassBg);
+
+        // Left small squircle icon emblem
+        int iconBoxSize = pillH - Math.round(16 * density);
+        final int iconRadius = Math.round(iconBoxSize * 0.25f);
+        FrameLayout iconHolder = new FrameLayout(ctx);
+        iconHolder.setLayoutParams(new LinearLayout.LayoutParams(iconBoxSize, iconBoxSize));
+        iconHolder.setClipToOutline(true);
+        iconHolder.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), iconRadius);
+            }
+        });
+        GradientDrawable glowTile = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{
+                        ColorExtractor.withAlpha(glowColor, 180),
+                        ColorExtractor.withAlpha(ColorExtractor.scaleColor(glowColor, 0.45f), 220)
+                });
+        glowTile.setCornerRadius(iconRadius);
+        iconHolder.setBackground(glowTile);
+
+        Drawable artwork = (item.icon != null) ? item.icon : item.banner;
+        if (artwork != null) {
+            ImageView iv = new ImageView(ctx);
+            int innerPad = Math.round(iconBoxSize * 0.14f);
+            FrameLayout.LayoutParams ivp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            ivp.setMargins(innerPad, innerPad, innerPad, innerPad);
+            iv.setLayoutParams(ivp);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(artwork);
+            iconHolder.addView(iv);
+        }
+        pill.addView(iconHolder);
+
+        // Right 2-line title + category label
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = Math.round(10 * density);
+        textCol.setLayoutParams(tp);
+
+        final TextView titleTv = new TextView(ctx);
+        titleTv.setText(isMoving ? "‹ " + item.label + " ›" : item.label);
+        titleTv.setTextColor(isMoving ? moveColor : 0xFFEAF0FA);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setMaxLines(1);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(titleTv);
+
+        final TextView subTv = new TextView(ctx);
+        subTv.setText(resolveOttCategoryLabel(item.packageName));
+        subTv.setTextColor(0xFF9BAAC0);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
+        subTv.setMaxLines(1);
+        textCol.addView(subTv);
+
+        pill.addView(textCol);
+
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    centerInScrollView(hsv, v);
+                    callbacks.onOttCardFocused(item, glowColor);
+                }
+                if (isMoving) return;
+                glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
+                pill.setElevation(Math.round((hasFocus ? 16 : 4) * density));
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pill.setOutlineSpotShadowColor(hasFocus ? ColorExtractor.withAlpha(glowColor, 180) : 0x70000000);
+                }
+                pill.animate()
+                        .scaleX(hasFocus ? 1.06f : 1f)
+                        .scaleY(hasFocus ? 1.06f : 1f)
+                        .setDuration(150)
+                        .setInterpolator(FOCUS_SPRING)
+                        .start();
+                titleTv.setTextColor(hasFocus ? Color.WHITE : 0xFFEAF0FA);
+                subTv.setTextColor(hasFocus ? 0xFFCBD5E1 : 0xFF9BAAC0);
+            }
+        });
+
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (isMoving) {
+                    callbacks.onOttExitMoveMode();
+                } else {
+                    callbacks.onOttAppClick(item);
+                }
+            }
+        });
+
+        pill.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                if (isMoving) {
+                    callbacks.onOttExitMoveMode();
+                } else {
+                    callbacks.onOttAppOptions(item);
+                }
+                return true;
+            }
+        });
+
+        pill.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (isMoving) {
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        return callbacks.onOttMoveKey(item, keyCode);
+                    }
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                            || keyCode == KeyEvent.KEYCODE_ENTER
+                            || keyCode == KeyEvent.KEYCODE_BACK
+                            || keyCode == KeyEvent.KEYCODE_MENU) {
+                        callbacks.onOttExitMoveMode();
+                        return true;
+                    }
+                    return false;
+                }
+                if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
+                    callbacks.onOttAppOptions(item);
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        return pill;
+    }
+
+    private static View createSlimChannelPill(
+            final Context ctx,
+            final HorizontalScrollView hsv,
+            final TvChannelWidgetHelper.ChannelItem ch,
+            int pillW,
+            int pillH,
+            final UiPreferences uiPrefs,
+            final float density) {
+
+        final float radius = Math.min(Math.round(18 * density), Math.max(Math.round(8 * density), uiPrefs.getCornerRadiusPx(density)));
+        final int accentColor = uiPrefs.getAccentColor();
+
+        final LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(pillW, pillH);
+        wp.setMargins(Math.round(6 * density), 0, Math.round(6 * density), 0);
+        pill.setLayoutParams(wp);
+        pill.setPadding(Math.round(12 * density), Math.round(7 * density),
+                Math.round(12 * density), Math.round(7 * density));
+        pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setClickable(true);
+        pill.setDefaultFocusHighlightEnabled(false);
+
+        final WallpaperBlurEngine.FrostedGlassDrawable glassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
+                pill, 0x6A0F1522, 0x82090C14, radius, density, true);
+        pill.setBackground(glassBg);
+
+        View dot = new View(ctx);
+        int dotSize = Math.round(8 * density);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(dotSize, dotSize);
+        dp.rightMargin = Math.round(10 * density);
+        dot.setLayoutParams(dp);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(0xFF34D399);
+        dot.setBackground(dotBg);
+        pill.addView(dot);
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView titleTv = new TextView(ctx);
+        titleTv.setText(ch.name);
+        titleTv.setTextColor(0xFFEAF0FA);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setMaxLines(1);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(titleTv);
+
+        final TextView subTv = new TextView(ctx);
+        subTv.setText("Canlı  ·  CH " + ch.number);
+        subTv.setTextColor(0xFF34D399);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
+        textCol.addView(subTv);
+        pill.addView(textCol);
+
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
+                pill.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
+                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                titleTv.setTextColor(hasFocus ? Color.WHITE : 0xFFEAF0FA);
+                if (hasFocus) centerInScrollView(hsv, v);
+            }
+        });
+
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    ctx.startActivity(ch.launchIntent);
+                } catch (Exception e) {
+                    Toast.makeText(ctx, ch.name + " açılamadı", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        return pill;
+    }
+
+    private static View createSlimAddPill(
+            final Context ctx,
+            final HorizontalScrollView hsv,
+            int pillH,
+            final UiPreferences uiPrefs,
+            final float density,
+            final OttCallbacks callbacks) {
+
+        final float radius = Math.min(Math.round(18 * density), Math.max(Math.round(8 * density), uiPrefs.getCornerRadiusPx(density)));
+        final int accentColor = uiPrefs.getAccentColor();
+
+        final LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, pillH);
+        wp.setMargins(Math.round(6 * density), 0, Math.round(6 * density), 0);
+        pill.setLayoutParams(wp);
+        pill.setPadding(Math.round(16 * density), 0, Math.round(18 * density), 0);
+        pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setClickable(true);
+        pill.setDefaultFocusHighlightEnabled(false);
+
+        final WallpaperBlurEngine.FrostedGlassDrawable glassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
+                pill, 0x3AFFFFFF, 0x26FFFFFF, radius, density, true);
+        pill.setBackground(glassBg);
+
+        final TextView tv = new TextView(ctx);
+        tv.setText("+   Kanal Ekle");
+        tv.setTextColor(0xFFD0D8E6);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.2f));
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pill.addView(tv);
+
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
+                pill.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
+                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                tv.setTextColor(hasFocus ? Color.WHITE : 0xFFD0D8E6);
+                if (hasFocus) centerInScrollView(hsv, v);
+            }
+        });
+
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                callbacks.onAddOttClick();
+            }
+        });
+
+        return pill;
     }
 
     private static View createOttAppCard(
@@ -151,16 +500,8 @@ public final class OttWidgetFactory {
         wrapper.setDefaultFocusHighlightEnabled(false);
 
         final PremiumTileView tile = new PremiumTileView(
-                ctx,
-                item,
-                tileW,
-                tileH,
-                UiPreferences.ASPECT_RECT,
-                surfaceStyle,
-                radius,
-                accentColor,
-                isMoving,
-                density);
+                ctx, item, tileW, tileH, UiPreferences.ASPECT_RECT,
+                surfaceStyle, radius, accentColor, isMoving, density);
         tile.setLayoutParams(new LinearLayout.LayoutParams(tileW, tileH));
         wrapper.addView(tile);
 
@@ -171,13 +512,13 @@ public final class OttWidgetFactory {
         titleView.setLayoutParams(tp);
         titleView.setGravity(Gravity.CENTER);
         titleView.setText(isMoving ? "‹  " + item.label + "  ›" : item.label);
-        titleView.setTextColor(isMoving ? moveTextColor : 0xFFB8C3D4);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        titleView.setTextColor(isMoving ? moveTextColor : 0xFFC8D2E1);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
         titleView.setTypeface(Typeface.create(
                 isMoving ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
+        titleView.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
         if (labelMode == UiPreferences.LABEL_HIDDEN && !isMoving) {
             titleView.setVisibility(View.GONE);
         } else if (labelMode == UiPreferences.LABEL_FOCUS_ONLY && !isMoving) {
@@ -190,10 +531,11 @@ public final class OttWidgetFactory {
             public void onFocusChange(View v, boolean hasFocus) {
                 if (hasFocus) {
                     centerInScrollView(hsv, v);
+                    callbacks.onOttCardFocused(item, tile.getAmbientGlowColor());
                 }
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
-                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFB8C3D4);
+                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
                 titleView.setTypeface(hasFocus
                         ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
                         : Typeface.create("sans-serif", Typeface.NORMAL));
@@ -206,22 +548,16 @@ public final class OttWidgetFactory {
         wrapper.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (isMoving) {
-                    callbacks.onOttExitMoveMode();
-                } else {
-                    callbacks.onOttAppClick(item);
-                }
+                if (isMoving) callbacks.onOttExitMoveMode();
+                else callbacks.onOttAppClick(item);
             }
         });
 
         wrapper.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                if (isMoving) {
-                    callbacks.onOttExitMoveMode();
-                } else {
-                    callbacks.onOttAppOptions(item);
-                }
+                if (isMoving) callbacks.onOttExitMoveMode();
+                else callbacks.onOttAppOptions(item);
                 return true;
             }
         });
@@ -304,7 +640,6 @@ public final class OttWidgetFactory {
                 new int[]{0xE61C2434, 0xDC0F141E});
         focusBg.setCornerRadius(radius);
         focusBg.setStroke(Math.round(2.3f * density), accentColor);
-
         tile.setBackground(normalBg);
 
         LinearLayout topRow = new LinearLayout(ctx);
@@ -324,7 +659,7 @@ public final class OttWidgetFactory {
         TextView numTv = new TextView(ctx);
         numTv.setText("CH " + ch.number);
         numTv.setTextColor(0xFF34D399);
-        numTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        numTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
         numTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         topRow.addView(numTv);
         tile.addView(topRow);
@@ -332,13 +667,12 @@ public final class OttWidgetFactory {
         TextView nameInside = new TextView(ctx);
         nameInside.setText(ch.name);
         nameInside.setTextColor(0xFFF8FAFC);
-        nameInside.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        nameInside.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(14f));
         nameInside.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         nameInside.setMaxLines(2);
         nameInside.setGravity(Gravity.CENTER);
         nameInside.setEllipsize(TextUtils.TruncateAt.END);
         tile.addView(nameInside);
-
         wrapper.addView(tile);
 
         final TextView subLabel = new TextView(ctx);
@@ -348,9 +682,9 @@ public final class OttWidgetFactory {
         subLabel.setLayoutParams(sp);
         subLabel.setGravity(Gravity.CENTER);
         subLabel.setText("Canlı Yayın");
-        subLabel.setTextColor(0xFFB8C3D4);
-        subLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        subLabel.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
+        subLabel.setTextColor(0xFFC8D2E1);
+        subLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
+        subLabel.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
         if (uiPrefs.getLabelMode() == UiPreferences.LABEL_HIDDEN) {
             subLabel.setVisibility(View.GONE);
         }
@@ -363,10 +697,8 @@ public final class OttWidgetFactory {
                 tile.setElevation(Math.round((hasFocus ? 20 : 4) * density));
                 tile.animate().scaleX(hasFocus ? 1.07f : 1f).scaleY(hasFocus ? 1.07f : 1f)
                         .setDuration(150).setInterpolator(FOCUS_SPRING).start();
-                subLabel.setTextColor(hasFocus ? Color.WHITE : 0xFFB8C3D4);
-                if (hasFocus) {
-                    centerInScrollView(hsv, v);
-                }
+                subLabel.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
+                if (hasFocus) centerInScrollView(hsv, v);
             }
         });
 
@@ -422,7 +754,6 @@ public final class OttWidgetFactory {
         focusBg.setColor(0x2EFFFFFF);
         focusBg.setCornerRadius(radius);
         focusBg.setStroke(Math.round(2.3f * density), accentColor);
-
         tile.setBackground(normalBg);
 
         final TextView plus = new TextView(ctx);
@@ -441,9 +772,9 @@ public final class OttWidgetFactory {
         lbl.setLayoutParams(lp);
         lbl.setGravity(Gravity.CENTER);
         lbl.setText("Kanal Ekle");
-        lbl.setTextColor(0xFF8E9BB0);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        lbl.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
+        lbl.setTextColor(0xFF9BAAC0);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
+        lbl.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
         if (uiPrefs.getLabelMode() == UiPreferences.LABEL_HIDDEN) {
             lbl.setVisibility(View.GONE);
         }
@@ -456,10 +787,8 @@ public final class OttWidgetFactory {
                 tile.animate().scaleX(hasFocus ? 1.07f : 1f).scaleY(hasFocus ? 1.07f : 1f)
                         .setDuration(150).setInterpolator(FOCUS_SPRING).start();
                 plus.setTextColor(hasFocus ? Color.WHITE : 0xFFD0D8E6);
-                lbl.setTextColor(hasFocus ? Color.WHITE : 0xFF8E9BB0);
-                if (hasFocus) {
-                    centerInScrollView(hsv, v);
-                }
+                lbl.setTextColor(hasFocus ? Color.WHITE : 0xFF9BAAC0);
+                if (hasFocus) centerInScrollView(hsv, v);
             }
         });
 
@@ -471,6 +800,24 @@ public final class OttWidgetFactory {
         });
 
         return wrapper;
+    }
+
+    private static String resolveOttCategoryLabel(String pkg) {
+        String p = pkg.toLowerCase();
+        if (p.contains("livetuner") || p.contains("playtv") || p.contains("tvcenter") || p.contains("bp.box")) {
+            return "Canlı TV";
+        }
+        if (p.contains("youtube") || p.contains("smarttube") || p.contains("twitch")) {
+            return "Video";
+        }
+        if (p.contains("netflix") || p.contains("disney") || p.contains("amazon")
+                || p.contains("cloudstream") || p.contains("tabii") || p.contains("wbd") || p.contains("plex")) {
+            return "Film & Dizi";
+        }
+        if (p.contains("spotify") || p.contains("music")) {
+            return "Müzik";
+        }
+        return "Yayın";
     }
 
     private static void centerInScrollView(final HorizontalScrollView hsv, final View target) {

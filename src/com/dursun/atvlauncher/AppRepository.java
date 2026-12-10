@@ -62,6 +62,19 @@ public class AppRepository {
     private final PackageManager pm;
     private final SharedPreferences prefs;
 
+    public static boolean isMediaOrTvPackage(String pkg) {
+        if (pkg == null) return false;
+        for (String ott : DEFAULT_OTT_PACKAGES) {
+            if (ott.equals(pkg)) return true;
+        }
+        String p = pkg.toLowerCase();
+        return p.contains("tv") || p.contains("video") || p.contains("stream")
+                || p.contains("music") || p.contains("spotify") || p.contains("netflix")
+                || p.contains("disney") || p.contains("youtube") || p.contains("smarttube")
+                || p.contains("plex") || p.contains("kodi") || p.contains("player")
+                || p.contains("iptv") || p.contains("tabii") || p.contains("cinema");
+    }
+
     public AppRepository(Context context) {
         this.context = context.getApplicationContext();
         this.pm = this.context.getPackageManager();

@@ -1,10 +1,13 @@
 package com.dursun.atvlauncher;
 
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -17,6 +20,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Environment;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.Toast;
@@ -31,7 +35,7 @@ import java.util.Locale;
 /**
  * Manages built-in 1080p wallpapers, dark solid themes, user-chosen
  * wallpapers via Android system picker (SAF) or local TV/USB folder browser,
- * and the 5-stop atmospheric cinema scrim.
+ * precomputed frosted-glass blur cache, 5-stop cinema scrim, and dynamic focus aura.
  */
 public final class WallpaperManagerHelper {
 
@@ -139,6 +143,7 @@ public final class WallpaperManagerHelper {
     public static void applyBackground(
             FrameLayout rootFrame,
             ImageView wallpaperView,
+            ImageView blurredWallpaperView,
             View wallpaperScrim,
             AppRepository repository,
             UiPreferences uiPrefs) {
@@ -150,10 +155,8 @@ public final class WallpaperManagerHelper {
         if (uiPrefs.isCustomWallpaperEnabled() && savedUserWp.exists() && savedUserWp.canRead()) {
             Bitmap bmp = decodeScaledFile(savedUserWp.getAbsolutePath());
             if (bmp != null) {
-                wallpaperView.setImageBitmap(bmp);
-                wallpaperView.setVisibility(View.VISIBLE);
-                wallpaperScrim.setVisibility(View.VISIBLE);
-                rootFrame.setBackgroundColor(0xFF06090F);
+                WallpaperBlurEngine.prepareFromFile(savedUserWp.getAbsolutePath());
+                bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, bmp, 0);
                 return;
             }
         }
@@ -167,10 +170,8 @@ public final class WallpaperManagerHelper {
         if (uiPrefs.isCustomWallpaperEnabled() && legacy != null && legacy.canRead()) {
             Bitmap bmp = decodeScaledFile(legacy.getAbsolutePath());
             if (bmp != null) {
-                wallpaperView.setImageBitmap(bmp);
-                wallpaperView.setVisibility(View.VISIBLE);
-                wallpaperScrim.setVisibility(View.VISIBLE);
-                rootFrame.setBackgroundColor(0xFF06090F);
+                WallpaperBlurEngine.prepareFromFile(legacy.getAbsolutePath());
+                bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, bmp, 0);
                 return;
             }
         }
@@ -180,12 +181,15 @@ public final class WallpaperManagerHelper {
         if (idx < 0 || idx >= THEME_NAMES.length) idx = 0;
 
         if (WALLPAPER_RES[idx] != 0) {
-            wallpaperView.setImageResource(WALLPAPER_RES[idx]);
-            wallpaperView.setVisibility(View.VISIBLE);
-            wallpaperScrim.setVisibility(View.VISIBLE);
-            rootFrame.setBackgroundColor(0xFF06090F);
+            WallpaperBlurEngine.prepareFromResource(rootFrame.getContext(), WALLPAPER_RES[idx]);
+            bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, null, WALLPAPER_RES[idx]);
         } else {
+            WallpaperBlurEngine.clear();
             wallpaperView.setVisibility(View.GONE);
+            if (blurredWallpaperView != null) {
+                blurredWallpaperView.setImageDrawable(null);
+                blurredWallpaperView.setVisibility(View.GONE);
+            }
             wallpaperScrim.setVisibility(View.GONE);
             GradientDrawable bg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
@@ -194,9 +198,33 @@ public final class WallpaperManagerHelper {
         }
     }
 
+    private static void bindImageLayers(
+            FrameLayout rootFrame,
+            ImageView wallpaperView,
+            ImageView blurredWallpaperView,
+            View wallpaperScrim,
+            Bitmap bmp,
+            int resId) {
+
+        if (bmp != null) {
+            wallpaperView.setImageBitmap(bmp);
+        } else {
+            wallpaperView.setImageResource(resId);
+        }
+        wallpaperView.setVisibility(View.VISIBLE);
+        if (blurredWallpaperView != null) {
+            Bitmap blurred = WallpaperBlurEngine.getBlurredBitmap();
+            if (blurred != null) {
+                blurredWallpaperView.setImageBitmap(blurred);
+            }
+        }
+        wallpaperScrim.setVisibility(View.VISIBLE);
+        rootFrame.setBackgroundColor(0xFF06090F);
+    }
+
     /**
      * Multi-stop vertical cinema scrim preserving clean scenic wallpaper in the upper/middle
-     * viewport while softly anchoring the Hero Clock and bottom Favorites dock.
+     * viewport while softly anchoring Hero Clock, right Weather, and bottom Dock.
      */
     private static final class CinematicScrimDrawable extends Drawable {
 
@@ -234,7 +262,7 @@ public final class WallpaperManagerHelper {
                                 0x0006090F,
                                 argb(0x0C, ink),
                                 argb(0x88, ink),
-                                argb(0xDE, ink)
+                                argb(0xDC, ink)
                         },
                         new float[]{0.00f, 0.16f, 0.44f, 0.72f, 1.00f},
                         Shader.TileMode.CLAMP));
@@ -255,6 +283,93 @@ public final class WallpaperManagerHelper {
             canvas.drawRect(b, verticalPaint);
             canvas.drawRect(b, heroShadowPaint);
             canvas.drawRect(b, weatherShadowPaint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter cf) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * PS5 / Ambilight style dynamic ambient aura tinted smoothly to the focused app's brand color.
+     */
+    public static final class AmbientAuraDrawable extends Drawable {
+
+        private static final DecelerateInterpolator AURA_INTERP = new DecelerateInterpolator(1.5f);
+
+        private int currentColor = 0xFF4A74B8;
+        private int targetColor = 0xFF4A74B8;
+        private boolean enabled = true;
+        private ValueAnimator colorAnim;
+
+        private final Paint bottomWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topEchoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int cachedW = -1;
+        private int cachedH = -1;
+        private int cachedColor = 0;
+
+        public void setEnabled(boolean enabled) {
+            if (this.enabled != enabled) {
+                this.enabled = enabled;
+                invalidateSelf();
+            }
+        }
+
+        public void setColorImmediate(int color) {
+            if (colorAnim != null) colorAnim.cancel();
+            currentColor = color;
+            targetColor = color;
+            cachedColor = 0;
+            invalidateSelf();
+        }
+
+        public void animateToColor(int newColor) {
+            if (!enabled || newColor == 0 || newColor == targetColor) return;
+            targetColor = newColor;
+            if (colorAnim != null) colorAnim.cancel();
+            final int start = currentColor;
+            colorAnim = ValueAnimator.ofObject(new ArgbEvaluator(), start, newColor);
+            colorAnim.setDuration(340);
+            colorAnim.setInterpolator(AURA_INTERP);
+            colorAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator animation) {
+                    currentColor = (Integer) animation.getAnimatedValue();
+                    cachedColor = 0;
+                    invalidateSelf();
+                }
+            });
+            colorAnim.start();
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (!enabled || currentColor == 0) return;
+            Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
+            if (w <= 0 || h <= 0) return;
+
+            if (w != cachedW || h != cachedH || currentColor != cachedColor) {
+                cachedW = w;
+                cachedH = h;
+                cachedColor = currentColor;
+                int rgb = currentColor & 0x00FFFFFF;
+                bottomWashPaint.setShader(new RadialGradient(
+                        w * 0.50f, h * 0.94f, Math.max(40f, w * 0.65f),
+                        new int[]{0x38000000 | rgb, 0x12000000 | rgb, Color.TRANSPARENT},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP));
+
+                topEchoPaint.setShader(new RadialGradient(
+                        w * 0.16f, h * 0.16f, Math.max(30f, w * 0.42f),
+                        new int[]{0x18000000 | rgb, Color.TRANSPARENT},
+                        new float[]{0f, 1f},
+                        Shader.TileMode.CLAMP));
+            }
+
+            canvas.drawRect(b, bottomWashPaint);
+            canvas.drawRect(b, topEchoPaint);
         }
 
         @Override public void setAlpha(int alpha) {}

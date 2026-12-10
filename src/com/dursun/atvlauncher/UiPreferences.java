@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import java.io.File;
 
 /**
- * Centralized appearance, layout, wallpaper, and widget preferences.
+ * Centralized appearance, typography scale, layout, wallpaper, blur, and widget preferences.
  */
 public class UiPreferences {
     private static final String PREFS_NAME = "atv_launcher_prefs";
@@ -30,6 +30,18 @@ public class UiPreferences {
     public static final int CLOCK_COMPACT = 1;
     public static final int CLOCK_OFF = 2;
 
+    public static final int FONT_COMPACT = 0;   // 0.88x
+    public static final int FONT_NORMAL = 1;    // 1.00x
+    public static final int FONT_LARGE = 2;     // 1.14x
+    public static final int FONT_XLARGE = 3;    // 1.28x
+
+    public static final int HOME_LAYOUT_GLASS_DOCK = 0;
+    public static final int HOME_LAYOUT_MINIMAL = 1;
+    public static final int HOME_LAYOUT_DUAL_CARDS = 2;
+
+    public static final int CLOCK_STYLE_LIGHT = 0;
+    public static final int CLOCK_STYLE_EDITORIAL = 1;
+
     private static final String KEY_CORNER_STYLE = "ui_corner_style";
     private static final String KEY_CARD_ASPECT = "ui_card_aspect";
     private static final String KEY_CARD_SURFACE = "ui_card_surface";
@@ -39,6 +51,12 @@ public class UiPreferences {
     private static final String KEY_ACCENT_INDEX = "ui_accent_index";
     private static final String KEY_SCRIM_LEVEL = "ui_scrim_level";
     private static final String KEY_CUSTOM_WALLPAPER = "ui_custom_wallpaper_enabled";
+
+    private static final String KEY_FONT_SIZE = "ui_font_size_index";
+    private static final String KEY_HOME_LAYOUT = "ui_home_layout_mode";
+    private static final String KEY_AMBIENT_AURA = "ui_ambient_aura_enabled";
+    private static final String KEY_DRAWER_BLUR = "ui_drawer_bokeh_enabled";
+    private static final String KEY_CLOCK_STYLE = "ui_clock_typography_style";
 
     private static final String KEY_CLOCK_MODE = "ui_clock_mode";
     private static final String KEY_WEATHER_ENABLED = "ui_weather_enabled";
@@ -64,6 +82,20 @@ public class UiPreferences {
             "Sıcak Altın",
             "Buz Mavisi",
             "Zümrüt"
+    };
+
+    private static final float[] FONT_SCALES = {
+            0.88f,
+            1.00f,
+            1.14f,
+            1.28f
+    };
+
+    private static final String[] FONT_NAMES = {
+            "Küçük",
+            "Normal",
+            "Büyük",
+            "Çok Büyük"
     };
 
     private final Context context;
@@ -214,13 +246,13 @@ public class UiPreferences {
 
     public int[] getScrimColors() {
         switch (getScrimLevel()) {
-            case 0: // 15%
+            case 0:
                 return new int[]{0x26000000, 0x0A000000, 0x55000000};
-            case 2: // 55%
+            case 2:
                 return new int[]{0x8C000000, 0x44000000, 0xCC000000};
-            case 3: // 75%
+            case 3:
                 return new int[]{0xBF000000, 0x80000000, 0xE6000000};
-            case 1: // 35%
+            case 1:
             default:
                 return new int[]{0x59000000, 0x20000000, 0x99000000};
         }
@@ -236,6 +268,77 @@ public class UiPreferences {
 
     public File getCustomWallpaperFile() {
         return new File(context.getFilesDir(), "user_wallpaper.jpg");
+    }
+
+    // Typography scaling
+    public int getFontSizeIndex() {
+        return prefs.getInt(KEY_FONT_SIZE, FONT_NORMAL);
+    }
+
+    public void setFontSizeIndex(int idx) {
+        prefs.edit().putInt(KEY_FONT_SIZE, Math.max(0, Math.min(FONT_SCALES.length - 1, idx))).apply();
+    }
+
+    public float getFontScale() {
+        return FONT_SCALES[getFontSizeIndex() % FONT_SCALES.length];
+    }
+
+    public float sp(float baseSp) {
+        return baseSp * getFontScale();
+    }
+
+    public float spClamped(float baseSp, float maxScale) {
+        return baseSp * Math.min(maxScale, getFontScale());
+    }
+
+    public String getFontSizeName() {
+        return FONT_NAMES[getFontSizeIndex() % FONT_NAMES.length];
+    }
+
+    // Home layout mode
+    public int getHomeLayout() {
+        return prefs.getInt(KEY_HOME_LAYOUT, HOME_LAYOUT_GLASS_DOCK);
+    }
+
+    public void setHomeLayout(int mode) {
+        prefs.edit().putInt(KEY_HOME_LAYOUT, Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    public String getHomeLayoutName() {
+        switch (getHomeLayout()) {
+            case HOME_LAYOUT_MINIMAL: return "Minimal Dock";
+            case HOME_LAYOUT_DUAL_CARDS: return "Çift Kart";
+            default: return "Cam Dock";
+        }
+    }
+
+    // Dynamic ambient aura & Stage 2 bokeh blur
+    public boolean isAmbientAuraEnabled() {
+        return prefs.getBoolean(KEY_AMBIENT_AURA, true);
+    }
+
+    public void setAmbientAuraEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AMBIENT_AURA, enabled).apply();
+    }
+
+    public boolean isDrawerBlurEnabled() {
+        return prefs.getBoolean(KEY_DRAWER_BLUR, true);
+    }
+
+    public void setDrawerBlurEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_DRAWER_BLUR, enabled).apply();
+    }
+
+    public int getClockStyle() {
+        return prefs.getInt(KEY_CLOCK_STYLE, CLOCK_STYLE_LIGHT);
+    }
+
+    public void setClockStyle(int style) {
+        prefs.edit().putInt(KEY_CLOCK_STYLE, style == CLOCK_STYLE_EDITORIAL ? CLOCK_STYLE_EDITORIAL : CLOCK_STYLE_LIGHT).apply();
+    }
+
+    public String getClockStyleName() {
+        return getClockStyle() == CLOCK_STYLE_EDITORIAL ? "Editoryal Orta" : "Modern İnce";
     }
 
     public int getClockMode() {

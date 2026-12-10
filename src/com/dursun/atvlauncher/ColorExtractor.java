@@ -9,8 +9,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Extracts curated luxury studio tones and luminous ambient backlight colors
- * from app artwork while eliminating muddy olive/brown artifacts.
+ * Extracts curated luxury studio tones, luminous ambient backlight colors,
+ * and banner luminance heuristics so neon/white tiles blend smoothly into TV cinema darks.
  */
 public final class ColorExtractor {
 
@@ -18,12 +18,10 @@ public final class ColorExtractor {
     private static final int FALLBACK_GLOW_COLOR = 0xFF4A74B8;
 
     private static final Map<String, int[]> PALETTE_CACHE = new HashMap<>();
+    private static final Map<String, Boolean> OVERBRIGHT_CACHE = new HashMap<>();
 
     private ColorExtractor() {}
 
-    /**
-     * Returns [studioBaseColor, ambientGlowColor].
-     */
     public static int[] getStudioPalette(String pkg, Drawable drawable) {
         int[] cached = PALETTE_CACHE.get(pkg);
         if (cached != null) {
@@ -80,7 +78,6 @@ public final class ColorExtractor {
                     float sat = hsv[1];
                     float val = hsv[2];
 
-                    // Eliminate murky olive / khaki / brown tones -> cool obsidian slate
                     if (hue >= 42f && hue <= 85f && sat < 0.65f) {
                         studioBase = FALLBACK_STUDIO_BASE;
                         ambientGlow = FALLBACK_GLOW_COLOR;
@@ -109,6 +106,52 @@ public final class ColorExtractor {
         int[] pair = new int[]{studioBase, ambientGlow};
         PALETTE_CACHE.put(pkg, pair);
         return pair;
+    }
+
+    /**
+     * Detects overly bright / neon native TV banners (luminance > 0.68) so they can receive
+     * a gentle dark cinema glaze matching the rest of the grid.
+     */
+    public static boolean isOverbrightBanner(String pkg, Drawable banner) {
+        Boolean cached = OVERBRIGHT_CACHE.get(pkg);
+        if (cached != null) return cached;
+
+        boolean bright = false;
+        if (banner != null) {
+            try {
+                int size = 16;
+                Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bmp);
+                int oldL = banner.getBounds().left;
+                int oldT = banner.getBounds().top;
+                int oldR = banner.getBounds().right;
+                int oldB = banner.getBounds().bottom;
+
+                banner.setBounds(0, 0, size, size);
+                banner.draw(canvas);
+                banner.setBounds(oldL, oldT, oldR, oldB);
+
+                double lumSum = 0;
+                int count = 0;
+                for (int y = 0; y < size; y += 2) {
+                    for (int x = 0; x < size; x += 2) {
+                        int px = bmp.getPixel(x, y);
+                        if (Color.alpha(px) < 120) continue;
+                        double r = Color.red(px) / 255.0;
+                        double g = Color.green(px) / 255.0;
+                        double b = Color.blue(px) / 255.0;
+                        lumSum += (0.2126 * r + 0.7152 * g + 0.0722 * b);
+                        count++;
+                    }
+                }
+                bmp.recycle();
+                if (count > 0 && (lumSum / count) > 0.60) {
+                    bright = true;
+                }
+            } catch (Exception ignored) {}
+        }
+        OVERBRIGHT_CACHE.put(pkg, bright);
+        return bright;
     }
 
     public static int getStudioBaseColor(String pkg, Drawable drawable) {

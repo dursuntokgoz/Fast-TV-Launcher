@@ -2,7 +2,10 @@ package com.dursun.atvlauncher;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
@@ -11,6 +14,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -23,9 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Detached floating smoked-glass Settings Studio (Apple tvOS / Projectivy Pro style).
- * Features vector icon cards on root and tactile visual controls (toggle switches,
- * color swatches, segmented value pills) on sub-pages with live home preview.
+ * Detached floating genuine-blurred frosted-glass Settings Studio.
+ * Features Font Size customization, Home Layout presets, 2-column Visual Wallpaper
+ * Thumbnail Gallery, Toggle Switches, Swatches, and Inline Segment Bars.
  */
 public class SettingsDrawer {
 
@@ -55,6 +59,7 @@ public class SettingsDrawer {
 
     private final View scrimBackdrop;
     private final FrameLayout drawerRoot;
+    private final WallpaperBlurEngine.FrostedGlassDrawable drawerGlassBg;
     private final TextView headerTitle;
     private final TextView headerSub;
     private final LinearLayout listContainer;
@@ -80,14 +85,14 @@ public class SettingsDrawer {
         this.callbacks = callbacks;
 
         float density = activity.getResources().getDisplayMetrics().density;
-        this.drawerWidthPx = Math.round(352 * density);
+        this.drawerWidthPx = Math.round(356 * density);
         int margin = Math.round(18 * density);
         this.drawerOffscreenPx = drawerWidthPx + margin + Math.round(12 * density);
 
         scrimBackdrop = new View(activity);
         scrimBackdrop.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        scrimBackdrop.setBackgroundColor(0x6604060A);
+        scrimBackdrop.setBackgroundColor(0x5204060A);
         scrimBackdrop.setVisibility(View.GONE);
         scrimBackdrop.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -106,30 +111,27 @@ public class SettingsDrawer {
         drawerRoot.setTranslationX(drawerOffscreenPx);
         drawerRoot.setElevation(Math.round(28 * density));
 
-        GradientDrawable panelBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF5141924, 0xF20B0E16});
-        panelBg.setCornerRadius(Math.round(22 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
-        drawerRoot.setBackground(panelBg);
+        drawerGlassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
+                drawerRoot, 0xB80E1420, 0xCC070A12, Math.round(22 * density), density, true);
+        drawerRoot.setBackground(drawerGlassBg);
 
         LinearLayout inner = new LinearLayout(activity);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         inner.setPadding(
-                Math.round(22 * density), Math.round(22 * density),
-                Math.round(22 * density), Math.round(18 * density));
+                Math.round(20 * density), Math.round(20 * density),
+                Math.round(20 * density), Math.round(16 * density));
 
         headerTitle = new TextView(activity);
         headerTitle.setTextColor(0xFFF8FAFC);
-        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
         headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         inner.addView(headerTitle);
 
         headerSub = new TextView(activity);
-        headerSub.setTextColor(0xFF8E9BB0);
-        headerSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        headerSub.setTextColor(0xFF9BAAC0);
+        headerSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.15f));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = Math.round(3 * density);
@@ -139,10 +141,10 @@ public class SettingsDrawer {
         View topSep = new View(activity);
         LinearLayout.LayoutParams sepP = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(1 * density)));
-        sepP.topMargin = Math.round(14 * density);
-        sepP.bottomMargin = Math.round(12 * density);
+        sepP.topMargin = Math.round(12 * density);
+        sepP.bottomMargin = Math.round(10 * density);
         topSep.setLayoutParams(sepP);
-        topSep.setBackgroundColor(0x1EFFFFFF);
+        topSep.setBackgroundColor(0x20FFFFFF);
         inner.addView(topSep);
 
         ScrollView scroll = new ScrollView(activity);
@@ -163,12 +165,20 @@ public class SettingsDrawer {
         return isOpen;
     }
 
+    public void invalidateGlass() {
+        if (drawerRoot != null) drawerRoot.invalidate();
+    }
+
     public void open(boolean animate) {
         openAtPage(PAGE_ROOT, 0, animate);
     }
 
     public void openAppearance(boolean animate) {
         openAtPage(PAGE_APPEARANCE, 1, animate);
+    }
+
+    public void openWallpaper(boolean animate) {
+        openAtPage(PAGE_WALLPAPER, 1, animate);
     }
 
     private void openAtPage(int page, int focusIndex, boolean animate) {
@@ -272,19 +282,28 @@ public class SettingsDrawer {
 
     private void renderPage(int focusIndex) {
         listContainer.removeAllViews();
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
+        headerSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.15f));
+
         final List<RowSpec> rows = new ArrayList<>();
+        final float density = activity.getResources().getDisplayMetrics().density;
 
         String curTheme = uiPrefs.isCustomWallpaperEnabled()
                 ? "Özel Görsel"
                 : WallpaperManagerHelper.THEME_NAMES[
                         repository.getThemeIndex() % WallpaperManagerHelper.THEME_NAMES.length];
+        int parenIdx = curTheme.indexOf(" (");
+        String shortTheme = parenIdx > 0 ? curTheme.substring(0, parenIdx) : curTheme;
+        String scrimRaw = uiPrefs.getScrimLabel();
+        int spIdx = scrimRaw.indexOf(" (");
+        String shortScrim = spIdx > 0 ? scrimRaw.substring(0, spIdx) : scrimRaw;
 
         if (currentPage == PAGE_ROOT) {
             headerTitle.setText("Özelleştir");
             headerSub.setText("Değişiklikler ana ekranda anlık uygulanır");
 
-            String appSummary = uiPrefs.getCornerStyleName() + " · "
-                    + uiPrefs.getCardAspectName() + " · " + uiPrefs.getFavColumns() + " Sütun";
+            String appSummary = uiPrefs.getHomeLayoutName() + " · "
+                    + uiPrefs.getFontSizeName() + " · " + uiPrefs.getFavColumns() + " Sütun";
             rows.add(new RowSpec(R.drawable.ic_palette, "Görünüm ve Grid", appSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
@@ -294,11 +313,6 @@ public class SettingsDrawer {
                 }
             }));
 
-            int parenIdx = curTheme.indexOf(" (");
-            String shortTheme = parenIdx > 0 ? curTheme.substring(0, parenIdx) : curTheme;
-            String scrimRaw = uiPrefs.getScrimLabel();
-            int spIdx = scrimRaw.indexOf(" (");
-            String shortScrim = spIdx > 0 ? scrimRaw.substring(0, spIdx) : scrimRaw;
             String wpSummary = shortTheme + " · " + shortScrim;
             rows.add(new RowSpec(R.drawable.ic_wallpaper, "Duvar Kağıdı", wpSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
@@ -350,13 +364,31 @@ public class SettingsDrawer {
                     renderPage(0);
                 }
             }));
+            rows.add(new RowSpec(0, "Ana Ekran Düzeni", uiPrefs.getHomeLayoutName(),
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getHomeLayout(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setHomeLayout((uiPrefs.getHomeLayout() + 1) % 3);
+                    callbacks.onAppearanceChanged();
+                    renderPage(1);
+                }
+            }));
+            rows.add(new RowSpec(0, "Yazı Boyutu", uiPrefs.getFontSizeName(),
+                    AccessoryType.SEGMENTS, false, 4, uiPrefs.getFontSizeIndex(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setFontSizeIndex((uiPrefs.getFontSizeIndex() + 1) % 4);
+                    callbacks.onAppearanceChanged();
+                    renderPage(2);
+                }
+            }));
             rows.add(new RowSpec(0, "Köşe Şekli", uiPrefs.getCornerStyleName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getCornerStyle(), new Runnable() {
                 @Override
                 public void run() {
                     uiPrefs.setCornerStyle((uiPrefs.getCornerStyle() + 1) % 3);
                     callbacks.onAppearanceChanged();
-                    renderPage(1);
+                    renderPage(3);
                 }
             }));
             rows.add(new RowSpec(0, "Kart Biçimi", uiPrefs.getCardAspectName(),
@@ -366,7 +398,7 @@ public class SettingsDrawer {
                     uiPrefs.setCardAspect(uiPrefs.getCardAspect() == UiPreferences.ASPECT_RECT
                             ? UiPreferences.ASPECT_SQUARE : UiPreferences.ASPECT_RECT);
                     callbacks.onAppearanceChanged();
-                    renderPage(2);
+                    renderPage(4);
                 }
             }));
             rows.add(new RowSpec(0, "Kart Yüzeyi", uiPrefs.getCardSurfaceName(),
@@ -375,7 +407,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setCardSurface((uiPrefs.getCardSurface() + 1) % 3);
                     callbacks.onAppearanceChanged();
-                    renderPage(3);
+                    renderPage(5);
                 }
             }));
             rows.add(new RowSpec(0, "Favoriler Sütun", uiPrefs.getFavColumns() + " Sütun",
@@ -386,7 +418,7 @@ public class SettingsDrawer {
                     if (next > 7) next = 4;
                     uiPrefs.setFavColumns(next);
                     callbacks.onAppearanceChanged();
-                    renderPage(4);
+                    renderPage(6);
                 }
             }));
             rows.add(new RowSpec(0, "Uygulamalar Sütun", uiPrefs.getDrawerColumns() + " Sütun",
@@ -397,7 +429,7 @@ public class SettingsDrawer {
                     if (next > 7) next = 4;
                     uiPrefs.setDrawerColumns(next);
                     callbacks.onAppearanceChanged();
-                    renderPage(5);
+                    renderPage(7);
                 }
             }));
             rows.add(new RowSpec(0, "Uygulama İsimleri", uiPrefs.getLabelModeName(),
@@ -406,7 +438,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setLabelMode((uiPrefs.getLabelMode() + 1) % 3);
                     callbacks.onAppearanceChanged();
-                    renderPage(6);
+                    renderPage(8);
                 }
             }));
             rows.add(new RowSpec(0, "Odak Rengi", null,
@@ -415,21 +447,26 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setAccentIndex((uiPrefs.getAccentIndex() + 1) % 4);
                     callbacks.onAppearanceChanged();
-                    renderPage(7);
+                    renderPage(9);
                 }
             }));
         } else if (currentPage == PAGE_WALLPAPER) {
             headerTitle.setText("Duvar Kağıdı");
-            headerSub.setText("Kendi görselinizi veya dahili temaları seçin");
+            headerSub.setText("Görsel seçin, karartma ve ortam ışığını ayarlayın");
 
-            rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
-                    AccessoryType.BACK, false, 0, 0, new Runnable() {
-                @Override
-                public void run() {
-                    currentPage = PAGE_ROOT;
-                    renderPage(1);
-                }
-            }));
+            View backView = createControlRow(
+                    new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
+                            AccessoryType.BACK, false, 0, 0, new Runnable() {
+                        @Override
+                        public void run() {
+                            currentPage = PAGE_ROOT;
+                            renderPage(1);
+                        }
+                    }), density);
+            listContainer.addView(backView);
+
+            View firstThumb = addWallpaperGallery(listContainer, density);
+
             rows.add(new RowSpec(0, "Cihazdan / Galeriden Seç", "Sistem",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
@@ -445,35 +482,60 @@ public class SettingsDrawer {
                         @Override
                         public void run() {
                             callbacks.onBackgroundChanged();
-                            renderPage(2);
+                            renderPage(5);
                         }
                     });
                 }
             }));
-            rows.add(new RowSpec(0, "Dahili Tema", curTheme,
-                    AccessoryType.PILL, false, 0, 0, new Runnable() {
-                @Override
-                public void run() {
-                    uiPrefs.setCustomWallpaperEnabled(false);
-                    int next = (repository.getThemeIndex() + 1)
-                            % WallpaperManagerHelper.THEME_NAMES.length;
-                    repository.setThemeIndex(next);
-                    callbacks.onBackgroundChanged();
-                    renderPage(3);
-                }
-            }));
-            rows.add(new RowSpec(0, "Arka Plan Karartma", uiPrefs.getScrimLabel(),
+            rows.add(new RowSpec(0, "Arka Plan Karartma", shortScrim,
                     AccessoryType.SEGMENTS, false, 4, uiPrefs.getScrimLevel(), new Runnable() {
                 @Override
                 public void run() {
                     uiPrefs.setScrimLevel((uiPrefs.getScrimLevel() + 1) % 4);
                     callbacks.onBackgroundChanged();
-                    renderPage(4);
+                    renderPage(6);
                 }
             }));
+            rows.add(new RowSpec(0, "Dinamik Ortam Işığı", null,
+                    AccessoryType.SWITCH, uiPrefs.isAmbientAuraEnabled(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setAmbientAuraEnabled(!uiPrefs.isAmbientAuraEnabled());
+                    callbacks.onBackgroundChanged();
+                    renderPage(7);
+                }
+            }));
+            rows.add(new RowSpec(0, "Uygulamalar Bokeh", null,
+                    AccessoryType.SWITCH, uiPrefs.isDrawerBlurEnabled(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setDrawerBlurEnabled(!uiPrefs.isDrawerBlurEnabled());
+                    callbacks.onBackgroundChanged();
+                    renderPage(8);
+                }
+            }));
+
+            for (int i = 0; i < rows.size(); i++) {
+                listContainer.addView(createControlRow(rows.get(i), density));
+            }
+            if (focusIndex == 1 && firstThumb != null) {
+                firstThumb.requestFocus();
+                final View ft = firstThumb;
+                ft.post(new Runnable() {
+                    @Override public void run() { ft.requestFocus(); }
+                });
+            } else if (listContainer.getChildCount() > 0) {
+                int idx = Math.max(0, Math.min(listContainer.getChildCount() - 1, focusIndex));
+                final View v = listContainer.getChildAt(idx);
+                v.requestFocus();
+                v.post(new Runnable() {
+                    @Override public void run() { v.requestFocus(); }
+                });
+            }
+            return;
         } else if (currentPage == PAGE_WIDGETS) {
             headerTitle.setText("Widget Yönetimi");
-            headerSub.setText("Saat, canlı hava durumu ve OTT şeridi");
+            headerSub.setText("Saat stili, hava durumu ve OTT şeridi");
 
             rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
@@ -492,6 +554,16 @@ public class SettingsDrawer {
                     renderPage(1);
                 }
             }));
+            rows.add(new RowSpec(0, "Saat Stili", uiPrefs.getClockStyleName(),
+                    AccessoryType.SEGMENTS, false, 2, uiPrefs.getClockStyle(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setClockStyle(uiPrefs.getClockStyle() == UiPreferences.CLOCK_STYLE_LIGHT
+                            ? UiPreferences.CLOCK_STYLE_EDITORIAL : UiPreferences.CLOCK_STYLE_LIGHT);
+                    callbacks.onWidgetsChanged();
+                    renderPage(2);
+                }
+            }));
             rows.add(new RowSpec(0, "Hava Durumu", null,
                     AccessoryType.SWITCH, uiPrefs.isWeatherEnabled(), 0, 0, new Runnable() {
                 @Override
@@ -502,12 +574,11 @@ public class SettingsDrawer {
                         WeatherWidgetHelper.ensureWeatherFresh(activity, uiPrefs, false, weatherCallback);
                     }
                     callbacks.onWidgetsChanged();
-                    renderPage(2);
+                    renderPage(3);
                 }
             }));
             String locVal = uiPrefs.getWeatherCity().isEmpty()
-                    ? "Otomatik"
-                    : uiPrefs.getWeatherCity();
+                    ? "Otomatik" : uiPrefs.getWeatherCity();
             rows.add(new RowSpec(0, "Hava Durumu Konumu", locVal,
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
@@ -521,7 +592,7 @@ public class SettingsDrawer {
                 public void run() {
                     repository.setOttWidgetEnabled(!repository.isOttWidgetEnabled());
                     callbacks.onWidgetsChanged();
-                    renderPage(4);
+                    renderPage(5);
                 }
             }));
             rows.add(new RowSpec(0, "OTT Kanallarını Düzenle", "Ekle / Çıkar",
@@ -537,7 +608,7 @@ public class SettingsDrawer {
                 public void run() {
                     repository.setSysInfoWidgetEnabled(!repository.isSysInfoWidgetEnabled());
                     callbacks.onWidgetsChanged();
-                    renderPage(6);
+                    renderPage(7);
                 }
             }));
             boolean hasAppWidget = repository.getSavedAppWidgetId() != -1;
@@ -551,7 +622,7 @@ public class SettingsDrawer {
                     if (repository.getSavedAppWidgetId() != -1) {
                         widgetContainer.removeCurrentWidget();
                         callbacks.onWidgetsChanged();
-                        renderPage(7);
+                        renderPage(8);
                     } else {
                         widgetContainer.showWidgetPicker();
                     }
@@ -596,7 +667,6 @@ public class SettingsDrawer {
             }));
         }
 
-        float density = activity.getResources().getDisplayMetrics().density;
         View targetFocus = null;
         for (int i = 0; i < rows.size(); i++) {
             View rowView = (currentPage == PAGE_ROOT)
@@ -619,26 +689,163 @@ public class SettingsDrawer {
         }
     }
 
+    private View addWallpaperGallery(LinearLayout parent, float density) {
+        int activeIdx = uiPrefs.isCustomWallpaperEnabled() ? -1 : repository.getThemeIndex();
+        int gap = Math.round(8 * density);
+        int cardW = (drawerWidthPx - Math.round(40 * density) - gap) / 2;
+        int cardH = Math.round(cardW * 0.56f);
+        final int radius = Math.round(12 * density);
+
+        String[] shortLabels = {
+                "Dağ Manzarası",
+                "Okyanus Kıyısı",
+                "Sisli Orman",
+                "Koyu Dalgalar",
+                "Obsidyen",
+                "Saf Siyah OLED"
+        };
+
+        View firstCard = null;
+        LinearLayout currentRow = null;
+
+        for (int i = 0; i < WallpaperManagerHelper.WALLPAPER_RES.length; i++) {
+            if (i % 2 == 0) {
+                currentRow = new LinearLayout(activity);
+                currentRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rp.bottomMargin = Math.round(8 * density);
+                currentRow.setLayoutParams(rp);
+                parent.addView(currentRow);
+            }
+
+            final int themeIdx = i;
+            final boolean isSelected = (themeIdx == activeIdx);
+
+            final FrameLayout thumbTile = new FrameLayout(activity);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(cardW, cardH);
+            if (i % 2 == 0) tp.rightMargin = gap;
+            thumbTile.setLayoutParams(tp);
+            thumbTile.setFocusable(true);
+            thumbTile.setFocusableInTouchMode(false);
+            thumbTile.setClickable(true);
+            thumbTile.setDefaultFocusHighlightEnabled(false);
+            thumbTile.setClipToOutline(true);
+            thumbTile.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+
+            int resId = WallpaperManagerHelper.WALLPAPER_RES[i];
+            if (resId != 0) {
+                ImageView iv = new ImageView(activity);
+                iv.setLayoutParams(new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = 8;
+                Bitmap thumbBmp = BitmapFactory.decodeResource(activity.getResources(), resId, opts);
+                iv.setImageBitmap(thumbBmp);
+                thumbTile.addView(iv);
+            } else {
+                View solidPreview = new View(activity);
+                solidPreview.setLayoutParams(new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                solidPreview.setBackground(new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        WallpaperManagerHelper.SOLID_THEMES[i]));
+                thumbTile.addView(solidPreview);
+            }
+
+            // Soft bottom label scrim
+            View labelGrad = new View(activity);
+            labelGrad.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            labelGrad.setBackground(new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x00000000, 0x18000000, 0xB006090F}));
+            thumbTile.addView(labelGrad);
+
+            TextView nameTv = new TextView(activity);
+            FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.START);
+            np.setMargins(Math.round(8 * density), 0, Math.round(8 * density), Math.round(6 * density));
+            nameTv.setLayoutParams(np);
+            nameTv.setText((isSelected ? "✓  " : "") + shortLabels[i]);
+            nameTv.setTextColor(isSelected ? 0xFFF8FAFC : 0xFFD0D8E6);
+            nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.15f));
+            nameTv.setTypeface(Typeface.create(
+                    isSelected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            nameTv.setMaxLines(1);
+            nameTv.setEllipsize(TextUtils.TruncateAt.END);
+            thumbTile.addView(nameTv);
+
+            final View borderView = new View(activity);
+            borderView.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            final GradientDrawable normalBorder = new GradientDrawable();
+            normalBorder.setCornerRadius(radius);
+            normalBorder.setColor(Color.TRANSPARENT);
+            normalBorder.setStroke(
+                    Math.round((isSelected ? 2f : 1f) * density),
+                    isSelected ? 0xFF34D399 : 0x26FFFFFF);
+
+            final GradientDrawable focusBorder = new GradientDrawable();
+            focusBorder.setCornerRadius(radius);
+            focusBorder.setColor(Color.TRANSPARENT);
+            focusBorder.setStroke(Math.round(2.5f * density), 0xFFF8FAFC);
+
+            borderView.setBackground(normalBorder);
+            thumbTile.addView(borderView);
+
+            thumbTile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    borderView.setBackground(hasFocus ? focusBorder : normalBorder);
+                    v.animate().scaleX(hasFocus ? 1.04f : 1f).scaleY(hasFocus ? 1.04f : 1f)
+                            .setDuration(120).start();
+                }
+            });
+
+            thumbTile.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    uiPrefs.setCustomWallpaperEnabled(false);
+                    repository.setThemeIndex(themeIdx);
+                    callbacks.onBackgroundChanged();
+                    renderPage(1);
+                }
+            });
+
+            if (firstCard == null) firstCard = thumbTile;
+            currentRow.addView(thumbTile);
+        }
+        return firstCard;
+    }
+
     private View createRootCategoryRow(final RowSpec spec, final float density) {
         final LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.bottomMargin = Math.round(8 * density);
+        rp.bottomMargin = Math.round(7 * density);
         row.setLayoutParams(rp);
         row.setPadding(
-                Math.round(12 * density), Math.round(11 * density),
-                Math.round(12 * density), Math.round(11 * density));
+                Math.round(12 * density), Math.round(10 * density),
+                Math.round(12 * density), Math.round(10 * density));
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
         row.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setColor(0x0DFFFFFF);
+        normalBg.setColor(0x10FFFFFF);
         normalBg.setCornerRadius(Math.round(14 * density));
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x10FFFFFF);
+        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x14FFFFFF);
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF4F7FB);
@@ -651,7 +858,7 @@ public class SettingsDrawer {
         final GradientDrawable iconNormalBg = new GradientDrawable();
         final GradientDrawable iconFocusBg = new GradientDrawable();
         if (spec.iconRes != 0) {
-            int badgeSize = Math.round(36 * density);
+            int badgeSize = Math.round(34 * density);
             iconBadge = new FrameLayout(activity);
             iconBadge.setLayoutParams(new LinearLayout.LayoutParams(badgeSize, badgeSize));
             iconNormalBg.setColor(0x18FFFFFF);
@@ -661,7 +868,7 @@ public class SettingsDrawer {
             iconBadge.setBackground(iconNormalBg);
 
             iconIv = new ImageView(activity);
-            int iconSz = Math.round(19 * density);
+            int iconSz = Math.round(18 * density);
             iconIv.setLayoutParams(new FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER));
             iconIv.setImageResource(spec.iconRes);
             iconIv.setColorFilter(0xFFE2E8F0);
@@ -676,18 +883,14 @@ public class SettingsDrawer {
         textCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (spec.iconRes != 0) {
-            tp.leftMargin = Math.round(12 * density);
-        } else {
-            tp.leftMargin = Math.round(4 * density);
-        }
+        tp.leftMargin = spec.iconRes != 0 ? Math.round(12 * density) : Math.round(4 * density);
         tp.rightMargin = Math.round(6 * density);
         textCol.setLayoutParams(tp);
 
         final TextView titleTv = new TextView(activity);
         titleTv.setText(spec.title);
         titleTv.setTextColor(0xFFF1F5F9);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14.5f, 1.15f));
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -697,8 +900,8 @@ public class SettingsDrawer {
         if (spec.subtitleOrValue != null) {
             subTv = new TextView(activity);
             subTv.setText(spec.subtitleOrValue);
-            subTv.setTextColor(0xFF8E9BB0);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            subTv.setTextColor(0xFF9BAAC0);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.15f));
             subTv.setMaxLines(1);
             subTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
@@ -717,7 +920,7 @@ public class SettingsDrawer {
             int cSize = Math.round(18 * density);
             chevronIv.setLayoutParams(new LinearLayout.LayoutParams(cSize, cSize));
             chevronIv.setImageResource(R.drawable.ic_chevron_right);
-            chevronIv.setColorFilter(0xFF7A8699);
+            chevronIv.setColorFilter(0xFF8E9BB0);
             row.addView(chevronIv);
         } else {
             chevronIv = null;
@@ -728,18 +931,10 @@ public class SettingsDrawer {
             public void onFocusChange(View v, boolean hasFocus) {
                 row.setBackground(hasFocus ? focusBg : normalBg);
                 titleTv.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFF1F5F9);
-                if (subTv != null) {
-                    subTv.setTextColor(hasFocus ? 0xFF475569 : 0xFF8E9BB0);
-                }
-                if (iconBadge != null) {
-                    iconBadge.setBackground(hasFocus ? iconFocusBg : iconNormalBg);
-                }
-                if (iconIv != null) {
-                    iconIv.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFFE2E8F0);
-                }
-                if (chevronIv != null) {
-                    chevronIv.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFF7A8699);
-                }
+                if (subTv != null) subTv.setTextColor(hasFocus ? 0xFF475569 : 0xFF9BAAC0);
+                if (iconBadge != null) iconBadge.setBackground(hasFocus ? iconFocusBg : iconNormalBg);
+                if (iconIv != null) iconIv.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFFE2E8F0);
+                if (chevronIv != null) chevronIv.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFF8E9BB0);
             }
         });
 
@@ -762,27 +957,27 @@ public class SettingsDrawer {
         rp.bottomMargin = Math.round(4 * density);
         row.setLayoutParams(rp);
         row.setPadding(
-                Math.round(13 * density), Math.round(8 * density),
-                Math.round(13 * density), Math.round(8 * density));
+                Math.round(12 * density), Math.round(7.5f * density),
+                Math.round(12 * density), Math.round(7.5f * density));
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
         row.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setColor(0x0DFFFFFF);
-        normalBg.setCornerRadius(Math.round(12 * density));
+        normalBg.setColor(0x0EFFFFFF);
+        normalBg.setCornerRadius(Math.round(11 * density));
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF4F7FB);
-        focusBg.setCornerRadius(Math.round(12 * density));
+        focusBg.setCornerRadius(Math.round(11 * density));
 
         row.setBackground(normalBg);
 
         final ImageView backIcon;
         if (spec.accessory == AccessoryType.BACK && spec.iconRes != 0) {
             backIcon = new ImageView(activity);
-            int sz = Math.round(16 * density);
+            int sz = Math.round(15 * density);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(sz, sz);
             bp.rightMargin = Math.round(8 * density);
             backIcon.setLayoutParams(bp);
@@ -795,21 +990,20 @@ public class SettingsDrawer {
 
         final TextView titleTv = new TextView(activity);
         titleTv.setText(spec.title);
-        titleTv.setTextColor(spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFE2E8F0);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        titleTv.setTextColor(spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFEAF0FA);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.2f, 1.14f));
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(titleTv);
 
-        // Right-side tactile control widgets
         final List<FocusReactive> reactiveParts = new ArrayList<>();
 
         if (spec.accessory == AccessoryType.SWITCH) {
             final FrameLayout track = new FrameLayout(activity);
             int tw = Math.round(38 * density);
-            int th = Math.round(22 * density);
+            int th = Math.round(21 * density);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(tw, th);
             tp.leftMargin = Math.round(8 * density);
             track.setLayoutParams(tp);
@@ -829,7 +1023,7 @@ public class SettingsDrawer {
             track.setBackground(spec.boolVal ? onTrackBg : offTrackNormal);
 
             View thumb = new View(activity);
-            int thumbSz = Math.round(16 * density);
+            int thumbSz = Math.round(15 * density);
             FrameLayout.LayoutParams thp = new FrameLayout.LayoutParams(
                     thumbSz, thumbSz,
                     (spec.boolVal ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL);
@@ -884,50 +1078,29 @@ public class SettingsDrawer {
             }
             row.addView(swatches);
         } else if (spec.accessory == AccessoryType.SEGMENTS || spec.accessory == AccessoryType.PILL) {
-            LinearLayout rightCol = new LinearLayout(activity);
-            rightCol.setOrientation(LinearLayout.VERTICAL);
-            rightCol.setGravity(Gravity.END);
+            LinearLayout rightRow = new LinearLayout(activity);
+            rightRow.setOrientation(LinearLayout.HORIZONTAL);
+            rightRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams rcp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rcp.leftMargin = Math.round(8 * density);
-            rightCol.setLayoutParams(rcp);
-
-            final TextView pill = new TextView(activity);
-            pill.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            pill.setText(spec.subtitleOrValue);
-            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            pill.setTextColor(0xFFE2E8F0);
-            pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            pill.setPadding(Math.round(9 * density), Math.round(3 * density),
-                    Math.round(9 * density), Math.round(3 * density));
-            pill.setMaxLines(1);
-            pill.setEllipsize(TextUtils.TruncateAt.END);
-            final GradientDrawable pillNormal = new GradientDrawable();
-            pillNormal.setColor(0x1EFFFFFF);
-            pillNormal.setCornerRadius(Math.round(8 * density));
-            final GradientDrawable pillFocus = new GradientDrawable();
-            pillFocus.setColor(0x160B0E14);
-            pillFocus.setCornerRadius(Math.round(8 * density));
-            pill.setBackground(pillNormal);
-            rightCol.addView(pill);
+            rcp.leftMargin = Math.round(6 * density);
+            rightRow.setLayoutParams(rcp);
 
             if (spec.accessory == AccessoryType.SEGMENTS && spec.stepCount > 1) {
                 LinearLayout dots = new LinearLayout(activity);
                 dots.setOrientation(LinearLayout.HORIZONTAL);
-                dots.setGravity(Gravity.END);
+                dots.setGravity(Gravity.CENTER_VERTICAL);
                 LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                dp.topMargin = Math.round(4 * density);
-                dp.rightMargin = Math.round(2 * density);
+                dp.rightMargin = Math.round(7 * density);
                 dots.setLayoutParams(dp);
                 for (int s = 0; s < spec.stepCount; s++) {
                     final boolean active = (s == spec.activeStep);
                     View seg = new View(activity);
                     LinearLayout.LayoutParams sp2 = new LinearLayout.LayoutParams(
-                            Math.round((active ? 12 : 6) * density),
+                            Math.round((active ? 11 : 5) * density),
                             Math.max(2, Math.round(3 * density)));
-                    sp2.leftMargin = Math.round(3 * density);
+                    sp2.leftMargin = Math.round(2.5f * density);
                     seg.setLayoutParams(sp2);
                     final GradientDrawable sg = new GradientDrawable();
                     sg.setCornerRadius(Math.round(2 * density));
@@ -945,29 +1118,49 @@ public class SettingsDrawer {
                         }
                     });
                 }
-                rightCol.addView(dots);
+                rightRow.addView(dots);
             }
 
-            row.addView(rightCol);
+            final TextView pill = new TextView(activity);
+            pill.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            pill.setText(spec.subtitleOrValue);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.2f, 1.14f));
+            pill.setTextColor(0xFFEAF0FA);
+            pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            pill.setPadding(Math.round(9 * density), Math.round(3 * density),
+                    Math.round(9 * density), Math.round(3 * density));
+            pill.setMaxLines(1);
+            pill.setEllipsize(TextUtils.TruncateAt.END);
+            final GradientDrawable pillNormal = new GradientDrawable();
+            pillNormal.setColor(0x20FFFFFF);
+            pillNormal.setCornerRadius(Math.round(8 * density));
+            final GradientDrawable pillFocus = new GradientDrawable();
+            pillFocus.setColor(0x160B0E14);
+            pillFocus.setCornerRadius(Math.round(8 * density));
+            pill.setBackground(pillNormal);
+            rightRow.addView(pill);
+
+            row.addView(rightRow);
             reactiveParts.add(new FocusReactive() {
                 @Override
                 public void apply(boolean hasFocus) {
                     pill.setBackground(hasFocus ? pillFocus : pillNormal);
-                    pill.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFE2E8F0);
+                    pill.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
                 }
             });
         } else if (spec.accessory == AccessoryType.CHEVRON) {
             if (spec.subtitleOrValue != null) {
                 final TextView sub = new TextView(activity);
                 sub.setText(spec.subtitleOrValue);
-                sub.setTextColor(0xFF8E9BB0);
-                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                sub.setTextColor(0xFF9BAAC0);
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.2f, 1.14f));
                 sub.setPadding(Math.round(8 * density), 0, Math.round(4 * density), 0);
                 row.addView(sub);
                 reactiveParts.add(new FocusReactive() {
                     @Override
                     public void apply(boolean hasFocus) {
-                        sub.setTextColor(hasFocus ? 0xFF475569 : 0xFF8E9BB0);
+                        sub.setTextColor(hasFocus ? 0xFF475569 : 0xFF9BAAC0);
                     }
                 });
             }
@@ -975,12 +1168,12 @@ public class SettingsDrawer {
             int cs = Math.round(16 * density);
             chev.setLayoutParams(new LinearLayout.LayoutParams(cs, cs));
             chev.setImageResource(R.drawable.ic_chevron_right);
-            chev.setColorFilter(0xFF7A8699);
+            chev.setColorFilter(0xFF8E9BB0);
             row.addView(chev);
             reactiveParts.add(new FocusReactive() {
                 @Override
                 public void apply(boolean hasFocus) {
-                    chev.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFF7A8699);
+                    chev.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFF8E9BB0);
                 }
             });
         }
@@ -991,7 +1184,7 @@ public class SettingsDrawer {
                 row.setBackground(hasFocus ? focusBg : normalBg);
                 titleTv.setTextColor(hasFocus
                         ? 0xFF0B0E14
-                        : (spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFE2E8F0));
+                        : (spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFEAF0FA));
                 if (backIcon != null) {
                     backIcon.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFFA6B2C4);
                 }

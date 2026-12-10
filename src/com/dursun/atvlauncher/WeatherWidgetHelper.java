@@ -3,7 +3,6 @@ package com.dursun.atvlauncher;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
@@ -32,7 +31,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Live Weather (Open-Meteo + automatic IP geolocation) and editorial floating Hero Clock.
+ * Live Weather (Open-Meteo + automatic IP geolocation) and editorial floating Hero Clock
+ * with dynamic font-size scaling and clock style presets.
  */
 public final class WeatherWidgetHelper {
 
@@ -278,14 +278,16 @@ public final class WeatherWidgetHelper {
             return null;
         }
 
+        float fontScale = uiPrefs.getFontScale();
+        boolean editorialClock = (uiPrefs.getClockStyle() == UiPreferences.CLOCK_STYLE_EDITORIAL);
+
         LinearLayout hero = new LinearLayout(ctx);
         hero.setOrientation(LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.BOTTOM);
         hero.setClipChildren(false);
         hero.setClipToPadding(false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.leftMargin = Math.round(7 * density);
         hp.rightMargin = Math.round(7 * density);
         hp.bottomMargin = Math.round(14 * density);
@@ -302,20 +304,21 @@ public final class WeatherWidgetHelper {
             timeClock.setFormat12Hour("HH:mm");
             timeClock.setFormat24Hour("HH:mm");
             timeClock.setTextColor(0xFFFCFDFF);
-            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
-            timeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(52f, 1.18f));
+            timeClock.setTypeface(Typeface.create(
+                    editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
             timeClock.setIncludeFontPadding(false);
-            timeClock.setMinWidth(Math.round(175 * density));
+            timeClock.setMinWidth(Math.round(182 * density * Math.min(1.22f, fontScale)));
             timeClock.setShadowLayer(12f, 0f, 3f, 0x80000000);
             clockCol.addView(timeClock);
 
             TextView dateTv = new TextView(ctx);
             dateTv.setText(formatTurkishDate(false));
-            dateTv.setTextColor(0xFFCBD5E1);
-            dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            dateTv.setTextColor(0xFFD6E0EE);
+            dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13.5f));
             dateTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             dateTv.setLetterSpacing(0.02f);
-            dateTv.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
+            dateTv.setShadowLayer(6f, 0f, 1.5f, 0x99000000);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             dp.topMargin = Math.round(2 * density);
@@ -343,18 +346,17 @@ public final class WeatherWidgetHelper {
             weatherBox.setClickable(true);
             weatherBox.setDefaultFocusHighlightEnabled(false);
 
-            final GradientDrawable focusBg = new GradientDrawable();
-            focusBg.setColor(0x28FFFFFF);
-            focusBg.setCornerRadius(Math.round(16 * density));
-            focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+            final WallpaperBlurEngine.FrostedGlassDrawable focusGlass =
+                    new WallpaperBlurEngine.FrostedGlassDrawable(
+                            weatherBox, 0x62151B2B, 0x7A0C101A, Math.round(16 * density), density, true);
+            focusGlass.setFocusBorder(uiPrefs.getAccentColor(), 1.8f);
 
-            // Borderless floating ambient presentation at rest
             weatherBox.setBackgroundColor(Color.TRANSPARENT);
             weatherBox.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
                     if (hasFocus) {
-                        weatherBox.setBackground(focusBg);
+                        weatherBox.setBackground(focusGlass);
                     } else {
                         weatherBox.setBackgroundColor(Color.TRANSPARENT);
                     }
@@ -384,20 +386,21 @@ public final class WeatherWidgetHelper {
             weatherBox.addView(icon);
 
             TextView tempTv = new TextView(ctx);
+            tempTv.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            tempTv.setSingleLine(true);
             tempTv.setText(uiPrefs.hasAnyWeatherCache()
                     ? Math.round(uiPrefs.getCachedTemp()) + "°"
                     : "--°");
             tempTv.setTextColor(0xFFFCFDFF);
-            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
-            tempTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            tempTv.setSingleLine(true);
+            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(34f, 1.18f));
+            tempTv.setTypeface(Typeface.create(
+                    editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
             tempTv.setIncludeFontPadding(false);
-            tempTv.setMinWidth(Math.round(54 * density));
+            tempTv.setMinWidth(Math.round(56 * density * Math.min(1.22f, fontScale)));
             tempTv.setShadowLayer(10f, 0f, 2.5f, 0x99000000);
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams tp = (LinearLayout.LayoutParams) tempTv.getLayoutParams();
             tp.rightMargin = Math.round(12 * density);
-            tempTv.setLayoutParams(tp);
             weatherBox.addView(tempTv);
 
             LinearLayout metaCol = new LinearLayout(ctx);
@@ -408,9 +411,9 @@ public final class WeatherWidgetHelper {
             TextView cityTv = new TextView(ctx);
             cityTv.setText(city);
             cityTv.setTextColor(0xFFF8FAFC);
-            cityTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            cityTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(14f));
             cityTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            cityTv.setShadowLayer(6f, 0f, 1.5f, 0x80000000);
+            cityTv.setShadowLayer(6f, 0f, 1.5f, 0x99000000);
             metaCol.addView(cityTv);
 
             String condText = uiPrefs.hasAnyWeatherCache()
@@ -420,9 +423,9 @@ public final class WeatherWidgetHelper {
                     : "Güncelleniyor...";
             TextView condTv = new TextView(ctx);
             condTv.setText(condText);
-            condTv.setTextColor(0xFFCBD5E1);
-            condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            condTv.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
+            condTv.setTextColor(0xFFD6E0EE);
+            condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12f));
+            condTv.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
             metaCol.addView(condTv);
 
             weatherBox.addView(metaCol);
@@ -467,7 +470,7 @@ public final class WeatherWidgetHelper {
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/3.0");
+            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/4.0");
             if (conn.getResponseCode() != 200) return null;
             BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
             StringBuilder sb = new StringBuilder();

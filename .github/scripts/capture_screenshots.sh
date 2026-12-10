@@ -76,5 +76,14 @@ adb shell input keyevent 19
 sleep 1
 adb exec-out screencap -p > screenshots/stage5_appearance.png
 
+echo "Stage 6: Visual Wallpaper Gallery & Effects..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_wallpaper true
+sleep 2
+adb shell input keyevent 22
+sleep 0.4
+adb shell input keyevent 21
+sleep 1
+adb exec-out screencap -p > screenshots/stage6_wallpaper.png
+
 file screenshots/*.png
 ls -lh screenshots/

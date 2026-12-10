@@ -20,7 +20,7 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Floating smoked-glass TV modal dialogs matching SettingsDrawer visual language.
+ * Floating smoked-glass TV modal dialogs matching SettingsDrawer visual language and font scaling.
  */
 public final class TvDialogHelper {
 
@@ -42,6 +42,7 @@ public final class TvDialogHelper {
             final OnItemSelected callback) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
+        final UiPreferences uiPrefs = new UiPreferences(ctx);
         final Dialog dialog = new Dialog(ctx);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -61,15 +62,15 @@ public final class TvDialogHelper {
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
         titleView.setTextColor(0xFFF8FAFC);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18.5f, 1.15f));
         titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         container.addView(titleView);
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subView = new TextView(ctx);
             subView.setText(subtitle);
-            subView.setTextColor(0xFF8E9BB0);
-            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            subView.setTextColor(0xFF9BAAC0);
+            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sp.topMargin = Math.round(3 * density);
@@ -103,7 +104,7 @@ public final class TvDialogHelper {
             row.setLayoutParams(rp);
             row.setText(items.get(i));
             row.setTextColor(0xFFD0D8E6);
-            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14.5f, 1.15f));
             row.setPadding(
                     Math.round(16 * density), Math.round(11 * density),
                     Math.round(16 * density), Math.round(11 * density));
@@ -140,9 +141,7 @@ public final class TvDialogHelper {
                 }
             });
 
-            if (firstFocus == null) {
-                firstFocus = row;
-            }
+            if (firstFocus == null) firstFocus = row;
             listLayout.addView(row);
         }
 
@@ -164,9 +163,7 @@ public final class TvDialogHelper {
         }
 
         dialog.show();
-        if (firstFocus != null) {
-            firstFocus.requestFocus();
-        }
+        if (firstFocus != null) firstFocus.requestFocus();
     }
 
     public static void showInputDialog(
@@ -176,6 +173,7 @@ public final class TvDialogHelper {
             final OnTextSubmitted callback) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
+        final UiPreferences uiPrefs = new UiPreferences(ctx);
         final Dialog dialog = new Dialog(ctx);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -195,15 +193,15 @@ public final class TvDialogHelper {
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
         titleView.setTextColor(0xFFF8FAFC);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18.5f, 1.15f));
         titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         container.addView(titleView);
 
         final EditText input = new EditText(ctx);
         input.setHint(hint);
-        input.setHintTextColor(0xFF7A8699);
+        input.setHintTextColor(0xFF8E9BB0);
         input.setTextColor(Color.WHITE);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15f, 1.15f));
         input.setSingleLine(true);
         int pad = Math.round(12 * density);
         input.setPadding(pad, pad, pad, pad);
@@ -223,7 +221,7 @@ public final class TvDialogHelper {
         okBtn.setText("Ara ve Kaydet");
         okBtn.setGravity(Gravity.CENTER);
         okBtn.setTextColor(0xFF0B0E14);
-        okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
         okBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         okBtn.setPadding(Math.round(16 * density), Math.round(11 * density),
                 Math.round(16 * density), Math.round(11 * density));
@@ -239,9 +237,7 @@ public final class TvDialogHelper {
             public void onClick(View v) {
                 String q = input.getText() != null ? input.getText().toString().trim() : "";
                 dialog.dismiss();
-                if (!q.isEmpty()) {
-                    callback.onSubmit(q);
-                }
+                if (!q.isEmpty()) callback.onSubmit(q);
             }
         });
         container.addView(okBtn);

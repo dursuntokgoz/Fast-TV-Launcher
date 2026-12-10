@@ -13,7 +13,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Factory creating flagship focusable app tiles backed by PremiumTileView.
+ * Factory creating flagship focusable app tiles backed by PremiumTileView
+ * with dynamic font-size scaling and ambient aura focus notifications.
  */
 public final class CardViewFactory {
 
@@ -22,6 +23,7 @@ public final class CardViewFactory {
         void onAppOptions(AppItem item);
         boolean onMoveKey(AppItem item, int keyCode);
         void onExitMoveMode();
+        void onCardFocused(AppItem item, int glowColor);
     }
 
     private CardViewFactory() {}
@@ -86,13 +88,13 @@ public final class CardViewFactory {
         titleView.setText(isMoving
                 ? (isSingleRow ? "‹  " + item.label + "  ›" : "‹ ↕ ›  " + item.label)
                 : item.label);
-        titleView.setTextColor(isMoving ? moveTextColor : 0xFFB8C3D4);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        titleView.setTextColor(isMoving ? moveTextColor : 0xFFC8D2E1);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
         titleView.setTypeface(Typeface.create(
                 isMoving ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setShadowLayer(6f, 0f, 1.5f, 0xB0000000);
+        titleView.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
 
         if (labelMode == UiPreferences.LABEL_HIDDEN && !isMoving) {
             titleView.setVisibility(View.GONE);
@@ -104,9 +106,12 @@ public final class CardViewFactory {
         wrapper.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    callbacks.onCardFocused(item, tile.getAmbientGlowColor());
+                }
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
-                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFB8C3D4);
+                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
                 titleView.setTypeface(hasFocus
                         ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
                         : Typeface.create("sans-serif", Typeface.NORMAL));
