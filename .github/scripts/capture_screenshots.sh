@@ -37,8 +37,20 @@ adb install -r build/atv-launcher.apk
 
 dump_ui() {
     local out="$1"
-    adb shell uiautomator dump /sdcard/ui_dump.xml >/dev/null 2>&1 || true
+    rm -f "$out"
+    adb shell rm -f /sdcard/ui_dump.xml || true
+    if ! adb shell uiautomator dump /sdcard/ui_dump.xml >/dev/null 2>&1; then
+        # Fallback if an infinite animation (e.g. Move Mode breathing pulse) prevents UI idle
+        adb shell settings put global animator_duration_scale 0 || true
+        sleep 0.4
+        adb shell uiautomator dump /sdcard/ui_dump.xml >/dev/null 2>&1 || true
+        adb shell settings put global animator_duration_scale 1 || true
+    fi
     adb shell cat /sdcard/ui_dump.xml > "$out" 2>/dev/null || true
+    if [ ! -s "$out" ]; then
+        echo "ERROR: uiautomator dump produced empty output for $out"
+        exit 1
+    fi
 }
 
 assert_ui_contains() {
