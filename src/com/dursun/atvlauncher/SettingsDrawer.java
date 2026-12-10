@@ -40,6 +40,7 @@ public class SettingsDrawer {
         void onOpenOttPicker();
         void onOpenHiddenApps();
         void onShowHiddenAppsChanged(boolean showHidden);
+        void onDrawerOpened();
         void onDrawerClosed();
     }
 
@@ -189,6 +190,7 @@ public class SettingsDrawer {
     private void openAtPage(int page, int focusIndex, boolean animate) {
         isOpen = true;
         currentPage = page;
+        callbacks.onDrawerOpened();
         renderPage(focusIndex);
         scrimBackdrop.setVisibility(View.VISIBLE);
         drawerRoot.setVisibility(View.VISIBLE);
@@ -226,6 +228,7 @@ public class SettingsDrawer {
         drawerRoot.animate().cancel();
         drawerRoot.setTranslationX(drawerOffscreenPx);
         drawerRoot.setVisibility(View.GONE);
+        callbacks.onDrawerClosed();
     }
 
     public void close() {

@@ -161,7 +161,7 @@ public class MainActivity extends Activity implements
                     && (settingsDrawer == null || !settingsDrawer.isOpen())
                     && firstHomeFocusTarget != null) {
                 initialHomeFocusApplied = true;
-                firstHomeFocusTarget.post(new Runnable() {
+                firstHomeFocusTarget.postDelayed(new Runnable() {
                     @Override
                     public void run() {
                         if (!isAllAppsOpen && (settingsDrawer == null || !settingsDrawer.isOpen())
@@ -169,7 +169,7 @@ public class MainActivity extends Activity implements
                             firstHomeFocusTarget.requestFocus();
                         }
                     }
-                });
+                }, 150);
             }
         }
     }
@@ -303,6 +303,9 @@ public class MainActivity extends Activity implements
             if (allAppsSearchInput != null) {
                 allAppsSearchInput.setText(demoSearch);
                 allAppsSearchInput.setSelection(demoSearch.length());
+            }
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.requestFocus();
             }
             return true;
         }
@@ -634,13 +637,10 @@ public class MainActivity extends Activity implements
         brandMark.setLayoutParams(bmp);
         brandMark.setImageResource(R.drawable.ic_launcher_mark);
         brandMark.setColorFilter(0xF0FFFFFF);
-        brandMark.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                exitMoveMode();
-                setStage(!isAllAppsOpen, true);
-            }
-        });
+        brandMark.setFocusable(false);
+        brandMark.setFocusableInTouchMode(false);
+        brandMark.setClickable(false);
+        brandMark.setDefaultFocusHighlightEnabled(false);
         leftTopCluster.addView(brandMark);
 
         topCapsuleLabels.clear();
@@ -1279,6 +1279,15 @@ public class MainActivity extends Activity implements
 
         boolean hasExtraWidgets = widgetAreaContainer.getChildCount() > 0;
         widgetAreaContainer.setVisibility((!isAllAppsOpen && hasExtraWidgets) ? View.VISIBLE : View.GONE);
+
+        // Ensure async weather refresh never steals focus away from the bottom Favorites grid
+        if (!isAllAppsOpen && moveZone == MoveZone.NONE
+                && (settingsDrawer == null || !settingsDrawer.isOpen())) {
+            View cur = getCurrentFocus();
+            if ((cur == null || cur == appsToggleBtn) && firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.requestFocus();
+            }
+        }
     }
 
     private void reloadAppsGrid(boolean preserveMoveFocus) {
@@ -1954,7 +1963,17 @@ public class MainActivity extends Activity implements
     }
 
     @Override
+    public void onDrawerOpened() {
+        if (foregroundLayout != null) {
+            foregroundLayout.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+    }
+
+    @Override
     public void onDrawerClosed() {
+        if (foregroundLayout != null) {
+            foregroundLayout.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        }
         if (moveZone != MoveZone.NONE) return;
         if (isAllAppsOpen && firstDrawerFocusTarget != null) {
             firstDrawerFocusTarget.requestFocus();
