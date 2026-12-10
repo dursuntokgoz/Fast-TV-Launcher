@@ -693,8 +693,8 @@ public class SettingsDrawer {
         int activeIdx = uiPrefs.isCustomWallpaperEnabled() ? -1 : repository.getThemeIndex();
         int gap = Math.round(8 * density);
         int cardW = (drawerWidthPx - Math.round(40 * density) - gap) / 2;
-        int cardH = Math.round(cardW * 0.56f);
-        final int radius = Math.round(12 * density);
+        int cardH = Math.round(cardW * 0.46f);
+        final int radius = Math.round(11 * density);
 
         String[] shortLabels = {
                 "Dağ Manzarası",
@@ -714,7 +714,7 @@ public class SettingsDrawer {
                 currentRow.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rp.bottomMargin = Math.round(8 * density);
+                rp.bottomMargin = Math.round(6 * density);
                 currentRow.setLayoutParams(rp);
                 parent.addView(currentRow);
             }

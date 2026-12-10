@@ -116,7 +116,7 @@ public class PremiumTileView extends FrameLayout {
             vignette.setBackground(new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     overbright
-                            ? new int[]{0x280A0E16, 0x1E0A0E16, 0x4406090F}
+                            ? new int[]{0x420A0E16, 0x380A0E16, 0x5C06090F}
                             : new int[]{0x0C000000, 0x00000000, 0x2C000000}));
             surface.addView(vignette);
         } else {
