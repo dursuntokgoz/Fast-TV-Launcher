@@ -1382,9 +1382,10 @@ public class MainActivity extends Activity implements
                         favHost, favorites, favCols, favTileW, favTileH,
                         MoveZone.FAVORITES, singleRow, density);
             }
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.setFocusedByDefault(true);
+            }
         }
-
-        // Stage 2: Rebuild All Apps grid rows + filter chip styling without touching search EditText
         rebuildFilterChips(density);
         rebuildAllAppsGridOnly(preserveMoveFocus);
 
@@ -1520,6 +1521,9 @@ public class MainActivity extends Activity implements
         firstDrawerFocusTarget = addAppRows(
                 allAppsGridRows, displayApps, drawerCols, drawerTileW, drawerTileH,
                 MoveZone.ALL_APPS, false, density);
+        if (firstDrawerFocusTarget != null) {
+            firstDrawerFocusTarget.setFocusedByDefault(true);
+        }
 
         if (preserveMoveFocus && movingPkg != null && moveZone == MoveZone.ALL_APPS) {
             final View target = allAppsGridRows.findViewWithTag(movingPkg);
