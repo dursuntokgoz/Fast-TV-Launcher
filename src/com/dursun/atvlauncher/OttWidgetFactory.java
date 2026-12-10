@@ -274,6 +274,9 @@ public final class OttWidgetFactory {
             }
         });
 
+        final boolean[] keyDownActive = {false};
+        final boolean[] keyLongPressHandled = {false};
+
         pill.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -288,6 +291,12 @@ public final class OttWidgetFactory {
         pill.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
+                if (keyDownActive[0] && keyLongPressHandled[0]) {
+                    return true;
+                }
+                if (keyDownActive[0]) {
+                    keyLongPressHandled[0] = true;
+                }
                 if (isMoving) {
                     callbacks.onOttExitMoveMode();
                 } else {
@@ -300,19 +309,50 @@ public final class OttWidgetFactory {
         pill.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {
+                boolean isConfirmKey = (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                        || keyCode == KeyEvent.KEYCODE_ENTER
+                        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER);
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    if (isConfirmKey) {
+                        keyDownActive[0] = false;
+                        if (keyLongPressHandled[0]) {
+                            keyLongPressHandled[0] = false;
+                            v.setPressed(false);
+                            return true;
+                        }
+                    }
+                    return false;
+                }
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (isMoving) {
                     if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         return callbacks.onOttMoveKey(item, keyCode);
                     }
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                            || keyCode == KeyEvent.KEYCODE_ENTER
+                    if (isConfirmKey
                             || keyCode == KeyEvent.KEYCODE_BACK
                             || keyCode == KeyEvent.KEYCODE_MENU) {
                         callbacks.onOttExitMoveMode();
                         return true;
                     }
                     return false;
+                }
+                if (isConfirmKey) {
+                    if (event.getRepeatCount() == 0) {
+                        keyDownActive[0] = true;
+                        keyLongPressHandled[0] = false;
+                        event.startTracking();
+                        return false;
+                    }
+                    if (event.isLongPress()
+                            || (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0) {
+                        if (!keyLongPressHandled[0]) {
+                            keyLongPressHandled[0] = true;
+                            v.cancelLongPress();
+                            callbacks.onOttAppOptions(item);
+                        }
+                        return true;
+                    }
+                    return keyLongPressHandled[0];
                 }
                 if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
                     callbacks.onOttAppOptions(item);
@@ -545,6 +585,9 @@ public final class OttWidgetFactory {
             }
         });
 
+        final boolean[] keyDownActive = {false};
+        final boolean[] keyLongPressHandled = {false};
+
         wrapper.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -556,6 +599,12 @@ public final class OttWidgetFactory {
         wrapper.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
+                if (keyDownActive[0] && keyLongPressHandled[0]) {
+                    return true;
+                }
+                if (keyDownActive[0]) {
+                    keyLongPressHandled[0] = true;
+                }
                 if (isMoving) callbacks.onOttExitMoveMode();
                 else callbacks.onOttAppOptions(item);
                 return true;
@@ -565,19 +614,50 @@ public final class OttWidgetFactory {
         wrapper.setOnKeyListener(new View.OnKeyListener() {
             @Override
             public boolean onKey(View v, int keyCode, KeyEvent event) {
+                boolean isConfirmKey = (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                        || keyCode == KeyEvent.KEYCODE_ENTER
+                        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER);
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    if (isConfirmKey) {
+                        keyDownActive[0] = false;
+                        if (keyLongPressHandled[0]) {
+                            keyLongPressHandled[0] = false;
+                            v.setPressed(false);
+                            return true;
+                        }
+                    }
+                    return false;
+                }
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (isMoving) {
                     if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         return callbacks.onOttMoveKey(item, keyCode);
                     }
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                            || keyCode == KeyEvent.KEYCODE_ENTER
+                    if (isConfirmKey
                             || keyCode == KeyEvent.KEYCODE_BACK
                             || keyCode == KeyEvent.KEYCODE_MENU) {
                         callbacks.onOttExitMoveMode();
                         return true;
                     }
                     return false;
+                }
+                if (isConfirmKey) {
+                    if (event.getRepeatCount() == 0) {
+                        keyDownActive[0] = true;
+                        keyLongPressHandled[0] = false;
+                        event.startTracking();
+                        return false;
+                    }
+                    if (event.isLongPress()
+                            || (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0) {
+                        if (!keyLongPressHandled[0]) {
+                            keyLongPressHandled[0] = true;
+                            v.cancelLongPress();
+                            callbacks.onOttAppOptions(item);
+                        }
+                        return true;
+                    }
+                    return keyLongPressHandled[0];
                 }
                 if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO) {
                     callbacks.onOttAppOptions(item);
