@@ -72,10 +72,7 @@ public final class WallpaperBlurEngine {
 
     public static synchronized void clear() {
         cachedKey = null;
-        if (cachedBlurred != null) {
-            cachedBlurred.recycle();
-            cachedBlurred = null;
-        }
+        cachedBlurred = null;
     }
 
     public static synchronized void prepareFromResource(Context ctx, int resId) {
@@ -135,9 +132,6 @@ public final class WallpaperBlurEngine {
             raw.recycle();
         }
         fastBokehBlur(cropped, BLUR_RADIUS, 3);
-        if (cachedBlurred != null && cachedBlurred != cropped) {
-            cachedBlurred.recycle();
-        }
         cachedBlurred = cropped;
         cachedKey = key;
     }

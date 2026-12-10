@@ -624,13 +624,174 @@ dump_ui /tmp/ui_stage12_cats.xml
 assert_ui_contains /tmp/ui_stage12_cats.xml "Oyunlar"
 assert_ui_contains /tmp/ui_stage12_cats.xml "Araçlar"
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 12 stages
+echo "Stage 13: 4-Digit PIN Lock, Optional 2nd Home Section Bounds & Custom 16:9 Banner File..."
+# 13A: 4-digit PIN lock end-to-end (set 1234 -> KEYCODE_SETTINGS -> wrong PIN 9999 rejected -> 1234 accepted -> toggle close -> disable)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4 5; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage13_pin_set.xml
+assert_ui_contains /tmp/ui_stage13_pin_set.xml "4 Haneli PIN Belirle"
+adb shell input keyevent 8 9 10 11
+sleep 1.0
+dump_ui /tmp/ui_stage13_pin_active.xml
+assert_ui_contains /tmp/ui_stage13_pin_active.xml "Aktif (4 Hane)"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.8
+
+# Trigger Settings via KEYCODE_SETTINGS (176) -> PIN modal must appear; wrong PIN 9999 must fail
+adb shell input keyevent 176
+sleep 0.8
+dump_ui /tmp/ui_stage13_pin_prompt.xml
+assert_ui_contains /tmp/ui_stage13_pin_prompt.xml "PIN Kilidi"
+adb shell input keyevent 16 16 16 16
+sleep 0.8
+dump_ui /tmp/ui_stage13_pin_wrong.xml
+assert_ui_not_contains /tmp/ui_stage13_pin_wrong.xml "Görünüm ve Grid"
+
+# Trigger Settings again -> enter 1234 -> Settings must open; KEYCODE_SETTINGS again must close without re-prompting PIN
+adb shell input keyevent 176
+sleep 0.8
+adb shell input keyevent 8 9 10 11
+sleep 1.0
+dump_ui /tmp/ui_stage13_pin_ok.xml
+assert_ui_contains /tmp/ui_stage13_pin_ok.xml "Görünüm ve Grid"
+adb shell input keyevent 176
+sleep 0.8
+dump_ui /tmp/ui_stage13_pin_toggle_close.xml
+assert_ui_not_contains /tmp/ui_stage13_pin_toggle_close.xml "PIN Kilidi"
+assert_ui_not_contains /tmp/ui_stage13_pin_toggle_close.xml "Görünüm ve Grid"
+
+# Disable PIN (1234)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4 5; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 0.8
+adb shell input keyevent 8 9 10 11
+sleep 1.0
+dump_ui /tmp/ui_stage13_pin_off.xml
+assert_ui_contains /tmp/ui_stage13_pin_off.xml "Kapalı"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.6
+
+# 13B: Enable optional 2nd Home Section (Medya & TV) with OTT=ON + LABEL_ALWAYS -> verify zero vertical clipping
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1.2
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+# Kapalı -> Oyunlar -> Medya & TV
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.5
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 1.0
+dump_ui /tmp/ui_stage13_second_sec.xml
+assert_ui_contains /tmp/ui_stage13_second_sec.xml "Medya &amp; TV"
+python3 - << 'PYEOF'
+import xml.etree.ElementTree as ET, re, sys
+tree = ET.parse('/tmp/ui_stage13_second_sec.xml')
+max_bottom = 0
+for el in tree.getroot().iter('node'):
+    b = el.attrib.get('bounds', '')
+    m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', b)
+    if not m:
+        continue
+    top, bottom = int(m.group(2)), int(m.group(4))
+    if el.attrib.get('focusable') == 'true' and bottom > max_bottom:
+        max_bottom = bottom
+print(f"2ND HOME SECTION BOUNDS CHECK: max_focusable_bottom={max_bottom} (screen=1080)")
+if max_bottom > 1080:
+    print(f"ASSERT 2ND SECTION FAILED: clipped past 1080px ({max_bottom})")
+    sys.exit(1)
+PYEOF
+# Restore 2nd Home Section back to Kapalı (Medya & TV -> Özel Grup -> Kapalı)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.4
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.6
+
+# 13C: Custom 16:9 tile banner from local storage (TV & USB) + reset cleanup
+adb push screenshots/stage1_home.png /sdcard/Download/test_banner.png >/dev/null
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+adb shell input keyevent --longpress 23
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+# Row 3 = Özel 16:9 Banner Seç (TV & USB)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 1.0
+dump_ui /tmp/ui_stage13_banner_picker.xml
+assert_ui_contains /tmp/ui_stage13_banner_picker.xml "test_banner.png"
+adb shell input keyevent 23
+sleep 1.2
+# Re-open Kartı Özelleştir -> Kart Görünümünü Sıfırla must now be visible (proving custom banner file exists)
+adb shell input keyevent --longpress 23
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage13_banner_applied.xml
+assert_ui_contains /tmp/ui_stage13_banner_applied.xml "Kart Görünümünü Sıfırla"
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 1.0
+adb shell rm -f /sdcard/Download/test_banner.png
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 13 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 12 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 13 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

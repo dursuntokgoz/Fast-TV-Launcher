@@ -165,8 +165,6 @@ public class MainActivity extends Activity implements
         categoryManager = new CategoryManager(this);
         widgetContainer = new AppWidgetContainer(this, repository);
 
-        AsyncAppLoader.hydrateColorCacheIfNeeded(this);
-
         buildUi();
         settingsDrawer = new SettingsDrawer(
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
@@ -473,10 +471,17 @@ public class MainActivity extends Activity implements
             AssistantHelper.launchAssistant(this);
             return true;
         }
-        if (keyCode == KeyEvent.KEYCODE_SETTINGS
-                || (keyCode == KeyEvent.KEYCODE_MENU
+        if (keyCode == KeyEvent.KEYCODE_SETTINGS && moveZone == MoveZone.NONE) {
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.close();
+            } else {
+                openSettingsWithOptionalPin();
+            }
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU
                 && moveZone == MoveZone.NONE
-                && (settingsDrawer == null || !settingsDrawer.isOpen()))) {
+                && (settingsDrawer == null || !settingsDrawer.isOpen())) {
             openSettingsWithOptionalPin();
             return true;
         }
@@ -1583,23 +1588,28 @@ public class MainActivity extends Activity implements
         if (repository.getSavedAppWidgetId() != -1) {
             extraEstPx += Math.round(146 * density);
         }
-        if (hasSecondSection) {
-            extraEstPx += Math.round(118 * density);
-        }
-        int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
-        int availableFavPx = Math.max(
-                Math.round(110 * density),
-                dm.heightPixels - topBarEstPx - heroEstPx - extraEstPx - dockOverheadPx);
-
         boolean hasExternalLabels = (uiPrefs.getLabelMode() != UiPreferences.LABEL_HIDDEN)
                 || (moveZone == MoveZone.FAVORITES);
         int rowExtraPx = Math.round(12 * density)
                 + (hasExternalLabels ? Math.round((9f + 16f * fontScale) * density) : 0);
+
+        int secTileH = 0;
+        if (hasSecondSection) {
+            int secHeaderEstPx = Math.round(28f * fontScale * density);
+            float baseSecDp = (hasExtraWidgets || hasExternalLabels) ? 62f : 78f;
+            secTileH = Math.min(favTileH, Math.round(baseSecDp * density));
+            extraEstPx += secHeaderEstPx + secTileH + rowExtraPx;
+        }
+        int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
+        int rawAvailableFavPx = dm.heightPixels - topBarEstPx - heroEstPx - extraEstPx - dockOverheadPx;
+        int minFavFloorPx = Math.round((hasSecondSection ? 84f : 110f) * density);
+        int availableFavPx = Math.max(minFavFloorPx, rawAvailableFavPx);
+
         int rowsCount = Math.max(1, (favorites.size() + favCols - 1) / favCols);
-        int visibleRows = Math.min(2, rowsCount);
+        int visibleRows = Math.min(hasSecondSection ? 1 : 2, rowsCount);
         int budgetPerRowTileH = (availableFavPx / visibleRows) - rowExtraPx;
         int hardMaxTileH = Math.round(dm.heightPixels * (hasExtraWidgets ? 0.165f : 0.185f));
-        int minReadableTileH = Math.round(66 * density);
+        int minReadableTileH = Math.round((hasSecondSection ? 58f : 66f) * density);
 
         int targetTileH = Math.min(favTileH, Math.min(hardMaxTileH, Math.max(minReadableTileH, budgetPerRowTileH)));
         favTileH = targetTileH;
@@ -1658,9 +1668,9 @@ public class MainActivity extends Activity implements
             addSectionHeader(homeDockContainer, secondSectionTitle, null, density);
             int maxSecItems = Math.min(favCols, secondSectionApps.size());
             List<AppItem> secRowItems = secondSectionApps.subList(0, maxSecItems);
-            int secTileH = Math.min(favTileH, Math.round(84 * density));
-            int secTileW = isSquareAspect ? Math.min(favTileW, Math.round(secTileH / aspectRatio)) : favTileW;
-            addAppRows(homeDockContainer, secRowItems, favCols, secTileW, secTileH,
+            int finalSecTileH = Math.min(favTileH, secTileH);
+            int secTileW = isSquareAspect ? Math.min(favTileW, Math.round(finalSecTileH / aspectRatio)) : favTileW;
+            addAppRows(homeDockContainer, secRowItems, favCols, secTileW, finalSecTileH,
                     MoveZone.NONE, true, isSquareAspect, density);
         }
         rebuildFilterChips(density, false);
@@ -2528,7 +2538,7 @@ public class MainActivity extends Activity implements
             TvDialogHelper.showPinDialog(
                     this,
                     "Mevcut PIN'i Girin",
-                    "PIN kilidini kapatmak veya değiştirmek için",
+                    "PIN kilidini kapatmak için",
                     new TvDialogHelper.OnTextSubmitted() {
                         @Override
                         public void onSubmit(String entered) {

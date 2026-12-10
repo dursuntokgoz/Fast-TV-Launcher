@@ -479,6 +479,13 @@ public final class TvDialogHelper {
                     }
                     return true;
                 }
+                if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_9) {
+                    if (entered.length() < 4) {
+                        entered.append((char) ('0' + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)));
+                        updateDots.run();
+                    }
+                    return true;
+                }
                 if (keyCode == KeyEvent.KEYCODE_DEL && entered.length() > 0) {
                     entered.deleteCharAt(entered.length() - 1);
                     updateDots.run();
