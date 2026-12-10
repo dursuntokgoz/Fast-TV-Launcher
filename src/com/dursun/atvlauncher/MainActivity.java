@@ -526,6 +526,12 @@ public class MainActivity extends Activity implements
                 allAppsStageContainer.setAlpha(1f);
                 allAppsStageContainer.setTranslationY(0f);
             }
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.setFocusedByDefault(false);
+            }
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.setFocusedByDefault(true);
+            }
             if (moveZone == MoveZone.NONE
                     && (settingsDrawer == null || !settingsDrawer.isOpen())
                     && firstDrawerFocusTarget != null) {
@@ -557,6 +563,12 @@ public class MainActivity extends Activity implements
             } else {
                 homeDockContainer.setAlpha(1f);
                 homeDockContainer.setTranslationY(0f);
+            }
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.setFocusedByDefault(false);
+            }
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.setFocusedByDefault(true);
             }
             if (moveZone == MoveZone.NONE
                     && (settingsDrawer == null || !settingsDrawer.isOpen())
@@ -1382,7 +1394,7 @@ public class MainActivity extends Activity implements
                         favHost, favorites, favCols, favTileW, favTileH,
                         MoveZone.FAVORITES, singleRow, density);
             }
-            if (firstHomeFocusTarget != null) {
+            if (firstHomeFocusTarget != null && !isAllAppsOpen) {
                 firstHomeFocusTarget.setFocusedByDefault(true);
             }
         }
@@ -1521,7 +1533,7 @@ public class MainActivity extends Activity implements
         firstDrawerFocusTarget = addAppRows(
                 allAppsGridRows, displayApps, drawerCols, drawerTileW, drawerTileH,
                 MoveZone.ALL_APPS, false, density);
-        if (firstDrawerFocusTarget != null) {
+        if (firstDrawerFocusTarget != null && isAllAppsOpen) {
             firstDrawerFocusTarget.setFocusedByDefault(true);
         }
 
