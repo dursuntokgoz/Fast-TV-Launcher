@@ -456,9 +456,9 @@ echo "Stage 10: Per-App Tile Customization Studio (Custom Name + Color Preset + 
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 1.5
 dump_ui /tmp/ui_stage10_start.xml
-assert_focused_contains /tmp/ui_stage10_start.xml "Calendar"
+assert_focused_contains /tmp/ui_stage10_start.xml "Camera"
 
-# Long-press Calendar -> index 3 is 'Kartı Özelleştir'
+# Long-press Camera -> index 3 is 'Kartı Özelleştir'
 adb shell input keyevent --longpress 23
 sleep 1.2
 dump_ui /tmp/ui_stage10_opts.xml
@@ -476,7 +476,7 @@ dump_ui /tmp/ui_stage10_studio.xml
 assert_ui_contains /tmp/ui_stage10_studio.xml "Uygulama Adını Değiştir"
 assert_ui_contains /tmp/ui_stage10_studio.xml "Kart Rengini Seç"
 
-# Rename Calendar -> CalendarPro
+# Rename Camera -> CameraPro
 adb shell input keyevent 23
 sleep 0.8
 adb shell input text "Pro"
@@ -486,7 +486,7 @@ sleep 0.3
 adb shell input keyevent 23
 sleep 1.2
 dump_ui /tmp/ui_stage10_renamed.xml
-assert_ui_contains /tmp/ui_stage10_renamed.xml "CalendarPro"
+assert_ui_contains /tmp/ui_stage10_renamed.xml "CameraPro"
 
 # Apply custom color preset 'Zümrüt'
 adb shell input keyevent --longpress 23
@@ -514,7 +514,7 @@ sleep 0.2
 adb shell input keyevent 23
 sleep 1.0
 dump_ui /tmp/ui_stage10_colored.xml
-assert_ui_contains /tmp/ui_stage10_colored.xml "CalendarPro"
+assert_ui_contains /tmp/ui_stage10_colored.xml "CameraPro"
 
 echo "Stage 11: JSON Backup & Restore End-to-End Verification..."
 # Open Uygulama & Sistem -> Row 5 = Ayarları Yedekle / Geri Yükle (from Row 1: down 4)
@@ -533,7 +533,7 @@ assert_ui_contains /tmp/ui_stage11_backup_menu.xml "Geri Yükle (Yerel JSON Yede
 adb shell input keyevent 23
 sleep 1.0
 
-# Reset CalendarPro customization back to Calendar
+# Reset CameraPro customization back to Camera
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 1.2
 adb shell input keyevent --longpress 23
@@ -556,10 +556,10 @@ done
 adb shell input keyevent 23
 sleep 1.2
 dump_ui /tmp/ui_stage11_after_reset.xml
-assert_ui_not_contains /tmp/ui_stage11_after_reset.xml "CalendarPro"
-assert_ui_contains /tmp/ui_stage11_after_reset.xml "Calendar"
+assert_ui_not_contains /tmp/ui_stage11_after_reset.xml "CameraPro"
+assert_ui_contains /tmp/ui_stage11_after_reset.xml "Camera"
 
-# Restore from JSON backup -> CalendarPro must come back!
+# Restore from JSON backup -> CameraPro must come back!
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
 sleep 1.2
 for _ in 1 2 3 4; do
@@ -576,9 +576,9 @@ sleep 1.5
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 1.2
 dump_ui /tmp/ui_stage11_restored.xml
-assert_ui_contains /tmp/ui_stage11_restored.xml "CalendarPro"
+assert_ui_contains /tmp/ui_stage11_restored.xml "CameraPro"
 
-# Cleanly reset CalendarPro back to Calendar
+# Cleanly reset CameraPro back to Camera
 adb shell input keyevent --longpress 23
 sleep 1.0
 adb shell input keyevent 20
@@ -610,7 +610,8 @@ sleep 0.2
 adb shell input keyevent 20
 sleep 0.4
 adb exec-out screencap -p > screenshots/stage12_system_v6.png
-assert_focused_contains /tmp/ui_stage12_system.xml "Gizli Uygulamaları Göster"
+dump_ui /tmp/ui_stage12_ram_focus.xml
+assert_focused_contains /tmp/ui_stage12_ram_focus.xml "Belleği Rahatlat"
 adb shell input keyevent 23
 sleep 1.2
 dump_ui /tmp/ui_stage12_after_boost.xml
