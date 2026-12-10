@@ -21,10 +21,10 @@ public class AppRepository {
     private static final String PREFS_NAME = "atv_launcher_prefs";
     private static final String KEY_FAVORITES = "favorites_order";
     private static final String KEY_HIDDEN = "hidden_packages";
-    private static final String KEY_COLUMNS = "grid_columns";
-    private static final String KEY_THEME = "bg_theme";
-    private static final String KEY_FIRST_RUN = "first_run_seeded";
-    private static final String KEY_WIDGET_OTT = "widget_ott_channels";
+    private static final String KEY_COLUMNS = "grid_columns_v5";
+    private static final String KEY_THEME = "bg_theme_v5";
+    private static final String KEY_FIRST_RUN = "first_run_seeded_v5";
+    private static final String KEY_WIDGET_OTT = "widget_ott_channels_v5";
     private static final String KEY_OTT_ORDER = "ott_channels_order";
     private static final String KEY_OTT_SEEDED = "ott_seeded";
     private static final String KEY_WIDGET_SYSINFO = "widget_sys_info";
@@ -32,12 +32,16 @@ public class AppRepository {
     private static final String KEY_ALL_APPS_ORDER = "all_apps_custom_order";
 
     private static final String[] DEFAULT_FAVORITES = {
+            "com.google.android.youtube.tv",
+            "com.netflix.ninja",
+            "com.amazon.amazonvideo.livingroom",
+            "com.disney.disneyplus",
+            "com.spotify.tv.android",
+            "org.smarttube.stable",
             "com.livetuner",
             "com.lagradost.cloudstream3",
             "com.bp.box",
-            "org.smarttube.stable",
-            "com.google.android.youtube.tv",
-            "com.netflix.ninja"
+            "com.tabii.tv"
     };
 
     private static final String[] DEFAULT_OTT_PACKAGES = {
@@ -82,11 +86,11 @@ public class AppRepository {
     }
 
     public int getColumns() {
-        return prefs.getInt(KEY_COLUMNS, 6);
+        return prefs.getInt(KEY_COLUMNS, 5);
     }
 
     public void setColumns(int cols) {
-        prefs.edit().putInt(KEY_COLUMNS, Math.max(4, Math.min(6, cols))).apply();
+        prefs.edit().putInt(KEY_COLUMNS, Math.max(4, Math.min(7, cols))).apply();
     }
 
     public int getThemeIndex() {
@@ -97,8 +101,10 @@ public class AppRepository {
         prefs.edit().putInt(KEY_THEME, index).apply();
     }
 
+    // Defaults to false so Home Screen stays clean & spacious like the reference design;
+    // toggleable anytime in Settings -> Widget Yönetimi.
     public boolean isOttWidgetEnabled() {
-        return prefs.getBoolean(KEY_WIDGET_OTT, true);
+        return prefs.getBoolean(KEY_WIDGET_OTT, false);
     }
 
     public void setOttWidgetEnabled(boolean enabled) {
@@ -155,7 +161,21 @@ public class AppRepository {
         return new HashSet<>(prefs.getStringSet(KEY_HIDDEN, Collections.<String>emptySet()));
     }
 
+    public boolean isHidden(String pkg) {
+        return pkg != null && getHiddenPackages().contains(pkg);
+    }
+
+    public int getHiddenCount(Map<String, AppItem> allMap) {
+        if (allMap == null) return getHiddenPackages().size();
+        int count = 0;
+        for (String pkg : getHiddenPackages()) {
+            if (allMap.containsKey(pkg)) count++;
+        }
+        return count;
+    }
+
     public void hidePackage(String pkg) {
+        if (pkg == null) return;
         Set<String> hidden = getHiddenPackages();
         hidden.add(pkg);
         prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
@@ -166,6 +186,7 @@ public class AppRepository {
     }
 
     public void unhidePackage(String pkg) {
+        if (pkg == null) return;
         Set<String> hidden = getHiddenPackages();
         hidden.remove(pkg);
         prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
@@ -259,7 +280,30 @@ public class AppRepository {
         return result;
     }
 
+    /**
+     * Returns All Apps list for Stage 2 drawer. When includeHidden is true (enabled via
+     * Launcher Settings -> "Gizli Uygulamaları Göster"), hidden apps are included cleanly
+     * at the top of the drawer (or clearly badged) so users can immediately find and long-press
+     * them to unhide.
+     */
+    public List<AppItem> getOrderedAppsForDrawer(Map<String, AppItem> allMap, boolean includeHidden) {
+        List<AppItem> visible = getOrderedVisibleApps(allMap);
+        if (!includeHidden) {
+            return visible;
+        }
+        List<AppItem> hiddenItems = getHiddenAppItems(allMap);
+        if (hiddenItems.isEmpty()) {
+            return visible;
+        }
+        List<AppItem> combined = new ArrayList<>(hiddenItems.size() + visible.size());
+        // Put hidden apps first so toggling "Gizli Uygulamaları Göster" surfaces them immediately!
+        combined.addAll(hiddenItems);
+        combined.addAll(visible);
+        return combined;
+    }
+
     public boolean moveAppInDrawer(String pkg, int delta, Map<String, AppItem> allMap) {
+        if (isHidden(pkg)) return false;
         List<AppItem> current = getOrderedVisibleApps(allMap);
         List<String> order = new ArrayList<>(current.size());
         for (AppItem item : current) {
@@ -348,7 +392,7 @@ public class AppRepository {
             ));
         }
 
-        // Seed favorites on first run
+        // Seed up to 10 favorites on first run (matching crisp 5x2 reference grid)
         if (!prefs.getBoolean(KEY_FIRST_RUN, false)) {
             List<String> initialFavs = new ArrayList<>();
             for (String def : DEFAULT_FAVORITES) {
@@ -358,7 +402,7 @@ public class AppRepository {
             }
             if (initialFavs.isEmpty()) {
                 List<AppItem> sorted = getVisibleApps(result);
-                for (int i = 0; i < Math.min(6, sorted.size()); i++) {
+                for (int i = 0; i < Math.min(10, sorted.size()); i++) {
                     initialFavs.add(sorted.get(i).packageName);
                 }
             }
@@ -413,7 +457,6 @@ public class AppRepository {
             if (d != null) return d;
         } catch (Exception ignored) {}
 
-        // Fallback for TV apps that expose 16:9 artwork via android:logo
         Drawable logo = tryLoadWideLogo(pm, primary);
         if (logo != null) return logo;
         try {
@@ -462,9 +505,10 @@ public class AppRepository {
     }
 
     public List<AppItem> getOttChannelApps(Map<String, AppItem> allMap) {
+        Set<String> hidden = getHiddenPackages();
         List<AppItem> ott = new ArrayList<>();
         for (String pkg : getOttChannelOrder()) {
-            if (allMap.containsKey(pkg)) {
+            if (!hidden.contains(pkg) && allMap.containsKey(pkg)) {
                 ott.add(allMap.get(pkg));
             }
         }

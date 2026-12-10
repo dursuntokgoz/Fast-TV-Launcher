@@ -29,7 +29,7 @@ import java.util.List;
 /**
  * Detached floating genuine-blurred frosted-glass Settings Studio.
  * Features Font Size customization, Home Layout presets, 2-column Visual Wallpaper
- * Thumbnail Gallery, Toggle Switches, Swatches, and Inline Segment Bars.
+ * Thumbnail Gallery, "Gizli Uygulamaları Göster" toggle, Switches, Swatches, and Segment Bars.
  */
 public class SettingsDrawer {
 
@@ -39,6 +39,7 @@ public class SettingsDrawer {
         void onWidgetsChanged();
         void onOpenOttPicker();
         void onOpenHiddenApps();
+        void onShowHiddenAppsChanged(boolean showHidden);
         void onDrawerClosed();
     }
 
@@ -112,7 +113,7 @@ public class SettingsDrawer {
         drawerRoot.setElevation(Math.round(28 * density));
 
         drawerGlassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
-                drawerRoot, 0xB80E1420, 0xCC070A12, Math.round(22 * density), density, true);
+                drawerRoot, 0xC40D1420, 0xD8080D15, Math.round(20 * density), density, true);
         drawerRoot.setBackground(drawerGlassBg);
 
         LinearLayout inner = new LinearLayout(activity);
@@ -179,6 +180,10 @@ public class SettingsDrawer {
 
     public void openWallpaper(boolean animate) {
         openAtPage(PAGE_WALLPAPER, 1, animate);
+    }
+
+    public void openSystem(boolean animate) {
+        openAtPage(PAGE_SYSTEM, 1, animate);
     }
 
     private void openAtPage(int page, int focusIndex, boolean animate) {
@@ -297,6 +302,7 @@ public class SettingsDrawer {
         String scrimRaw = uiPrefs.getScrimLabel();
         int spIdx = scrimRaw.indexOf(" (");
         String shortScrim = spIdx > 0 ? scrimRaw.substring(0, spIdx) : scrimRaw;
+        int hiddenCount = repository.getHiddenPackages().size();
 
         if (currentPage == PAGE_ROOT) {
             headerTitle.setText("Özelleştir");
@@ -325,7 +331,8 @@ public class SettingsDrawer {
 
             String wSummary = (uiPrefs.isWeatherEnabled()
                     ? (uiPrefs.getWeatherCity().isEmpty() ? "Otomatik" : uiPrefs.getWeatherCity())
-                    : "Hava Kapalı") + " · OTT Şeridi";
+                    : "Hava Kapalı")
+                    + (repository.isOttWidgetEnabled() ? " · OTT Açık" : " · 5 Günlük Hava");
             rows.add(new RowSpec(R.drawable.ic_widgets, "Widget Yönetimi", wSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
@@ -335,8 +342,15 @@ public class SettingsDrawer {
                 }
             }));
 
-            rows.add(new RowSpec(R.drawable.ic_tune, "Uygulama & Sistem",
-                    "Gizli uygulamalar & sıfırlama",
+            String sysSummary;
+            if (uiPrefs.isShowHiddenApps()) {
+                sysSummary = "Gizli uygulamalar görünür (" + hiddenCount + ")";
+            } else if (hiddenCount > 0) {
+                sysSummary = hiddenCount + " gizli uygulama · Sıfırlama";
+            } else {
+                sysSummary = "Gizli uygulamalar & sıfırlama";
+            }
+            rows.add(new RowSpec(R.drawable.ic_tune, "Uygulama & Sistem", sysSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -466,6 +480,7 @@ public class SettingsDrawer {
             listContainer.addView(backView);
 
             View firstThumb = addWallpaperGallery(listContainer, density);
+            final int controlsBaseIdx = listContainer.getChildCount();
 
             rows.add(new RowSpec(0, "Cihazdan / Galeriden Seç", "Sistem",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
@@ -482,7 +497,7 @@ public class SettingsDrawer {
                         @Override
                         public void run() {
                             callbacks.onBackgroundChanged();
-                            renderPage(5);
+                            renderPage(controlsBaseIdx + 1);
                         }
                     });
                 }
@@ -493,7 +508,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setScrimLevel((uiPrefs.getScrimLevel() + 1) % 4);
                     callbacks.onBackgroundChanged();
-                    renderPage(6);
+                    renderPage(controlsBaseIdx + 2);
                 }
             }));
             rows.add(new RowSpec(0, "Dinamik Ortam Işığı", null,
@@ -502,7 +517,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setAmbientAuraEnabled(!uiPrefs.isAmbientAuraEnabled());
                     callbacks.onBackgroundChanged();
-                    renderPage(7);
+                    renderPage(controlsBaseIdx + 3);
                 }
             }));
             rows.add(new RowSpec(0, "Uygulamalar Bokeh", null,
@@ -511,7 +526,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setDrawerBlurEnabled(!uiPrefs.isDrawerBlurEnabled());
                     callbacks.onBackgroundChanged();
-                    renderPage(8);
+                    renderPage(controlsBaseIdx + 4);
                 }
             }));
 
@@ -535,7 +550,7 @@ public class SettingsDrawer {
             return;
         } else if (currentPage == PAGE_WIDGETS) {
             headerTitle.setText("Widget Yönetimi");
-            headerSub.setText("Saat stili, hava durumu ve OTT şeridi");
+            headerSub.setText("Saat stili, 5 günlük hava durumu ve OTT şeridi");
 
             rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
@@ -564,7 +579,7 @@ public class SettingsDrawer {
                     renderPage(2);
                 }
             }));
-            rows.add(new RowSpec(0, "Hava Durumu", null,
+            rows.add(new RowSpec(0, "Hava Durumu (5 Günlük)", null,
                     AccessoryType.SWITCH, uiPrefs.isWeatherEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -630,7 +645,7 @@ public class SettingsDrawer {
             }));
         } else if (currentPage == PAGE_SYSTEM) {
             headerTitle.setText("Uygulama & Sistem");
-            headerSub.setText("Düzen sıfırlama ve TV ayarları");
+            headerSub.setText("Gizli uygulamalar, sıralama ve TV ayarları");
 
             rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
@@ -640,7 +655,24 @@ public class SettingsDrawer {
                     renderPage(3);
                 }
             }));
-            rows.add(new RowSpec(0, "Gizlenen Uygulamalar", "Yönet",
+            rows.add(new RowSpec(0, "Gizli Uygulamaları Göster", null,
+                    AccessoryType.SWITCH, uiPrefs.isShowHiddenApps(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    boolean next = !uiPrefs.isShowHiddenApps();
+                    uiPrefs.setShowHiddenApps(next);
+                    callbacks.onShowHiddenAppsChanged(next);
+                    if (next) {
+                        Toast.makeText(
+                                activity,
+                                "Gizli uygulamalar Tüm Uygulamalar'da gösteriliyor (uzun basıp gizliliği kaldırabilirsiniz)",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    renderPage(1);
+                }
+            }));
+            rows.add(new RowSpec(0, "Gizli Uygulama Listesi",
+                    hiddenCount > 0 ? (hiddenCount + " gizli") : "Yok",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -693,10 +725,11 @@ public class SettingsDrawer {
         int activeIdx = uiPrefs.isCustomWallpaperEnabled() ? -1 : repository.getThemeIndex();
         int gap = Math.round(8 * density);
         int cardW = (drawerWidthPx - Math.round(40 * density) - gap) / 2;
-        int cardH = Math.round(cardW * 0.46f);
-        final int radius = Math.round(11 * density);
+        int cardH = Math.round(cardW * 0.44f);
+        final int radius = Math.round(9 * density);
 
         String[] shortLabels = {
+                "Işık Buketi",
                 "Dağ Manzarası",
                 "Okyanus Kıyısı",
                 "Sisli Orman",
@@ -759,7 +792,6 @@ public class SettingsDrawer {
                 thumbTile.addView(solidPreview);
             }
 
-            // Soft bottom label scrim
             View labelGrad = new View(activity);
             labelGrad.setLayoutParams(new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -772,11 +804,11 @@ public class SettingsDrawer {
             FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM | Gravity.START);
-            np.setMargins(Math.round(8 * density), 0, Math.round(8 * density), Math.round(6 * density));
+            np.setMargins(Math.round(8 * density), 0, Math.round(8 * density), Math.round(5 * density));
             nameTv.setLayoutParams(np);
             nameTv.setText((isSelected ? "✓  " : "") + shortLabels[i]);
             nameTv.setTextColor(isSelected ? 0xFFF8FAFC : 0xFFD0D8E6);
-            nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.15f));
+            nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.8f, 1.14f));
             nameTv.setTypeface(Typeface.create(
                     isSelected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             nameTv.setMaxLines(1);
@@ -844,12 +876,12 @@ public class SettingsDrawer {
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(0x10FFFFFF);
-        normalBg.setCornerRadius(Math.round(14 * density));
+        normalBg.setCornerRadius(Math.round(12 * density));
         normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x14FFFFFF);
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF4F7FB);
-        focusBg.setCornerRadius(Math.round(14 * density));
+        focusBg.setCornerRadius(Math.round(12 * density));
 
         row.setBackground(normalBg);
 
@@ -862,9 +894,9 @@ public class SettingsDrawer {
             iconBadge = new FrameLayout(activity);
             iconBadge.setLayoutParams(new LinearLayout.LayoutParams(badgeSize, badgeSize));
             iconNormalBg.setColor(0x18FFFFFF);
-            iconNormalBg.setCornerRadius(Math.round(10 * density));
+            iconNormalBg.setCornerRadius(Math.round(9 * density));
             iconFocusBg.setColor(0x140B0E14);
-            iconFocusBg.setCornerRadius(Math.round(10 * density));
+            iconFocusBg.setCornerRadius(Math.round(9 * density));
             iconBadge.setBackground(iconNormalBg);
 
             iconIv = new ImageView(activity);
@@ -966,11 +998,11 @@ public class SettingsDrawer {
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(0x0EFFFFFF);
-        normalBg.setCornerRadius(Math.round(11 * density));
+        normalBg.setCornerRadius(Math.round(10 * density));
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF4F7FB);
-        focusBg.setCornerRadius(Math.round(11 * density));
+        focusBg.setCornerRadius(Math.round(10 * density));
 
         row.setBackground(normalBg);
 

@@ -33,15 +33,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Manages built-in 1080p wallpapers, dark solid themes, user-chosen
- * wallpapers via Android system picker (SAF) or local TV/USB folder browser,
- * precomputed frosted-glass blur cache, 5-stop cinema scrim, and dynamic focus aura.
+ * Manages built-in 1080p wallpapers (defaulting to Luminous Bokeh matching the reference
+ * aesthetic), dark solid themes, user-chosen wallpapers via SAF or TV/USB browser,
+ * precomputed frosted-glass blur cache, light luminous scrim, and optional focus aura.
  */
 public final class WallpaperManagerHelper {
 
     public static final int REQ_PICK_WALLPAPER = 4101;
 
     public static final int[] WALLPAPER_RES = {
+            R.drawable.wp_bokeh,
             R.drawable.wp_mountains,
             R.drawable.wp_ocean,
             R.drawable.wp_forest,
@@ -55,11 +56,13 @@ public final class WallpaperManagerHelper {
             null,
             null,
             null,
+            null,
             {0xFF161B26, 0xFF0E121B, 0xFF07090E},
             {0xFF000000, 0xFF050608, 0xFF000000}
     };
 
     public static final String[] THEME_NAMES = {
+            "Işık Buketi (Bokeh)",
             "Dağ Manzarası (Alacakaranlık)",
             "Okyanus Kıyısı (Gün Batımı)",
             "Sisli Orman",
@@ -219,19 +222,18 @@ public final class WallpaperManagerHelper {
             }
         }
         wallpaperScrim.setVisibility(View.VISIBLE);
-        rootFrame.setBackgroundColor(0xFF06090F);
+        rootFrame.setBackgroundColor(0xFF0A1622);
     }
 
     /**
-     * Multi-stop vertical cinema scrim preserving clean scenic wallpaper in the upper/middle
-     * viewport while softly anchoring Hero Clock, right Weather, and bottom Dock.
+     * Feather-light edge scrim keeping the luminous wallpaper bright and clean by default
+     * while scaling gracefully when users pick darker scrim levels for bright custom photos.
      */
     private static final class CinematicScrimDrawable extends Drawable {
 
         private final float multiplier;
         private final Paint verticalPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint heroShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint weatherShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint weatherFeatherPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int cachedW = -1;
         private int cachedH = -1;
 
@@ -240,7 +242,7 @@ public final class WallpaperManagerHelper {
         }
 
         private int argb(int baseAlpha, int rgb) {
-            int a = Math.max(0, Math.min(250, Math.round(baseAlpha * multiplier)));
+            int a = Math.max(0, Math.min(235, Math.round(baseAlpha * multiplier)));
             return (a << 24) | (rgb & 0x00FFFFFF);
         }
 
@@ -254,35 +256,28 @@ public final class WallpaperManagerHelper {
             if (w != cachedW || h != cachedH) {
                 cachedW = w;
                 cachedH = h;
-                int ink = 0x06090F;
+                int ink = 0x061018;
                 verticalPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, h,
                         new int[]{
-                                argb(0x42, ink),
-                                0x0006090F,
-                                argb(0x0C, ink),
-                                argb(0x88, ink),
-                                argb(0xDC, ink)
+                                argb(0x46, ink),
+                                0x00061018,
+                                argb(0x08, ink),
+                                argb(0x48, ink),
+                                argb(0x88, ink)
                         },
-                        new float[]{0.00f, 0.16f, 0.44f, 0.72f, 1.00f},
+                        new float[]{0.00f, 0.14f, 0.48f, 0.78f, 1.00f},
                         Shader.TileMode.CLAMP));
 
-                heroShadowPaint.setShader(new RadialGradient(
-                        w * 0.14f, h * 0.45f, Math.max(24f, h * 0.36f),
-                        new int[]{argb(0x52, ink), 0x0006090F},
-                        new float[]{0f, 1f},
-                        Shader.TileMode.CLAMP));
-
-                weatherShadowPaint.setShader(new RadialGradient(
-                        w * 0.84f, h * 0.44f, Math.max(24f, h * 0.36f),
-                        new int[]{argb(0x64, ink), 0x0006090F},
+                weatherFeatherPaint.setShader(new RadialGradient(
+                        w * 0.80f, h * 0.34f, Math.max(24f, h * 0.38f),
+                        new int[]{argb(0x36, ink), 0x00061018},
                         new float[]{0f, 1f},
                         Shader.TileMode.CLAMP));
             }
 
             canvas.drawRect(b, verticalPaint);
-            canvas.drawRect(b, heroShadowPaint);
-            canvas.drawRect(b, weatherShadowPaint);
+            canvas.drawRect(b, weatherFeatherPaint);
         }
 
         @Override public void setAlpha(int alpha) {}
@@ -291,7 +286,7 @@ public final class WallpaperManagerHelper {
     }
 
     /**
-     * PS5 / Ambilight style dynamic ambient aura tinted smoothly to the focused app's brand color.
+     * Optional subtle dynamic ambient aura tinted smoothly to the focused app's brand color.
      */
     public static final class AmbientAuraDrawable extends Drawable {
 
@@ -299,7 +294,7 @@ public final class WallpaperManagerHelper {
 
         private int currentColor = 0xFF4A74B8;
         private int targetColor = 0xFF4A74B8;
-        private boolean enabled = true;
+        private boolean enabled = false;
         private ValueAnimator colorAnim;
 
         private final Paint bottomWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -357,13 +352,13 @@ public final class WallpaperManagerHelper {
                 int rgb = currentColor & 0x00FFFFFF;
                 bottomWashPaint.setShader(new RadialGradient(
                         w * 0.50f, h * 0.94f, Math.max(40f, w * 0.65f),
-                        new int[]{0x38000000 | rgb, 0x12000000 | rgb, Color.TRANSPARENT},
+                        new int[]{0x32000000 | rgb, 0x10000000 | rgb, Color.TRANSPARENT},
                         new float[]{0f, 0.55f, 1f},
                         Shader.TileMode.CLAMP));
 
                 topEchoPaint.setShader(new RadialGradient(
                         w * 0.16f, h * 0.16f, Math.max(30f, w * 0.42f),
-                        new int[]{0x18000000 | rgb, Color.TRANSPARENT},
+                        new int[]{0x14000000 | rgb, Color.TRANSPARENT},
                         new float[]{0f, 1f},
                         Shader.TileMode.CLAMP));
             }

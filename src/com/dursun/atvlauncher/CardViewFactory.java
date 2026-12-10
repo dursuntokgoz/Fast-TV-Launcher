@@ -13,8 +13,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Factory creating flagship focusable app tiles backed by PremiumTileView
- * with dynamic font-size scaling and ambient aura focus notifications.
+ * Factory creating crisp borderless focusable app tiles backed by PremiumTileView
+ * with dynamic font-size scaling, hidden-app badge support, and Move Mode handling.
  */
 public final class CardViewFactory {
 
@@ -37,6 +37,20 @@ public final class CardViewFactory {
             final boolean isMoving,
             boolean isSingleRow,
             final CardCallbacks callbacks) {
+        return createCard(ctx, item, tileWidthPx, tileHeightPx, uiPrefs,
+                isMoving, false, isSingleRow, callbacks);
+    }
+
+    public static View createCard(
+            final Context ctx,
+            final AppItem item,
+            int tileWidthPx,
+            int tileHeightPx,
+            final UiPreferences uiPrefs,
+            final boolean isMoving,
+            final boolean isHiddenItem,
+            boolean isSingleRow,
+            final CardCallbacks callbacks) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
         final int cornerRadiusPx = uiPrefs.getCornerRadiusPx(density);
@@ -46,7 +60,7 @@ public final class CardViewFactory {
         final int accentColor = uiPrefs.getAccentColor();
         final int moveTextColor = (accentColor == Color.WHITE)
                 ? PremiumTileView.MOVE_RING_DEFAULT : accentColor;
-        final int marginH = Math.round(7 * density);
+        final int marginH = Math.round(6 * density);
         final int marginV = Math.round(5 * density);
 
         final LinearLayout wrapper = new LinearLayout(ctx);
@@ -75,6 +89,8 @@ public final class CardViewFactory {
                 cornerRadiusPx,
                 accentColor,
                 isMoving,
+                isHiddenItem,
+                uiPrefs,
                 density);
         tile.setLayoutParams(new LinearLayout.LayoutParams(tileWidthPx, tileHeightPx));
         wrapper.addView(tile);
@@ -82,14 +98,14 @@ public final class CardViewFactory {
         final TextView titleView = new TextView(ctx);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = Math.round(7 * density);
+        titleParams.topMargin = Math.round(6 * density);
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
         titleView.setText(isMoving
                 ? (isSingleRow ? "‹  " + item.label + "  ›" : "‹ ↕ ›  " + item.label)
                 : item.label);
-        titleView.setTextColor(isMoving ? moveTextColor : 0xFFC8D2E1);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
+        titleView.setTextColor(isMoving ? moveTextColor : 0xFFE2E8F0);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
         titleView.setTypeface(Typeface.create(
                 isMoving ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         titleView.setMaxLines(1);
@@ -111,7 +127,7 @@ public final class CardViewFactory {
                 }
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
-                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
+                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFE2E8F0);
                 titleView.setTypeface(hasFocus
                         ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
                         : Typeface.create("sans-serif", Typeface.NORMAL));

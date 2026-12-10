@@ -99,7 +99,7 @@ public final class OttWidgetFactory {
                 Math.round(24 * density),
                 Math.round(8 * density));
 
-        boolean slimMode = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
+        boolean slimMode = (uiPrefs.getHomeLayout() != UiPreferences.HOME_LAYOUT_DUAL_CARDS);
         if (slimMode) {
             float pillScale = Math.min(1.14f, uiPrefs.getFontScale());
             int pillH = Math.round(54 * density * pillScale);

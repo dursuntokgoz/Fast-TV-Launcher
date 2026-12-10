@@ -11,13 +11,15 @@ import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,15 +28,19 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /**
- * Multi-layered flagship TV tile with diagonal studio surface, radial ambient
- * backlight behind icons, 3D parallax inner squircle icon lift, diagonal specular sheen
- * sweep, automatic bright-banner cinema glaze, and spring focus / move elevation.
+ * Crisp architectural full-bleed TV tile:
+ * - Native 16:9 rectangular TV banners render pure full-bleed edge-to-edge.
+ * - Icon-only apps synthesize clean full-bleed brand or pearl-silver horizontal TV banners
+ *   (vibrant icon + crisp typography) matching the reference ATV Launcher aesthetic.
+ * - Supports hidden-app visual badge ("GİZLİ"), crisp focus border, elevation shadow, and move mode.
  */
 public class PremiumTileView extends FrameLayout {
 
-    private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(1.0f);
+    private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(0.9f);
     public static final int MOVE_RING_DEFAULT = 0xFF7DD3FC;
 
     private final float density;
@@ -42,9 +48,9 @@ public class PremiumTileView extends FrameLayout {
     private final int ambientGlowColor;
     private final boolean isMoving;
 
-    private final StudioSurfaceDrawable surfaceDrawable;
+    private final TileSurfaceDrawable surfaceDrawable;
     private final RimOverlayView rimOverlay;
-    private final FrameLayout iconFrameRef;
+    private final View iconParallaxRef;
     private ObjectAnimator moveBreathAnimator;
 
     public PremiumTileView(
@@ -58,15 +64,32 @@ public class PremiumTileView extends FrameLayout {
             int accentColor,
             boolean isMoving,
             float density) {
+        this(ctx, item, tileW, tileH, aspect, surfaceStyle, cornerRadiusPx, accentColor,
+                isMoving, false, new UiPreferences(ctx), density);
+    }
+
+    public PremiumTileView(
+            Context ctx,
+            AppItem item,
+            int tileW,
+            int tileH,
+            int aspect,
+            int surfaceStyle,
+            int cornerRadiusPx,
+            int accentColor,
+            boolean isMoving,
+            boolean isHiddenItem,
+            UiPreferences uiPrefs,
+            float density) {
         super(ctx);
         this.density = density;
         this.moveRingColor = (accentColor == Color.WHITE) ? MOVE_RING_DEFAULT : accentColor;
         this.isMoving = isMoving;
 
         Drawable paletteSource = (item.icon != null) ? item.icon : item.banner;
-        int[] palette = ColorExtractor.getStudioPalette(item.packageName, paletteSource);
-        int studioBase = palette[0];
-        this.ambientGlowColor = palette[1];
+        ColorExtractor.TileColorStyle tileColor = ColorExtractor.getVibrantTileStyle(
+                item.packageName, paletteSource);
+        this.ambientGlowColor = tileColor.glowColor;
 
         setClipChildren(false);
         setClipToPadding(false);
@@ -90,63 +113,149 @@ public class PremiumTileView extends FrameLayout {
             }
         });
 
-        this.surfaceDrawable = new StudioSurfaceDrawable(
+        this.surfaceDrawable = new TileSurfaceDrawable(
                 surfaceStyle,
-                studioBase,
-                ambientGlowColor,
+                tileColor,
                 showNativeBanner,
                 cornerRadiusPx,
-                density,
                 isMoving);
         surface.setBackground(surfaceDrawable);
 
-        FrameLayout createdIconFrame = null;
+        View createdParallax = null;
         if (showNativeBanner) {
             ImageView bannerView = new ImageView(ctx);
             bannerView.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             bannerView.setScaleType(ImageView.ScaleType.CENTER_CROP);
             bannerView.setImageDrawable(item.banner);
+            if (isHiddenItem) bannerView.setAlpha(0.55f);
             surface.addView(bannerView);
-
-            // Keep native rectangular TV banners crisp and full-bleed (whisper-light bottom edge only)
-            View vignette = new View(ctx);
-            vignette.setLayoutParams(new LayoutParams(
+        } else if (aspect == UiPreferences.ASPECT_RECT) {
+            // Synthesized full-bleed 16:9 TV banner (icon + clean brand title filling the rectangular tile)
+            LinearLayout bannerRow = new LinearLayout(ctx);
+            bannerRow.setOrientation(LinearLayout.HORIZONTAL);
+            bannerRow.setGravity(Gravity.CENTER_VERTICAL);
+            int padH = Math.max(Math.round(12 * density), Math.round(tileW * 0.085f));
+            int padV = Math.round(8 * density);
+            bannerRow.setPadding(padH, padV, padH, padV);
+            bannerRow.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            vignette.setBackground(new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00000000, 0x00000000, 0x16000000}));
-            surface.addView(vignette);
-        } else {
+            if (isHiddenItem) bannerRow.setAlpha(0.55f);
+
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
             if (displayIcon != null) {
-                float ratio = (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) ? 0.72f
-                        : (aspect == UiPreferences.ASPECT_SQUARE ? 0.66f : 0.64f);
-                int iconSize = Math.round(tileH * ratio);
-                final int iconCorner = Math.round(iconSize * 0.24f);
+                int iconSize = Math.round(tileH * 0.56f);
+                FrameLayout iconHolder = new FrameLayout(ctx);
+                LinearLayout.LayoutParams ihp = new LinearLayout.LayoutParams(iconSize, iconSize);
+                ihp.rightMargin = Math.round(11 * density);
+                iconHolder.setLayoutParams(ihp);
 
-                createdIconFrame = new FrameLayout(ctx);
-                createdIconFrame.setLayoutParams(new LayoutParams(iconSize, iconSize, Gravity.CENTER));
-                createdIconFrame.setElevation(Math.round(4 * density));
-                createdIconFrame.setClipToOutline(true);
-                createdIconFrame.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, Outline outline) {
-                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), iconCorner);
-                    }
-                });
+                if (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.needsIconPlate) {
+                    GradientDrawable plate = new GradientDrawable();
+                    plate.setColor(0xE8FFFFFF);
+                    plate.setCornerRadius(Math.round(iconSize * 0.24f));
+                    iconHolder.setBackground(plate);
+                    int p = Math.round(3.5f * density);
+                    iconHolder.setPadding(p, p, p, p);
+                    iconHolder.setElevation(Math.round(3 * density));
+                }
 
                 ImageView iconView = new ImageView(ctx);
                 iconView.setLayoutParams(new LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 iconView.setImageDrawable(displayIcon);
-                createdIconFrame.addView(iconView);
+                iconHolder.addView(iconView);
 
-                surface.addView(createdIconFrame);
+                bannerRow.addView(iconHolder);
+                createdParallax = iconHolder;
+            }
+
+            boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
+            TextView titleTv = new TextView(ctx);
+            titleTv.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            titleTv.setText(item.label);
+            titleTv.setTextColor(darkText ? 0xFF1E293B : 0xFFFFFFFF);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.5f, 1.18f));
+            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setMaxLines(2);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            if (!darkText) {
+                titleTv.setShadowLayer(3f, 0f, 1f, 0x55000000);
+            }
+            bannerRow.addView(titleTv);
+
+            surface.addView(bannerRow);
+        } else {
+            // Square aspect: clean bold centered icon filling the vibrant/pearl square tile
+            Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
+            if (displayIcon != null) {
+                int iconSize = Math.round(tileH * 0.62f);
+                FrameLayout iconHolder = new FrameLayout(ctx);
+                iconHolder.setLayoutParams(new LayoutParams(iconSize, iconSize, Gravity.CENTER));
+                if (isHiddenItem) iconHolder.setAlpha(0.55f);
+
+                if (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.needsIconPlate) {
+                    GradientDrawable plate = new GradientDrawable();
+                    plate.setColor(0xE8FFFFFF);
+                    plate.setCornerRadius(Math.round(iconSize * 0.24f));
+                    iconHolder.setBackground(plate);
+                    int p = Math.round(4 * density);
+                    iconHolder.setPadding(p, p, p, p);
+                }
+
+                ImageView iconView = new ImageView(ctx);
+                iconView.setLayoutParams(new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                iconView.setImageDrawable(displayIcon);
+                iconHolder.addView(iconView);
+
+                surface.addView(iconHolder);
+                createdParallax = iconHolder;
             }
         }
-        this.iconFrameRef = createdIconFrame;
+        this.iconParallaxRef = createdParallax;
+
+        // Crisp "GİZLİ" pill badge when viewing hidden apps via Settings -> Gizli Uygulamaları Göster
+        if (isHiddenItem) {
+            LinearLayout badge = new LinearLayout(ctx);
+            badge.setOrientation(LinearLayout.HORIZONTAL);
+            badge.setGravity(Gravity.CENTER_VERTICAL);
+            LayoutParams bp = new LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            bp.setMargins(0, Math.round(6 * density), Math.round(6 * density), 0);
+            badge.setLayoutParams(bp);
+            badge.setPadding(Math.round(6 * density), Math.round(2.5f * density),
+                    Math.round(7 * density), Math.round(2.5f * density));
+
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setColor(0xE00F172A);
+            badgeBg.setCornerRadius(Math.round(4 * density));
+            badgeBg.setStroke(Math.max(1, Math.round(1 * density)), 0xFFF59E0B);
+            badge.setBackground(badgeBg);
+
+            ImageView eyeIv = new ImageView(ctx);
+            int es = Math.round(11 * density);
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(es, es);
+            ep.rightMargin = Math.round(4 * density);
+            eyeIv.setLayoutParams(ep);
+            eyeIv.setImageResource(R.drawable.ic_visibility_off);
+            eyeIv.setColorFilter(0xFFFBBF24);
+            badge.addView(eyeIv);
+
+            TextView badgeTv = new TextView(ctx);
+            badgeTv.setText("GİZLİ");
+            badgeTv.setTextColor(0xFFFDE68A);
+            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.2f);
+            badgeTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            badgeTv.setLetterSpacing(0.06f);
+            badge.addView(badgeTv);
+
+            surface.addView(badge);
+        }
 
         this.rimOverlay = new RimOverlayView(
                 ctx, cornerRadiusPx, accentColor, moveRingColor, isMoving, density);
@@ -157,8 +266,8 @@ public class PremiumTileView extends FrameLayout {
         addView(surface);
 
         if (isMoving) {
-            setScaleX(1.11f);
-            setScaleY(1.11f);
+            setScaleX(1.09f);
+            setScaleY(1.09f);
             applyElevation(true);
         } else {
             applyElevation(false);
@@ -171,26 +280,23 @@ public class PremiumTileView extends FrameLayout {
 
     public void setTileFocused(boolean focused) {
         if (isMoving) return;
-        float targetScale = focused ? 1.08f : 1.0f;
+        float targetScale = focused ? 1.07f : 1.0f;
         animate().cancel();
         animate()
                 .scaleX(targetScale)
                 .scaleY(targetScale)
-                .setDuration(165)
+                .setDuration(155)
                 .setInterpolator(FOCUS_SPRING)
                 .start();
 
-        // 3D layered inner parallax lift
-        if (iconFrameRef != null) {
-            iconFrameRef.animate().cancel();
-            iconFrameRef.animate()
-                    .scaleX(focused ? 1.06f : 1.0f)
-                    .scaleY(focused ? 1.06f : 1.0f)
-                    .translationY(focused ? (-2f * density) : 0f)
-                    .setDuration(175)
+        if (iconParallaxRef != null) {
+            iconParallaxRef.animate().cancel();
+            iconParallaxRef.animate()
+                    .scaleX(focused ? 1.05f : 1.0f)
+                    .scaleY(focused ? 1.05f : 1.0f)
+                    .setDuration(165)
                     .setInterpolator(FOCUS_SPRING)
                     .start();
-            iconFrameRef.setElevation(Math.round((focused ? 9 : 4) * density));
         }
 
         applyElevation(focused);
@@ -199,12 +305,11 @@ public class PremiumTileView extends FrameLayout {
     }
 
     private void applyElevation(boolean lifted) {
-        float elev = lifted ? (22f * density) : (4f * density);
+        float elev = lifted ? (20f * density) : (6f * density);
         setElevation(elev);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            int ring = isMoving ? moveRingColor : ambientGlowColor;
-            setOutlineSpotShadowColor(lifted ? ColorExtractor.withAlpha(ring, 195) : 0x80000000);
-            setOutlineAmbientShadowColor(lifted ? ColorExtractor.withAlpha(ring, 120) : 0x45000000);
+            setOutlineSpotShadowColor(lifted ? 0xD8000000 : 0xA8000000);
+            setOutlineAmbientShadowColor(lifted ? 0x70000000 : 0x52000000);
         }
     }
 
@@ -214,9 +319,9 @@ public class PremiumTileView extends FrameLayout {
         if (isMoving && moveBreathAnimator == null) {
             moveBreathAnimator = ObjectAnimator.ofPropertyValuesHolder(
                     this,
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1.095f, 1.125f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.095f, 1.125f));
-            moveBreathAnimator.setDuration(900);
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1.075f, 1.105f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.075f, 1.105f));
+            moveBreathAnimator.setDuration(860);
             moveBreathAnimator.setRepeatCount(ValueAnimator.INFINITE);
             moveBreathAnimator.setRepeatMode(ValueAnimator.REVERSE);
             moveBreathAnimator.start();
@@ -233,40 +338,31 @@ public class PremiumTileView extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    private static final class StudioSurfaceDrawable extends Drawable {
+    private static final class TileSurfaceDrawable extends Drawable {
 
         private final int surfaceStyle;
-        private final int studioBase;
-        private final int glowColor;
+        private final ColorExtractor.TileColorStyle colorStyle;
         private final boolean isBanner;
         private final float radius;
-        private final float density;
         private boolean focused;
 
         private final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rectF = new RectF();
-        private final RectF shadowRect = new RectF();
-
         private int cachedW = -1;
         private int cachedH = -1;
         private boolean cachedFocus = false;
 
-        StudioSurfaceDrawable(
+        TileSurfaceDrawable(
                 int surfaceStyle,
-                int studioBase,
-                int glowColor,
+                ColorExtractor.TileColorStyle colorStyle,
                 boolean isBanner,
                 int cornerRadiusPx,
-                float density,
                 boolean initialFocus) {
             this.surfaceStyle = surfaceStyle;
-            this.studioBase = studioBase;
-            this.glowColor = glowColor;
+            this.colorStyle = colorStyle;
             this.isBanner = isBanner;
             this.radius = cornerRadiusPx;
-            this.density = density;
             this.focused = initialFocus;
         }
 
@@ -286,71 +382,38 @@ public class PremiumTileView extends FrameLayout {
 
             if (isBanner) {
                 basePaint.setShader(null);
-                basePaint.setColor(0xFF0E131D);
-                glowPaint.setShader(null);
-                shadowPaint.setShader(null);
+                basePaint.setColor(0xFF141922);
+                sheenPaint.setShader(null);
                 return;
             }
 
             if (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) {
                 basePaint.setShader(null);
-                basePaint.setColor(focused ? 0x2EFFFFFF : 0x18FFFFFF);
-                if (focused) {
-                    glowPaint.setShader(new RadialGradient(
-                            w * 0.5f, h * 0.48f, Math.max(w, h) * 0.58f,
-                            new int[]{ColorExtractor.withAlpha(glowColor, 62), 0x00000000},
-                            new float[]{0f, 1f},
-                            Shader.TileMode.CLAMP));
-                } else {
-                    glowPaint.setShader(null);
-                }
+                basePaint.setColor(focused ? 0x38FFFFFF : 0x20FFFFFF);
+                sheenPaint.setShader(null);
             } else if (surfaceStyle == UiPreferences.SURFACE_FROSTED_GLASS) {
-                int topCol = focused ? 0xE61C2434 : 0xD4111620;
-                int botCol = focused ? 0xDA0E131E : 0xC60A0E16;
+                int topCol = focused ? 0xD41D283A : 0xBA141C2A;
+                int botCol = focused ? 0xCA121A28 : 0xB00D131E;
                 basePaint.setShader(new LinearGradient(
-                        0f, 0f, w * 0.25f, h,
-                        topCol, botCol, Shader.TileMode.CLAMP));
-                int glowAlpha = focused ? 82 : 50;
-                glowPaint.setShader(new RadialGradient(
-                        w * 0.5f, h * 0.47f, Math.max(w, h) * 0.60f,
-                        new int[]{
-                                ColorExtractor.withAlpha(glowColor, glowAlpha),
-                                ColorExtractor.withAlpha(glowColor, glowAlpha / 3),
-                                0x00000000
-                        },
-                        new float[]{0f, 0.54f, 1f},
-                        Shader.TileMode.CLAMP));
+                        0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP));
+                sheenPaint.setShader(new LinearGradient(
+                        0f, 0f, w * 0.65f, h * 0.85f,
+                        0x1CFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
             } else {
-                int topCol = focused
-                        ? ColorExtractor.withAlpha(ColorExtractor.scaleColor(studioBase, 1.32f), 245)
-                        : ColorExtractor.withAlpha(studioBase, 240);
-                int botCol = 0xF50C1018;
+                // Canlı Kart: bright architectural brand gradient or crisp pearl-silver
+                int topCol = focused && !colorStyle.lightSurface
+                        ? ColorExtractor.scaleColor(colorStyle.topColor, 1.08f)
+                        : colorStyle.topColor;
+                int botCol = colorStyle.bottomColor;
                 basePaint.setShader(new LinearGradient(
-                        0f, 0f, w * 0.45f, h,
-                        topCol, botCol, Shader.TileMode.CLAMP));
-
-                int centerAlpha = focused ? 168 : 96;
-                int midAlpha = focused ? 58 : 26;
-                glowPaint.setShader(new RadialGradient(
-                        w * 0.5f, h * 0.47f, Math.max(w, h) * 0.62f,
-                        new int[]{
-                                ColorExtractor.withAlpha(glowColor, centerAlpha),
-                                ColorExtractor.withAlpha(glowColor, midAlpha),
-                                0x00000000
-                        },
-                        new float[]{0f, 0.52f, 1f},
+                        0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP));
+                // Subtle architectural top-left daylight gloss
+                sheenPaint.setShader(new LinearGradient(
+                        0f, 0f, w * 0.55f, h * 0.90f,
+                        colorStyle.lightSurface ? 0x38FFFFFF : 0x1EFFFFFF,
+                        0x00FFFFFF,
                         Shader.TileMode.CLAMP));
             }
-
-            float sRadius = Math.max(12f, h * (focused ? 0.38f : 0.34f));
-            float sy = (h * 0.53f) + ((focused ? 4f : 3f) * density);
-            shadowPaint.setShader(new RadialGradient(
-                    w * 0.5f, sy, sRadius,
-                    new int[]{focused ? 0x6A000000 : 0x56000000, 0x1E000000, 0x00000000},
-                    new float[]{0f, 0.55f, 1f},
-                    Shader.TileMode.CLAMP));
-            shadowRect.set(w * 0.5f - sRadius, sy - sRadius * 0.72f,
-                    w * 0.5f + sRadius, sy + sRadius * 0.72f);
         }
 
         @Override
@@ -362,13 +425,9 @@ public class PremiumTileView extends FrameLayout {
             if (w != cachedW || h != cachedH || focused != cachedFocus) {
                 rebuildShaders(w, h);
             }
-
             canvas.drawRoundRect(rectF, radius, radius, basePaint);
-            if (glowPaint.getShader() != null) {
-                canvas.drawRoundRect(rectF, radius, radius, glowPaint);
-            }
-            if (!isBanner && shadowPaint.getShader() != null) {
-                canvas.drawOval(shadowRect, shadowPaint);
+            if (sheenPaint.getShader() != null) {
+                canvas.drawRoundRect(rectF, radius, radius, sheenPaint);
             }
         }
 
@@ -378,7 +437,8 @@ public class PremiumTileView extends FrameLayout {
     }
 
     /**
-     * Draws 1dp top glass specular catchlight, optional focus/move ring, and a diagonal sheen sweep on focus gain.
+     * Draws razor-thin top architectural catchlight, crisp focus/move highlight ring,
+     * and subtle diagonal light sweep on focus gain.
      */
     private static final class RimOverlayView extends View {
 
@@ -438,7 +498,7 @@ public class PremiumTileView extends FrameLayout {
         private void startSheenSweep() {
             cancelSheen();
             sheenAnim = ValueAnimator.ofFloat(0f, 1f);
-            sheenAnim.setDuration(360);
+            sheenAnim.setDuration(320);
             sheenAnim.setInterpolator(SHEEN_INTERP);
             sheenAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
@@ -470,9 +530,7 @@ public class PremiumTileView extends FrameLayout {
                 cachedFocus = focused;
                 bevelPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, h,
-                        focused ? 0x54FFFFFF : 0x32FFFFFF,
-                        0x08FFFFFF,
-                        Shader.TileMode.CLAMP));
+                        0x30FFFFFF, 0x0A000000, Shader.TileMode.CLAMP));
             }
 
             if (sheenProgress >= 0f && sheenProgress < 1f) {
@@ -481,20 +539,33 @@ public class PremiumTileView extends FrameLayout {
                 sheenPaint.setShader(new LinearGradient(
                         cx - w * 0.35f, 0f,
                         cx + w * 0.35f, h,
-                        new int[]{0x00FFFFFF, 0x24FFFFFF, 0x00FFFFFF},
+                        new int[]{0x00FFFFFF, 0x26FFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.5f, 1f},
                         Shader.TileMode.CLAMP));
                 canvas.drawRoundRect(sheenRect, radius, radius, sheenPaint);
             }
 
-            float bevelW = Math.max(1f, 1.1f * density);
-            bevelPaint.setStrokeWidth(bevelW);
-            float bh = bevelW * 0.5f;
-            bevelRect.set(bh, bh, w - bh, h - bh);
-            canvas.drawRoundRect(bevelRect, Math.max(1f, radius - bh), Math.max(1f, radius - bh), bevelPaint);
+            if (!isMoving && !focused) {
+                float bevelW = Math.max(1f, 0.8f * density);
+                bevelPaint.setStrokeWidth(bevelW);
+                float bh = bevelW * 0.5f;
+                bevelRect.set(bh, bh, w - bh, h - bh);
+                canvas.drawRoundRect(bevelRect, Math.max(1f, radius - bh), Math.max(1f, radius - bh), bevelPaint);
+            }
 
             if (isMoving || focused) {
-                float strokeW = (isMoving ? 2.6f : 2.3f) * density;
+                float strokeW = (isMoving ? 2.8f : 2.5f) * density;
+                // Subtle dark hairline just inside the bright ring keeps white focus crisp even on bright white banners
+                ringPaint.setStrokeWidth(Math.max(1f, 0.9f * density));
+                ringPaint.setColor(0x52000000);
+                float innerInset = strokeW + (0.45f * density);
+                ringRect.set(innerInset, innerInset, w - innerInset, h - innerInset);
+                canvas.drawRoundRect(
+                        ringRect,
+                        Math.max(1f, radius - innerInset),
+                        Math.max(1f, radius - innerInset),
+                        ringPaint);
+
                 ringPaint.setStrokeWidth(strokeW);
                 ringPaint.setColor(isMoving ? moveColor : accentColor);
                 float half = strokeW * 0.5f;
