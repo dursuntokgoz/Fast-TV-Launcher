@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -71,7 +72,7 @@ public class AppRepository {
         for (String ott : DEFAULT_OTT_PACKAGES) {
             if (ott.equals(pkg)) return true;
         }
-        String p = pkg.toLowerCase();
+        String p = pkg.toLowerCase(Locale.US);
         return p.contains("tv") || p.contains("video") || p.contains("stream")
                 || p.contains("music") || p.contains("spotify") || p.contains("netflix")
                 || p.contains("disney") || p.contains("youtube") || p.contains("smarttube")
@@ -392,21 +393,25 @@ public class AppRepository {
             ));
         }
 
-        // Seed up to 10 favorites on first run (matching crisp 5x2 reference grid)
+        // Seed up to 10 favorites on fresh install without overwriting an existing v4.0 user's favorites
         if (!prefs.getBoolean(KEY_FIRST_RUN, false)) {
-            List<String> initialFavs = new ArrayList<>();
-            for (String def : DEFAULT_FAVORITES) {
-                if (result.containsKey(def)) {
-                    initialFavs.add(def);
+            boolean hasPriorFavorites = prefs.getBoolean("first_run_seeded", false)
+                    || prefs.contains(KEY_FAVORITES);
+            if (!hasPriorFavorites) {
+                List<String> initialFavs = new ArrayList<>();
+                for (String def : DEFAULT_FAVORITES) {
+                    if (result.containsKey(def)) {
+                        initialFavs.add(def);
+                    }
                 }
-            }
-            if (initialFavs.isEmpty()) {
-                List<AppItem> sorted = getVisibleApps(result);
-                for (int i = 0; i < Math.min(10, sorted.size()); i++) {
-                    initialFavs.add(sorted.get(i).packageName);
+                if (initialFavs.isEmpty()) {
+                    List<AppItem> sorted = getVisibleApps(result);
+                    for (int i = 0; i < Math.min(10, sorted.size()); i++) {
+                        initialFavs.add(sorted.get(i).packageName);
+                    }
                 }
+                saveCsv(KEY_FAVORITES, initialFavs);
             }
-            saveCsv(KEY_FAVORITES, initialFavs);
             prefs.edit().putBoolean(KEY_FIRST_RUN, true).apply();
         }
 

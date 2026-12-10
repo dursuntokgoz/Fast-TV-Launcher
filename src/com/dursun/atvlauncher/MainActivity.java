@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextWatcher;
@@ -114,6 +115,7 @@ public class MainActivity extends Activity implements
     private boolean isAllAppsOpen = false;
     private AllAppsFilter currentFilter = AllAppsFilter.ALL;
     private String searchQuery = "";
+    private boolean suppressSearchWatcher = false;
     private long lastHomeIntentMs = 0L;
     private boolean initialHomeFocusApplied = false;
 
@@ -131,6 +133,9 @@ public class MainActivity extends Activity implements
         @Override
         public void onReceive(Context context, Intent intent) {
             updateCompactDateText();
+            if (intent != null && Intent.ACTION_DATE_CHANGED.equals(intent.getAction())) {
+                reloadWidgets();
+            }
         }
     };
 
@@ -148,7 +153,9 @@ public class MainActivity extends Activity implements
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
 
         reloadAll(false);
-        handleShowcaseExtras(getIntent());
+        if (!handleShowcaseExtras(getIntent())) {
+            setStage(false, false);
+        }
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
     }
 
@@ -209,6 +216,10 @@ public class MainActivity extends Activity implements
         }
         if (widgetContainer != null && widgetContainer.handleActivityResult(requestCode, resultCode, data)) {
             reloadWidgets();
+            reloadAppsGrid(false);
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.refreshCurrentPage();
+            }
         }
     }
 
@@ -288,6 +299,7 @@ public class MainActivity extends Activity implements
                 repository.hidePackage(demoPkg);
             }
             uiPrefs.setShowHiddenApps(true);
+            isAllAppsOpen = true;
             reloadAll(false);
             setStage(true, false);
             return true;
@@ -299,14 +311,13 @@ public class MainActivity extends Activity implements
                 settingsDrawer.closeImmediate();
             }
             currentFilter = AllAppsFilter.ALL;
-            setStage(true, false);
+            rebuildFilterChips(getResources().getDisplayMetrics().density, false);
+            isAllAppsOpen = true;
             if (allAppsSearchInput != null) {
                 allAppsSearchInput.setText(demoSearch);
                 allAppsSearchInput.setSelection(demoSearch.length());
             }
-            if (firstDrawerFocusTarget != null) {
-                firstDrawerFocusTarget.requestFocus();
-            }
+            setStage(true, false);
             return true;
         }
         if (intent.getBooleanExtra("open_system", false)) {
@@ -362,12 +373,11 @@ public class MainActivity extends Activity implements
             }
             clearSearchQueryQuietly();
             currentFilter = AllAppsFilter.ALL;
-            reloadAppsGrid(false);
+            isAllAppsOpen = true;
+            rebuildFilterChips(getResources().getDisplayMetrics().density, false);
+            rebuildAllAppsGridOnly(false);
             setStage(true, false);
             return true;
-        }
-        if (!isAllAppsOpen) {
-            setStage(false, false);
         }
         return false;
     }
@@ -445,7 +455,12 @@ public class MainActivity extends Activity implements
     private void clearSearchQueryQuietly() {
         searchQuery = "";
         if (allAppsSearchInput != null && allAppsSearchInput.getText().length() > 0) {
-            allAppsSearchInput.setText("");
+            suppressSearchWatcher = true;
+            try {
+                allAppsSearchInput.setText("");
+            } finally {
+                suppressSearchWatcher = false;
+            }
         }
         if (allAppsSearchClearBtn != null) {
             allAppsSearchClearBtn.setVisibility(View.GONE);
@@ -500,13 +515,37 @@ public class MainActivity extends Activity implements
         hideSoftKeyboard();
 
         if (openAllApps) {
+            // Reveal destination stage BEFORE hiding source stage so clearChildFocus never bounces to topBar
+            allAppsStageContainer.setVisibility(View.VISIBLE);
+            allAppsScrollView.scrollTo(0, 0);
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.setFocusedByDefault(false);
+            }
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.setFocusedByDefault(true);
+            }
+            if (moveZone == MoveZone.NONE
+                    && (settingsDrawer == null || !settingsDrawer.isOpen())
+                    && firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.requestFocus();
+                final View drawerTarget = firstDrawerFocusTarget;
+                drawerTarget.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isAllAppsOpen && moveZone == MoveZone.NONE
+                                && (settingsDrawer == null || !settingsDrawer.isOpen())
+                                && (allAppsSearchInput == null || !allAppsSearchInput.hasFocus())
+                                && drawerTarget == firstDrawerFocusTarget) {
+                            drawerTarget.requestFocus();
+                        }
+                    }
+                });
+            }
             topHomeSpacer.setVisibility(View.GONE);
             homeSpacer.setVisibility(View.GONE);
             heroWidgetContainer.setVisibility(View.GONE);
             widgetAreaContainer.setVisibility(View.GONE);
             homeDockContainer.setVisibility(View.GONE);
-            allAppsStageContainer.setVisibility(View.VISIBLE);
-            allAppsScrollView.scrollTo(0, 0);
             if (appsToggleIcon != null) {
                 appsToggleIcon.setImageResource(R.drawable.ic_home);
             }
@@ -526,25 +565,36 @@ public class MainActivity extends Activity implements
                 allAppsStageContainer.setAlpha(1f);
                 allAppsStageContainer.setTranslationY(0f);
             }
-            if (firstHomeFocusTarget != null) {
-                firstHomeFocusTarget.setFocusedByDefault(false);
-            }
-            if (firstDrawerFocusTarget != null) {
-                firstDrawerFocusTarget.setFocusedByDefault(true);
-            }
-            if (moveZone == MoveZone.NONE
-                    && (settingsDrawer == null || !settingsDrawer.isOpen())
-                    && firstDrawerFocusTarget != null) {
-                firstDrawerFocusTarget.requestFocus();
-            }
         } else {
-            allAppsStageContainer.setVisibility(View.GONE);
             topHomeSpacer.setVisibility(View.VISIBLE);
             homeSpacer.setVisibility(View.VISIBLE);
             heroWidgetContainer.setVisibility(View.VISIBLE);
             widgetAreaContainer.setVisibility(
                     widgetAreaContainer.getChildCount() > 0 ? View.VISIBLE : View.GONE);
             homeDockContainer.setVisibility(View.VISIBLE);
+            if (firstDrawerFocusTarget != null) {
+                firstDrawerFocusTarget.setFocusedByDefault(false);
+            }
+            if (firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.setFocusedByDefault(true);
+            }
+            if (moveZone == MoveZone.NONE
+                    && (settingsDrawer == null || !settingsDrawer.isOpen())
+                    && firstHomeFocusTarget != null) {
+                firstHomeFocusTarget.requestFocus();
+                final View homeTarget = firstHomeFocusTarget;
+                homeTarget.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isAllAppsOpen && moveZone == MoveZone.NONE
+                                && (settingsDrawer == null || !settingsDrawer.isOpen())
+                                && homeTarget == firstHomeFocusTarget) {
+                            homeTarget.requestFocus();
+                        }
+                    }
+                });
+            }
+            allAppsStageContainer.setVisibility(View.GONE);
             if (appsToggleIcon != null) {
                 appsToggleIcon.setImageResource(R.drawable.ic_apps);
             }
@@ -563,17 +613,6 @@ public class MainActivity extends Activity implements
             } else {
                 homeDockContainer.setAlpha(1f);
                 homeDockContainer.setTranslationY(0f);
-            }
-            if (firstDrawerFocusTarget != null) {
-                firstDrawerFocusTarget.setFocusedByDefault(false);
-            }
-            if (firstHomeFocusTarget != null) {
-                firstHomeFocusTarget.setFocusedByDefault(true);
-            }
-            if (moveZone == MoveZone.NONE
-                    && (settingsDrawer == null || !settingsDrawer.isOpen())
-                    && firstHomeFocusTarget != null) {
-                firstHomeFocusTarget.requestFocus();
             }
         }
     }
@@ -954,6 +993,9 @@ public class MainActivity extends Activity implements
         allAppsSearchInput.setTextColor(Color.WHITE);
         allAppsSearchInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.2f, 1.14f));
         allAppsSearchInput.setSingleLine(true);
+        allAppsSearchInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_FILTER
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         allAppsSearchInput.setPadding(0, 0, 0, 0);
         allAppsSearchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         allAppsSearchInput.setDefaultFocusHighlightEnabled(false);
@@ -972,6 +1014,11 @@ public class MainActivity extends Activity implements
                     if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && firstDrawerFocusTarget != null) {
                         hideSoftKeyboard();
                         firstDrawerFocusTarget.requestFocus();
+                        return true;
+                    }
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_UP && appsToggleBtn != null) {
+                        hideSoftKeyboard();
+                        appsToggleBtn.requestFocus();
                         return true;
                     }
                     if (keyCode == KeyEvent.KEYCODE_BACK && !searchQuery.isEmpty()) {
@@ -1002,6 +1049,7 @@ public class MainActivity extends Activity implements
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override
             public void afterTextChanged(Editable s) {
+                if (suppressSearchWatcher) return;
                 String q = s != null ? s.toString().trim() : "";
                 if (!q.equals(searchQuery)) {
                     searchQuery = q;
@@ -1049,7 +1097,7 @@ public class MainActivity extends Activity implements
         allAppsFilterStrip.setOrientation(LinearLayout.HORIZONTAL);
         allAppsFilterStrip.setGravity(Gravity.CENTER_VERTICAL);
         allAppsHeaderBar.addView(allAppsFilterStrip);
-        rebuildFilterChips(density);
+        rebuildFilterChips(density, false);
 
         allAppsStageContainer.addView(allAppsHeaderBar);
 
@@ -1070,12 +1118,20 @@ public class MainActivity extends Activity implements
         allAppsStageContainer.addView(allAppsScrollView);
     }
 
-    private void rebuildFilterChips(float density) {
+    private void rebuildFilterChips(float density, boolean focusActiveChip) {
         if (allAppsFilterStrip == null) return;
         allAppsFilterStrip.removeAllViews();
-        allAppsFilterStrip.addView(createFilterChip("Tümü", AllAppsFilter.ALL, density));
-        allAppsFilterStrip.addView(createFilterChip("Favoriler", AllAppsFilter.FAVORITES, density));
-        allAppsFilterStrip.addView(createFilterChip("Medya & TV", AllAppsFilter.MEDIA, density));
+        View allChip = createFilterChip("Tümü", AllAppsFilter.ALL, density);
+        View favChip = createFilterChip("Favoriler", AllAppsFilter.FAVORITES, density);
+        View mediaChip = createFilterChip("Medya & TV", AllAppsFilter.MEDIA, density);
+        allAppsFilterStrip.addView(allChip);
+        allAppsFilterStrip.addView(favChip);
+        allAppsFilterStrip.addView(mediaChip);
+        if (focusActiveChip) {
+            View activeView = (currentFilter == AllAppsFilter.FAVORITES) ? favChip
+                    : (currentFilter == AllAppsFilter.MEDIA ? mediaChip : allChip);
+            activeView.requestFocus();
+        }
     }
 
     private View createBorderlessActionButton(
@@ -1256,11 +1312,6 @@ public class MainActivity extends Activity implements
             cachedAppsMap = repository.loadAllAppsMap();
         }
 
-        View hero = WeatherWidgetHelper.buildHeroWidget(this, uiPrefs, density, this);
-        if (hero != null) {
-            heroWidgetContainer.addView(hero);
-        }
-
         if (repository.isSysInfoWidgetEnabled()) {
             widgetAreaContainer.addView(TvChannelWidgetHelper.buildSystemStatusWidget(this, density));
         }
@@ -1290,6 +1341,11 @@ public class MainActivity extends Activity implements
         }
 
         boolean hasExtraWidgets = widgetAreaContainer.getChildCount() > 0;
+        View hero = WeatherWidgetHelper.buildHeroWidget(this, uiPrefs, density, hasExtraWidgets, this);
+        if (hero != null) {
+            heroWidgetContainer.addView(hero);
+        }
+
         widgetAreaContainer.setVisibility((!isAllAppsOpen && hasExtraWidgets) ? View.VISIBLE : View.GONE);
 
         // Ensure async weather refresh never steals focus away from the bottom Favorites grid
@@ -1314,6 +1370,7 @@ public class MainActivity extends Activity implements
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float density = dm.density;
+        float fontScale = uiPrefs.getFontScale();
         int horizontalPadding = Math.round(88 * density);
         int usableWidth = dm.widthPixels - horizontalPadding;
         int totalMarginPerCard = Math.round(12 * density);
@@ -1352,11 +1409,49 @@ public class MainActivity extends Activity implements
         int favTileW = (usableFavWidth / favCols) - totalMarginPerCard;
         int favTileH = Math.round(favTileW * aspectRatio);
 
+        // Compute exact vertical budget so Favorites + labels + Hero + OTT never clip off-screen
         boolean hasExtraWidgets = (widgetAreaContainer != null && widgetAreaContainer.getChildCount() > 0);
-        float maxRatioH = hasExtraWidgets ? 0.135f : 0.175f;
-        int maxHomeTileH = Math.round(dm.heightPixels * maxRatioH);
-        if (favTileH > maxHomeTileH) {
-            favTileH = maxHomeTileH;
+        boolean hasHero = (heroWidgetContainer != null && heroWidgetContainer.getChildCount() > 0);
+        float heroScale = Math.min(1.14f, Math.max(0.95f, fontScale));
+        int topBarEstPx = Math.round(52 * density);
+        int heroEstPx = hasHero
+                ? Math.round((hasExtraWidgets ? 158f : 192f) * heroScale * density)
+                : 0;
+        int extraEstPx = 0;
+        if (repository.isOttWidgetEnabled()) {
+            boolean dualCards = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_DUAL_CARDS);
+            extraEstPx += Math.round((dualCards ? 126f : (98f * Math.min(1.12f, fontScale))) * density);
+        }
+        if (repository.isSysInfoWidgetEnabled()) {
+            extraEstPx += Math.round(40 * density);
+        }
+        if (repository.getSavedAppWidgetId() != -1) {
+            extraEstPx += Math.round(146 * density);
+        }
+        int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
+        int availableFavPx = Math.max(
+                Math.round(110 * density),
+                dm.heightPixels - topBarEstPx - heroEstPx - extraEstPx - dockOverheadPx);
+
+        boolean hasExternalLabels = (uiPrefs.getLabelMode() != UiPreferences.LABEL_HIDDEN)
+                || (moveZone == MoveZone.FAVORITES);
+        int rowExtraPx = Math.round(12 * density)
+                + (hasExternalLabels ? Math.round((9f + 16f * fontScale) * density) : 0);
+        int rowsCount = Math.max(1, (favorites.size() + favCols - 1) / favCols);
+        int visibleRows = Math.min(2, rowsCount);
+        int budgetPerRowTileH = (availableFavPx / visibleRows) - rowExtraPx;
+        int hardMaxTileH = Math.round(dm.heightPixels * (hasExtraWidgets ? 0.165f : 0.185f));
+        int minReadableTileH = Math.round(66 * density);
+
+        int targetTileH = Math.min(favTileH, Math.min(hardMaxTileH, Math.max(minReadableTileH, budgetPerRowTileH)));
+        favTileH = targetTileH;
+
+        boolean isSquareAspect = (uiPrefs.getCardAspect() == UiPreferences.ASPECT_SQUARE);
+        if (isSquareAspect) {
+            int proportionalW = Math.round(favTileH / aspectRatio);
+            if (proportionalW < favTileW) {
+                favTileW = proportionalW;
+            }
         }
 
         if (favorites.isEmpty()) {
@@ -1370,10 +1465,11 @@ public class MainActivity extends Activity implements
             firstHomeFocusTarget = appsToggleBtn;
         } else {
             boolean singleRow = favorites.size() <= favCols;
-            if (favorites.size() > favCols * 2) {
-                // Prevent 3+ rows of favorites from pushing the Hero Clock off-screen
+            int totalRowsNeededPx = rowsCount * (favTileH + rowExtraPx);
+            boolean needsScroll = (favorites.size() > favCols * 2) || (totalRowsNeededPx > availableFavPx + Math.round(4 * density));
+            if (needsScroll) {
                 ScrollView favScroll = new ScrollView(this);
-                int maxScrollH = Math.round((favTileH + Math.round(18 * density)) * 2.15f);
+                int maxScrollH = Math.max(favTileH + rowExtraPx, availableFavPx);
                 favScroll.setLayoutParams(new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, maxScrollH));
                 favScroll.setVerticalScrollBarEnabled(false);
@@ -1386,19 +1482,19 @@ public class MainActivity extends Activity implements
                 favInner.setClipToPadding(false);
                 firstHomeFocusTarget = addAppRows(
                         favInner, favorites, favCols, favTileW, favTileH,
-                        MoveZone.FAVORITES, false, density);
+                        MoveZone.FAVORITES, false, isSquareAspect, density);
                 favScroll.addView(favInner);
                 favHost.addView(favScroll);
             } else {
                 firstHomeFocusTarget = addAppRows(
                         favHost, favorites, favCols, favTileW, favTileH,
-                        MoveZone.FAVORITES, singleRow, density);
+                        MoveZone.FAVORITES, singleRow, isSquareAspect, density);
             }
             if (firstHomeFocusTarget != null && !isAllAppsOpen) {
                 firstHomeFocusTarget.setFocusedByDefault(true);
             }
         }
-        rebuildFilterChips(density);
+        rebuildFilterChips(density, false);
         rebuildAllAppsGridOnly(preserveMoveFocus);
 
         if (preserveMoveFocus && movingPkg != null) {
@@ -1419,11 +1515,20 @@ public class MainActivity extends Activity implements
         if (moveZone == MoveZone.NONE
                 && (settingsDrawer == null || !settingsDrawer.isOpen())
                 && (allAppsSearchInput == null || !allAppsSearchInput.hasFocus())) {
-            final View focusTarget = isAllAppsOpen ? firstDrawerFocusTarget : firstHomeFocusTarget;
+            final boolean targetIsDrawer = isAllAppsOpen;
+            final View focusTarget = targetIsDrawer ? firstDrawerFocusTarget : firstHomeFocusTarget;
             if (focusTarget != null) {
                 focusTarget.requestFocus();
                 focusTarget.post(new Runnable() {
-                    @Override public void run() { focusTarget.requestFocus(); }
+                    @Override
+                    public void run() {
+                        if (isAllAppsOpen == targetIsDrawer
+                                && moveZone == MoveZone.NONE
+                                && (settingsDrawer == null || !settingsDrawer.isOpen())
+                                && (allAppsSearchInput == null || !allAppsSearchInput.hasFocus())) {
+                            focusTarget.requestFocus();
+                        }
+                    }
                 });
             }
         }
@@ -1499,28 +1604,46 @@ public class MainActivity extends Activity implements
                 rbp.topMargin = Math.round(14 * density);
                 resetBtn.setLayoutParams(rbp);
                 resetBtn.setText(searchQuery.isEmpty() ? "Tüm Uygulamaları Göster" : "Aramayı Temizle");
-                resetBtn.setTextColor(0xFF0B0E14);
+                resetBtn.setTextColor(0xFFEAF0FA);
                 resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.5f, 1.14f));
                 resetBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                 resetBtn.setPadding(Math.round(18 * density), Math.round(9 * density),
                         Math.round(18 * density), Math.round(9 * density));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(0xFFF4F7FB);
-                bg.setCornerRadius(Math.round(18 * density));
-                resetBtn.setBackground(bg);
+                final GradientDrawable normalBg = new GradientDrawable();
+                normalBg.setColor(0x36FFFFFF);
+                normalBg.setCornerRadius(Math.round(18 * density));
+                normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x48FFFFFF);
+                final GradientDrawable focusBg = new GradientDrawable();
+                focusBg.setColor(0xFFF4F7FB);
+                focusBg.setCornerRadius(Math.round(18 * density));
+                focusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
+                resetBtn.setBackground(normalBg);
                 resetBtn.setFocusable(true);
+                resetBtn.setFocusableInTouchMode(false);
                 resetBtn.setClickable(true);
                 resetBtn.setDefaultFocusHighlightEnabled(false);
+                resetBtn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        resetBtn.setBackground(hasFocus ? focusBg : normalBg);
+                        resetBtn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+                        v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
+                                .setDuration(130).start();
+                    }
+                });
                 resetBtn.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         currentFilter = AllAppsFilter.ALL;
-                        rebuildFilterChips(density);
+                        rebuildFilterChips(density, false);
                         clearSearchQueryAndFocusGrid();
                     }
                 });
                 emptyBox.addView(resetBtn);
                 firstDrawerFocusTarget = resetBtn;
+                if (isAllAppsOpen) {
+                    firstDrawerFocusTarget.setFocusedByDefault(true);
+                }
             }
             allAppsGridRows.addView(emptyBox);
             return;
@@ -1532,7 +1655,7 @@ public class MainActivity extends Activity implements
 
         firstDrawerFocusTarget = addAppRows(
                 allAppsGridRows, displayApps, drawerCols, drawerTileW, drawerTileH,
-                MoveZone.ALL_APPS, false, density);
+                MoveZone.ALL_APPS, false, false, density);
         if (firstDrawerFocusTarget != null && isAllAppsOpen) {
             firstDrawerFocusTarget.setFocusedByDefault(true);
         }
@@ -1646,7 +1769,7 @@ public class MainActivity extends Activity implements
             public void onClick(View v) {
                 if (currentFilter != targetFilter) {
                     currentFilter = targetFilter;
-                    rebuildFilterChips(density);
+                    rebuildFilterChips(density, true);
                     rebuildAllAppsGridOnly(false);
                 }
             }
@@ -1662,6 +1785,7 @@ public class MainActivity extends Activity implements
             int tileHeight,
             MoveZone zone,
             boolean isSingleRow,
+            boolean centerRow,
             float density) {
 
         View firstCard = null;
@@ -1670,6 +1794,9 @@ public class MainActivity extends Activity implements
             if (i % cols == 0) {
                 currentRow = new LinearLayout(this);
                 currentRow.setOrientation(LinearLayout.HORIZONTAL);
+                if (centerRow) {
+                    currentRow.setGravity(Gravity.CENTER_HORIZONTAL);
+                }
                 currentRow.setClipChildren(false);
                 currentRow.setClipToPadding(false);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
@@ -1757,7 +1884,7 @@ public class MainActivity extends Activity implements
             else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) delta = -cols;
             else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) delta = cols;
             if (delta != 0 && repository.moveAppInDrawer(item.packageName, delta, cachedAppsMap)) {
-                reloadAppsGrid(true);
+                rebuildAllAppsGridOnly(true);
             }
             return true;
         }
@@ -1799,7 +1926,7 @@ public class MainActivity extends Activity implements
                     repository.unhidePackage(item.packageName);
                     Toast.makeText(MainActivity.this,
                             item.label + " gizliliği kaldırıldı", Toast.LENGTH_SHORT).show();
-                    reloadAll(false);
+                    refreshAfterAppMutation(item.packageName);
                 }
             });
         } else {
@@ -1818,7 +1945,8 @@ public class MainActivity extends Activity implements
                     @Override
                     public void run() {
                         repository.toggleFavorite(item.packageName);
-                        reloadAll(false);
+                        item.isFavorite = false;
+                        refreshAfterAppMutation(isAllAppsOpen ? item.packageName : null);
                     }
                 });
             } else {
@@ -1827,7 +1955,8 @@ public class MainActivity extends Activity implements
                     @Override
                     public void run() {
                         repository.toggleFavorite(item.packageName);
-                        reloadAll(false);
+                        item.isFavorite = true;
+                        refreshAfterAppMutation(item.packageName);
                     }
                 });
             }
@@ -1837,10 +1966,11 @@ public class MainActivity extends Activity implements
                 @Override
                 public void run() {
                     repository.hidePackage(item.packageName);
+                    item.isFavorite = false;
                     Toast.makeText(MainActivity.this,
                             item.label + " gizlendi (Ayarlar → Gizli Uygulamaları Göster)",
                             Toast.LENGTH_SHORT).show();
-                    reloadAll(false);
+                    refreshAfterAppMutation(null);
                 }
             });
         }
@@ -1849,9 +1979,13 @@ public class MainActivity extends Activity implements
         actions.add(new Runnable() {
             @Override
             public void run() {
-                Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                info.setData(Uri.parse("package:" + item.packageName));
-                startActivity(info);
+                try {
+                    Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    info.setData(Uri.parse("package:" + item.packageName));
+                    startActivity(info);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Uygulama bilgisi açılamadı", Toast.LENGTH_SHORT).show();
+                }
             }
         });
 
@@ -1859,9 +1993,13 @@ public class MainActivity extends Activity implements
         actions.add(new Runnable() {
             @Override
             public void run() {
-                Intent del = new Intent(Intent.ACTION_DELETE);
-                del.setData(Uri.parse("package:" + item.packageName));
-                startActivity(del);
+                try {
+                    Intent del = new Intent(Intent.ACTION_DELETE);
+                    del.setData(Uri.parse("package:" + item.packageName));
+                    startActivity(del);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Kaldırma ekranı açılamadı", Toast.LENGTH_SHORT).show();
+                }
             }
         });
 
@@ -1937,15 +2075,47 @@ public class MainActivity extends Activity implements
         openOttChannelPicker();
     }
 
+    private void refreshAfterAppMutation(String focusPkg) {
+        reloadWidgets();
+        reloadAppsGrid(false);
+        if (focusPkg != null) {
+            View container = isAllAppsOpen ? allAppsGridRows : homeDockContainer;
+            if (container != null) {
+                final View target = container.findViewWithTag(focusPkg);
+                if (target != null) {
+                    target.requestFocus();
+                    target.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (moveZone == MoveZone.NONE
+                                    && (settingsDrawer == null || !settingsDrawer.isOpen())) {
+                                target.requestFocus();
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+            settingsDrawer.refreshCurrentPage();
+        }
+    }
+
     @Override
     public void onWeatherUpdated() {
         reloadWidgets();
+        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+            settingsDrawer.refreshCurrentPage();
+        }
     }
 
     // SettingsDrawer callbacks
     @Override
     public void onAppearanceChanged() {
-        reloadAll(false);
+        updateMoveDotColor();
+        updateTopBarTypography();
+        reloadWidgets();
+        reloadAppsGrid(false);
     }
 
     @Override
@@ -1972,10 +2142,23 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onShowHiddenAppsChanged(boolean showHidden) {
-        reloadAppsGrid(false);
-        if (showHidden && !isAllAppsOpen) {
+        if (showHidden) {
+            clearSearchQueryQuietly();
+            currentFilter = AllAppsFilter.ALL;
+            isAllAppsOpen = true;
+            reloadAppsGrid(false);
             setStage(true, false);
+        } else {
+            reloadAppsGrid(false);
         }
+    }
+
+    @Override
+    public int getInstalledHiddenCount() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap();
+        }
+        return repository.getHiddenCount(cachedAppsMap);
     }
 
     @Override
@@ -2052,7 +2235,7 @@ public class MainActivity extends Activity implements
                         } else {
                             repository.unhidePackage(hidden.get(which).packageName);
                         }
-                        reloadAll(false);
+                        refreshAfterAppMutation(null);
                     }
                 });
     }

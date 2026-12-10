@@ -6,12 +6,15 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -203,13 +206,25 @@ public final class TvDialogHelper {
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15f, 1.15f));
         input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         int pad = Math.round(12 * density);
         input.setPadding(pad, pad, pad, pad);
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(0x1EFFFFFF);
-        inputBg.setCornerRadius(Math.round(12 * density));
-        inputBg.setStroke(Math.max(1, Math.round(1 * density)), 0x34FFFFFF);
-        input.setBackground(inputBg);
+        final GradientDrawable inputNormalBg = new GradientDrawable();
+        inputNormalBg.setColor(0x1EFFFFFF);
+        inputNormalBg.setCornerRadius(Math.round(12 * density));
+        inputNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x34FFFFFF);
+        final GradientDrawable inputFocusBg = new GradientDrawable();
+        inputFocusBg.setColor(0x2EFFFFFF);
+        inputFocusBg.setCornerRadius(Math.round(12 * density));
+        inputFocusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
+        input.setBackground(inputFocusBg);
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                input.setBackground(hasFocus ? inputFocusBg : inputNormalBg);
+            }
+        });
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ip.topMargin = Math.round(14 * density);
@@ -220,24 +235,54 @@ public final class TvDialogHelper {
         final TextView okBtn = new TextView(ctx);
         okBtn.setText("Ara ve Kaydet");
         okBtn.setGravity(Gravity.CENTER);
-        okBtn.setTextColor(0xFF0B0E14);
+        okBtn.setTextColor(0xFFEAF0FA);
         okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
         okBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         okBtn.setPadding(Math.round(16 * density), Math.round(11 * density),
                 Math.round(16 * density), Math.round(11 * density));
-        GradientDrawable okBg = new GradientDrawable();
-        okBg.setColor(0xFFF4F7FB);
-        okBg.setCornerRadius(Math.round(12 * density));
-        okBtn.setBackground(okBg);
+        final GradientDrawable okNormalBg = new GradientDrawable();
+        okNormalBg.setColor(0x22FFFFFF);
+        okNormalBg.setCornerRadius(Math.round(12 * density));
+        okNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x34FFFFFF);
+        final GradientDrawable okFocusBg = new GradientDrawable();
+        okFocusBg.setColor(0xFFF4F7FB);
+        okFocusBg.setCornerRadius(Math.round(12 * density));
+        okBtn.setBackground(okNormalBg);
         okBtn.setFocusable(true);
+        okBtn.setFocusableInTouchMode(false);
         okBtn.setClickable(true);
         okBtn.setDefaultFocusHighlightEnabled(false);
-        okBtn.setOnClickListener(new View.OnClickListener() {
+        okBtn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
-            public void onClick(View v) {
+            public void onFocusChange(View v, boolean hasFocus) {
+                okBtn.setBackground(hasFocus ? okFocusBg : okNormalBg);
+                okBtn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+            }
+        });
+        final Runnable submitAction = new Runnable() {
+            @Override
+            public void run() {
                 String q = input.getText() != null ? input.getText().toString().trim() : "";
                 dialog.dismiss();
                 if (!q.isEmpty()) callback.onSubmit(q);
+            }
+        };
+        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE
+                        || actionId == EditorInfo.IME_ACTION_SEARCH
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                    submitAction.run();
+                    return true;
+                }
+                return false;
+            }
+        });
+        okBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                submitAction.run();
             }
         });
         container.addView(okBtn);

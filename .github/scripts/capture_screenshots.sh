@@ -58,7 +58,7 @@ assert_ui_contains() {
     local needle="$2"
     if ! grep -Fq "$needle" "$dump_file"; then
         echo "ASSERTION FAILED: Expected UI text '$needle' not found in $dump_file"
-        cat "$dump_file" | head -c 1500
+        cat "$dump_file" | head -c 1800
         exit 1
     fi
     echo "ASSERT OK: found '$needle'"
@@ -74,10 +74,46 @@ assert_ui_not_contains() {
     echo "ASSERT OK: absent '$needle'"
 }
 
+log_focused_node() {
+    local dump_file="$1"
+    python3 - "$dump_file" <<'PYEOF'
+import sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+root = tree.getroot()
+focused = [el for el in root.iter('node') if el.attrib.get('focused') == 'true']
+if not focused:
+    print("FOCUS INFO: none")
+else:
+    for f in focused:
+        texts = [c.attrib.get('text') for c in f.iter('node') if c.attrib.get('text')]
+        print(f"FOCUS INFO: class={f.attrib.get('class')} bounds={f.attrib.get('bounds')} texts={texts[:4]}")
+PYEOF
+}
+
+assert_focused_contains() {
+    local dump_file="$1"
+    local needle="$2"
+    python3 - "$dump_file" "$needle" <<'PYEOF'
+import sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+needle = sys.argv[2]
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focused') == 'true':
+        texts = [c.attrib.get('text', '') for c in el.iter('node')]
+        if any(needle in t for t in texts):
+            print(f"ASSERT FOCUS OK: focused node contains '{needle}'")
+            sys.exit(0)
+        print(f"ASSERT FOCUS FAILED: focused node texts={texts}, expected '{needle}'")
+        sys.exit(1)
+print(f"ASSERT FOCUS FAILED: no focused node found, expected '{needle}'")
+sys.exit(1)
+PYEOF
+}
+
 echo "Stage 1: Home Screen (Luminous Bokeh + Right Clock & 5-Day Forecast + Borderless 5x2 Grid)..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity
 sleep 8
-# Move focus cleanly to tile #3 (Prime Video) so focus ring & spring lift show crisply
+# Move focus cleanly on Home Favorites row so focus ring & spring lift show crisply
 adb shell input keyevent 22
 sleep 0.4
 adb shell input keyevent 22
@@ -85,15 +121,20 @@ sleep 1
 adb exec-out screencap -p > screenshots/stage1_home.png
 dump_ui /tmp/ui_stage1.xml
 assert_ui_contains /tmp/ui_stage1.xml "Favoriler"
+log_focused_node /tmp/ui_stage1.xml
 
 echo "Stage 2: All Apps 5-Column Full-Bleed Grid + Live Search Box..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 2
+dump_ui /tmp/ui_stage2_before.xml
+log_focused_node /tmp/ui_stage2_before.xml
 adb shell input keyevent 22
 sleep 1
 adb exec-out screencap -p > screenshots/stage2_allapps.png
 dump_ui /tmp/ui_stage2.xml
 assert_ui_contains /tmp/ui_stage2.xml "Uygulama ara..."
+log_focused_node /tmp/ui_stage2.xml
+assert_focused_contains /tmp/ui_stage2.xml "Camera"
 
 echo "Stage 3: Frosted-Glass Settings Studio..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
@@ -105,12 +146,12 @@ sleep 1
 adb exec-out screencap -p > screenshots/stage3_settings.png
 dump_ui /tmp/ui_stage3.xml
 assert_ui_contains /tmp/ui_stage3.xml "Özelleştir"
+assert_focused_contains /tmp/ui_stage3.xml "Görünüm ve Grid"
 
 echo "Stage 4: Live Move Mode..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_move_mode true
 sleep 2
 adb exec-out screencap -p > screenshots/stage4_move_mode.png
-# Verify Move Mode HUD is active without waiting on the infinite breathing scale animator
 if ! adb shell dumpsys activity top | grep -q "MainActivity"; then
     echo "ASSERTION FAILED: MainActivity not on top during Stage 4"
     exit 1
@@ -127,8 +168,9 @@ sleep 1
 adb exec-out screencap -p > screenshots/stage5_appearance.png
 dump_ui /tmp/ui_stage5.xml
 assert_ui_contains /tmp/ui_stage5.xml "Yazı Boyutu"
+assert_focused_contains /tmp/ui_stage5.xml "Ana Ekran Düzeni"
 
-echo "Stage 6: Visual Wallpaper Gallery (Luminous Bokeh + Landscapes)..."
+echo "Stage 6: Visual Wallpaper Gallery (Luminous Bokeh + Landscapes) & Focus Preservation..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_wallpaper true
 sleep 2
 adb shell input keyevent 22
@@ -138,8 +180,22 @@ sleep 1
 adb exec-out screencap -p > screenshots/stage6_wallpaper.png
 dump_ui /tmp/ui_stage6.xml
 assert_ui_contains /tmp/ui_stage6.xml "Işık Buketi"
+assert_focused_contains /tmp/ui_stage6.xml "Işık Buketi"
 
-echo "Stage 7: Live Search Filtering Verification in All Apps..."
+# Verify clicking a non-first wallpaper keeps focus on THAT wallpaper (regression check!)
+adb shell input keyevent 22
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage6_select.xml
+assert_focused_contains /tmp/ui_stage6_select.xml "Dağ Manzarası"
+# Restore default Luminous Bokeh wallpaper
+adb shell input keyevent 21
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.6
+
+echo "Stage 7: Live Search Filtering + Empty-State Clear + BACK Recovery..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "Tube"
 sleep 2
 adb exec-out screencap -p > screenshots/stage7_search.png
@@ -148,36 +204,233 @@ assert_ui_contains /tmp/ui_stage7.xml "Tube"
 assert_ui_contains /tmp/ui_stage7.xml "Uygulamalar  ·  2"
 assert_ui_not_contains /tmp/ui_stage7.xml "Spotify"
 
-echo "Verify Settings -> Uygulama & Sistem contains 'Gizli Uygulamaları Göster' toggle..."
+# Verify BACK clears search query without exiting All Apps
+adb shell input keyevent 4
+sleep 1
+dump_ui /tmp/ui_stage7_back.xml
+assert_ui_contains /tmp/ui_stage7_back.xml "Uygulamalar  ·  22"
+assert_ui_contains /tmp/ui_stage7_back.xml "Uygulama ara..."
+
+# Verify 0-result query shows 'Aramayı Temizle' with focus & restores all apps on click
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "zzzzz"
+sleep 1.5
+dump_ui /tmp/ui_stage7_empty.xml
+assert_ui_contains /tmp/ui_stage7_empty.xml "eşleşen uygulama bulunamadı"
+assert_ui_contains /tmp/ui_stage7_empty.xml "Aramayı Temizle"
+assert_focused_contains /tmp/ui_stage7_empty.xml "Aramayı Temizle"
+adb shell input keyevent 23
+sleep 1
+dump_ui /tmp/ui_stage7_cleared.xml
+assert_ui_contains /tmp/ui_stage7_cleared.xml "Uygulamalar  ·  22"
+
+# Verify clicking a filter chip preserves focus on that chip (no focus drop on rebuildFilterChips)
+adb shell input keyevent 22
+sleep 0.2
+adb shell input keyevent 22
+sleep 0.2
+adb shell input keyevent 22
+sleep 0.2
+adb shell input keyevent 22
+sleep 0.2
+adb shell input keyevent 19
+sleep 0.4
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage7_chip.xml
+python3 - /tmp/ui_stage7_chip.xml <<'PYEOF'
+import sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focused') == 'true':
+        t = el.attrib.get('text', '')
+        print(f"FILTER CHIP FOCUS CHECK: focused='{t}'")
+        if t in ("Favoriler", "Medya & TV", "Tümü"):
+            sys.exit(0)
+        print(f"ASSERT CHIP FOCUS FAILED: focus escaped to '{t}'")
+        sys.exit(1)
+print("ASSERT CHIP FOCUS FAILED: focus lost completely after clicking filter chip")
+sys.exit(1)
+PYEOF
+
+echo "Stage 8: Real Long-Press Hide -> Settings 'Gizli Uygulamaları Göster' -> Long-Press Unhide..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.5
+dump_ui /tmp/ui_stage8_start.xml
+assert_focused_contains /tmp/ui_stage8_start.xml "Calendar"
+
+# Real D-Pad long-press on Calendar (item #0) to open App Options dialog
+adb shell input keyevent --longpress 23
+sleep 1.2
+dump_ui /tmp/ui_stage8_menu.xml
+assert_ui_contains /tmp/ui_stage8_menu.xml "Uygulamayı Gizle"
+
+# Navigate to 'Uygulamayı Gizle' (index 2: Taşı -> Favorilere Ekle -> Uygulamayı Gizle) and click
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 1.2
+dump_ui /tmp/ui_stage8_after_hide.xml
+assert_ui_contains /tmp/ui_stage8_after_hide.xml "Uygulamalar  ·  21"
+assert_ui_not_contains /tmp/ui_stage8_after_hide.xml "Calendar"
+
+# Open Settings -> Uygulama & Sistem, assert 'Gizli Uygulamaları Göster' & '1 gizli', and toggle ON
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
-sleep 2
+sleep 1.5
 dump_ui /tmp/ui_system.xml
 assert_ui_contains /tmp/ui_system.xml "Gizli Uygulamaları Göster"
+assert_ui_contains /tmp/ui_system.xml "1 gizli"
+assert_focused_contains /tmp/ui_system.xml "Gizli Uygulamaları Göster"
+adb shell input keyevent 23
+sleep 1
 
-echo "Stage 8: Hide App + Show Hidden Apps ('GİZLİ') + Long-press 'Uygulamanın Gizliliğini Kaldır'..."
-adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_hidden_flow true
-sleep 2
+# Close Settings Drawer (BACK -> root -> BACK -> All Apps)
+adb shell input keyevent 4
+sleep 0.5
+adb shell input keyevent 4
+sleep 1.2
 dump_ui /tmp/ui_hidden_grid.xml
 assert_ui_contains /tmp/ui_hidden_grid.xml "GİZLİ"
-assert_ui_contains /tmp/ui_hidden_grid.xml "Gizliler Açık"
+assert_ui_contains /tmp/ui_hidden_grid.xml "Gizliler Açık (1)"
+assert_focused_contains /tmp/ui_hidden_grid.xml "Calendar"
 
-adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_hidden_options true
-sleep 2
+# Real D-Pad long-press on hidden Calendar -> assert 'Uygulamanın Gizliliğini Kaldır' & capture screenshot
+adb shell input keyevent --longpress 23
+sleep 1.2
 adb exec-out screencap -p > screenshots/stage8_hidden_apps.png
 dump_ui /tmp/ui_hidden_opts.xml
 assert_ui_contains /tmp/ui_hidden_opts.xml "Uygulamanın Gizliliğini Kaldır"
+assert_focused_contains /tmp/ui_hidden_opts.xml "Uygulamanın Gizliliğini Kaldır"
 
-# Click 'Uygulamanın Gizliliğini Kaldır' (already focused as item #1) and verify hidden badge disappears!
+# Click 'Uygulamanın Gizliliğini Kaldır' and verify hidden badge disappears & Calendar returns
 adb shell input keyevent 23
 sleep 1.5
 dump_ui /tmp/ui_after_unhide.xml
 assert_ui_not_contains /tmp/ui_after_unhide.xml "GİZLİ"
+assert_ui_contains /tmp/ui_after_unhide.xml "Uygulamalar  ·  22"
 
-# Reset clean state
+echo "Stage 9: Worst-Case Layout Stress Test (OTT=ON + FONT_XLARGE + LABEL_ALWAYS + Square Check)..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_reset_hidden true
 sleep 1
+# Open Settings -> Widget Yönetimi -> toggle OTT & TV Kanalları ON (row index 5)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
+sleep 1
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+# Inside Widget Yönetimi: focus is at row 1 (Saat Widget'ı); move down 4 to row 5 (OTT & TV Kanalları)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.8
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package
+# Open Appearance -> Yazı Boyutu = Çok Büyük (row 2, click 2x) & Uygulama İsimleri = Her Zaman (row 8, click 1x)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.3
+for _ in 1 2 3 4 5 6; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 0.5
+dump_ui /tmp/ui_stress_settings.xml
+assert_ui_contains /tmp/ui_stress_settings.xml "Çok Büyük"
+assert_ui_contains /tmp/ui_stress_settings.xml "Her Zaman"
+
+# Close Settings Drawer to inspect Home under worst-case stress
+adb shell input keyevent 4
+sleep 0.4
+adb shell input keyevent 4
+sleep 1.2
+dump_ui /tmp/ui_stress_home.xml
+assert_ui_contains /tmp/ui_stress_home.xml "OTT & TV Kanalları"
+assert_ui_contains /tmp/ui_stress_home.xml "Favoriler"
+assert_ui_contains /tmp/ui_stress_home.xml "YouTube"
+python3 - /tmp/ui_stress_home.xml <<'PYEOF'
+import re, sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+max_bottom = 0
+overflow_nodes = []
+found_labels = {}
+for el in tree.getroot().iter('node'):
+    b = el.attrib.get('bounds', '')
+    t = el.attrib.get('text', '')
+    m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', b)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        if y2 > max_bottom:
+            max_bottom = y2
+        if y2 > 1080:
+            overflow_nodes.append((t, b))
+        for key in ("OTT & TV Kanalları", "Favoriler", "YouTube"):
+            if key in t and (y2 - y1) > 0 and y2 <= 1080:
+                found_labels[key] = b
+print(f"STRESS BOUNDS CHECK: max_bottom={max_bottom}px, overflow_count={len(overflow_nodes)}, labels={found_labels}")
+if overflow_nodes:
+    print("VERTICAL OVERFLOW DETECTED:", overflow_nodes[:8])
+    sys.exit(1)
+for key in ("OTT & TV Kanalları", "Favoriler", "YouTube"):
+    if key not in found_labels:
+        print(f"MISSING OR CLIPPED ELEMENT ON STRESS HOME: {key}")
+        sys.exit(1)
+PYEOF
+
+# Verify Square card aspect ('Kare') actually produces square-ish Home tiles (not wide rectangles!)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1
+# Row 4 = Kart Biçimi (from row 1: down 3)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.5
+dump_ui /tmp/ui_square_settings.xml
+assert_ui_contains /tmp/ui_square_settings.xml "Kare"
+adb shell input keyevent 4
+sleep 0.4
+adb shell input keyevent 4
+sleep 1
+dump_ui /tmp/ui_square_home.xml
+python3 - /tmp/ui_square_home.xml <<'PYEOF'
+import re, sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+# Find YouTube text label inside Favorites and check its parent card wrapper width vs height
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focused') == 'true':
+        b = el.attrib.get('bounds', '')
+        m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', b)
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            w, h = x2 - x1, y2 - y1
+            ratio = w / max(1, h)
+            print(f"SQUARE ASPECT CHECK: focused card bounds={b} w={w} h={h} ratio={ratio:.2f}")
+            if ratio > 1.25:
+                print(f"ASSERT SQUARE FAILED: card too wide (ratio={ratio:.2f})")
+                sys.exit(1)
+            sys.exit(0)
+print("SQUARE ASPECT CHECK: warning - no focused card found")
+PYEOF
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 9 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E

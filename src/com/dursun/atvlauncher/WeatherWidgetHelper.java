@@ -140,13 +140,9 @@ public final class WeatherWidgetHelper {
                     if (uiPrefs.isWeatherAutoLocation() && (force || !uiPrefs.hasResolvedCoordinates())) {
                         resolveLocationByIp(uiPrefs);
                     }
-                    double lat = uiPrefs.getWeatherLat();
-                    double lon = uiPrefs.getWeatherLon();
-                    if (uiPrefs.getWeatherCity().isEmpty()) {
-                        uiPrefs.setWeatherAutoDetected("Ankara", 39.9334, 32.8597);
-                        lat = 39.9334;
-                        lon = 32.8597;
-                    }
+                    boolean hasResolved = uiPrefs.hasResolvedCoordinates();
+                    double lat = hasResolved ? uiPrefs.getWeatherLat() : 39.9334;
+                    double lon = hasResolved ? uiPrefs.getWeatherLon() : 32.8597;
 
                     String url = String.format(
                             Locale.US,
@@ -390,6 +386,15 @@ public final class WeatherWidgetHelper {
             final UiPreferences uiPrefs,
             final float density,
             final WeatherCallback callback) {
+        return buildHeroWidget(ctx, uiPrefs, density, false, callback);
+    }
+
+    public static View buildHeroWidget(
+            final Context ctx,
+            final UiPreferences uiPrefs,
+            final float density,
+            final boolean compact,
+            final WeatherCallback callback) {
 
         int clockMode = uiPrefs.getClockMode();
         boolean showHeroClock = (clockMode == UiPreferences.CLOCK_HERO);
@@ -408,8 +413,8 @@ public final class WeatherWidgetHelper {
         outerRow.setClipToPadding(false);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        op.topMargin = Math.round(6 * density);
-        op.bottomMargin = Math.round(6 * density);
+        op.topMargin = Math.round((compact ? 2 : 6) * density);
+        op.bottomMargin = Math.round((compact ? 2 : 6) * density);
         outerRow.setLayoutParams(op);
 
         // Open left spacer keeps the luminous bokeh wallpaper spacious and clear
@@ -428,8 +433,8 @@ public final class WeatherWidgetHelper {
         bp.rightMargin = Math.round(6 * density);
         widgetBlock.setLayoutParams(bp);
         widgetBlock.setPadding(
-                Math.round(14 * density), Math.round(10 * density),
-                Math.round(14 * density), Math.round(10 * density));
+                Math.round(14 * density), Math.round((compact ? 5 : 10) * density),
+                Math.round(14 * density), Math.round((compact ? 5 : 10) * density));
         widgetBlock.setBackgroundColor(Color.TRANSPARENT);
 
         if (showWeather) {
@@ -476,7 +481,7 @@ public final class WeatherWidgetHelper {
             metaTop.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams mtp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            mtp.bottomMargin = Math.round(6 * density);
+            mtp.bottomMargin = Math.round((compact ? 3 : 6) * density);
             metaTop.setLayoutParams(mtp);
 
             ImageView pinIv = new ImageView(ctx);
@@ -489,7 +494,9 @@ public final class WeatherWidgetHelper {
             metaTop.addView(pinIv);
 
             String city = uiPrefs.getWeatherCity();
-            if (city.isEmpty()) city = "Konum Alınıyor...";
+            if (city.isEmpty()) {
+                city = uiPrefs.hasAnyWeatherCache() ? "Ankara" : "Konum Alınıyor...";
+            }
             TextView cityTv = new TextView(ctx);
             cityTv.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -528,30 +535,32 @@ public final class WeatherWidgetHelper {
             timeClock.setFormat12Hour("HH:mm");
             timeClock.setFormat24Hour("HH:mm");
             timeClock.setTextColor(0xFFFFFFFF);
-            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(44f, 1.15f));
+            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(compact ? 36f : 44f, 1.15f));
             timeClock.setTypeface(Typeface.create(
                     editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
             timeClock.setIncludeFontPadding(false);
-            timeClock.setMinWidth(Math.round(114 * density * Math.min(1.16f, fontScale)));
+            timeClock.setMinWidth(Math.round((compact ? 94 : 114) * density * Math.min(1.16f, fontScale)));
             timeClock.setShadowLayer(10f, 0f, 2f, 0x6E000000);
             mainRow.addView(timeClock);
         }
 
         if (showWeather) {
             View midGap = new View(ctx);
-            LinearLayout.LayoutParams mgp = new LinearLayout.LayoutParams(Math.round(18 * density), 1, 1f);
+            LinearLayout.LayoutParams mgp = new LinearLayout.LayoutParams(0, 1, 1f);
             midGap.setLayoutParams(mgp);
             mainRow.addView(midGap);
 
             TextView tempTv = new TextView(ctx);
-            tempTv.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.leftMargin = Math.round(10 * density);
+            tempTv.setLayoutParams(tp);
             tempTv.setSingleLine(true);
             tempTv.setText(uiPrefs.hasAnyWeatherCache()
                     ? Math.round(uiPrefs.getCachedTemp()) + "°"
                     : "--°");
             tempTv.setTextColor(0xFFFFFFFF);
-            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(28f, 1.14f));
+            tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(compact ? 24f : 28f, 1.14f));
             tempTv.setTypeface(Typeface.create(
                     editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
             tempTv.setIncludeFontPadding(false);
@@ -592,7 +601,7 @@ public final class WeatherWidgetHelper {
 
             mainRow.addView(hiLoCol);
 
-            int iconSz = Math.round(40 * density);
+            int iconSz = Math.round((compact ? 34 : 40) * density);
             WeatherIconView mainIcon = new WeatherIconView(ctx, code);
             LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(iconSz, iconSz);
             icp.leftMargin = Math.round(10 * density);
@@ -608,12 +617,14 @@ public final class WeatherWidgetHelper {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams irp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        irp.topMargin = Math.round(8 * density);
+        irp.topMargin = Math.round((compact ? 4 : 8) * density);
         infoRow.setLayoutParams(irp);
 
         TextView dateTv = new TextView(ctx);
-        dateTv.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams dtvP = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        dtvP.rightMargin = Math.round(8 * density);
+        dateTv.setLayoutParams(dtvP);
         dateTv.setText(formatTurkishDate(false));
         dateTv.setTextColor(0xF0FFFFFF);
         dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
@@ -625,6 +636,7 @@ public final class WeatherWidgetHelper {
 
         if (showWeather) {
             TextView condTv = new TextView(ctx);
+            condTv.setSingleLine(true);
             condTv.setText(uiPrefs.hasAnyWeatherCache() ? resolveWeatherLabel(code) : "Güncelleniyor...");
             condTv.setTextColor(0xF0FFFFFF);
             condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
@@ -642,10 +654,10 @@ public final class WeatherWidgetHelper {
             strip.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sp.topMargin = Math.round(8 * density);
+            sp.topMargin = Math.round((compact ? 4 : 8) * density);
             strip.setLayoutParams(sp);
 
-            int smallIconSz = Math.round(24 * density);
+            int smallIconSz = Math.round((compact ? 20 : 24) * density);
             for (int i = 0; i < Math.min(5, forecast.size()); i++) {
                 DayForecast df = forecast.get(i);
                 LinearLayout col = new LinearLayout(ctx);

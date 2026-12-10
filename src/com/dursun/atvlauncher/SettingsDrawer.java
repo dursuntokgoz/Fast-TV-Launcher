@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -40,6 +41,7 @@ public class SettingsDrawer {
         void onOpenOttPicker();
         void onOpenHiddenApps();
         void onShowHiddenAppsChanged(boolean showHidden);
+        int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
     }
@@ -67,7 +69,10 @@ public class SettingsDrawer {
     private final LinearLayout listContainer;
     private final int drawerWidthPx;
     private final int drawerOffscreenPx;
+    private final SparseArray<Bitmap> wallpaperThumbCache = new SparseArray<>();
     private int currentPage = PAGE_ROOT;
+    private int lastFocusIndex = 0;
+    private int focusedWallpaperThumbIdx = 0;
     private boolean isOpen = false;
 
     public SettingsDrawer(
@@ -180,6 +185,7 @@ public class SettingsDrawer {
     }
 
     public void openWallpaper(boolean animate) {
+        focusedWallpaperThumbIdx = 0;
         openAtPage(PAGE_WALLPAPER, 1, animate);
     }
 
@@ -187,7 +193,15 @@ public class SettingsDrawer {
         openAtPage(PAGE_SYSTEM, 1, animate);
     }
 
+    public void refreshCurrentPage() {
+        if (isOpen) {
+            renderPage(lastFocusIndex);
+        }
+    }
+
     private void openAtPage(int page, int focusIndex, boolean animate) {
+        scrimBackdrop.animate().cancel();
+        drawerRoot.animate().cancel();
         isOpen = true;
         currentPage = page;
         callbacks.onDrawerOpened();
@@ -237,7 +251,9 @@ public class SettingsDrawer {
         scrimBackdrop.animate().alpha(0f).setDuration(160).withEndAction(new Runnable() {
             @Override
             public void run() {
-                scrimBackdrop.setVisibility(View.GONE);
+                if (!isOpen) {
+                    scrimBackdrop.setVisibility(View.GONE);
+                }
             }
         }).start();
         drawerRoot.animate()
@@ -247,8 +263,10 @@ public class SettingsDrawer {
                 .withEndAction(new Runnable() {
                     @Override
                     public void run() {
-                        drawerRoot.setVisibility(View.GONE);
-                        callbacks.onDrawerClosed();
+                        if (!isOpen) {
+                            drawerRoot.setVisibility(View.GONE);
+                            callbacks.onDrawerClosed();
+                        }
                     }
                 })
                 .start();
@@ -289,6 +307,7 @@ public class SettingsDrawer {
     }
 
     private void renderPage(int focusIndex) {
+        lastFocusIndex = focusIndex;
         listContainer.removeAllViews();
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
         headerSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.15f));
@@ -305,7 +324,7 @@ public class SettingsDrawer {
         String scrimRaw = uiPrefs.getScrimLabel();
         int spIdx = scrimRaw.indexOf(" (");
         String shortScrim = spIdx > 0 ? scrimRaw.substring(0, spIdx) : scrimRaw;
-        int hiddenCount = repository.getHiddenPackages().size();
+        int hiddenCount = callbacks.getInstalledHiddenCount();
 
         if (currentPage == PAGE_ROOT) {
             headerTitle.setText("Özelleştir");
@@ -328,6 +347,7 @@ public class SettingsDrawer {
                 @Override
                 public void run() {
                     currentPage = PAGE_WALLPAPER;
+                    focusedWallpaperThumbIdx = 0;
                     renderPage(1);
                 }
             }));
@@ -482,7 +502,7 @@ public class SettingsDrawer {
                     }), density);
             listContainer.addView(backView);
 
-            View firstThumb = addWallpaperGallery(listContainer, density);
+            View targetThumb = addWallpaperGallery(listContainer, density, focusedWallpaperThumbIdx);
             final int controlsBaseIdx = listContainer.getChildCount();
 
             rows.add(new RowSpec(0, "Cihazdan / Galeriden Seç", "Sistem",
@@ -536,9 +556,9 @@ public class SettingsDrawer {
             for (int i = 0; i < rows.size(); i++) {
                 listContainer.addView(createControlRow(rows.get(i), density));
             }
-            if (focusIndex == 1 && firstThumb != null) {
-                firstThumb.requestFocus();
-                final View ft = firstThumb;
+            if (focusIndex == 1 && targetThumb != null) {
+                targetThumb.requestFocus();
+                final View ft = targetThumb;
                 ft.post(new Runnable() {
                     @Override public void run() { ft.requestFocus(); }
                 });
@@ -724,10 +744,11 @@ public class SettingsDrawer {
         }
     }
 
-    private View addWallpaperGallery(LinearLayout parent, float density) {
+    private View addWallpaperGallery(LinearLayout parent, float density, int desiredFocusThumbIdx) {
         int activeIdx = uiPrefs.isCustomWallpaperEnabled() ? -1 : repository.getThemeIndex();
         int gap = Math.round(8 * density);
-        int cardW = (drawerWidthPx - Math.round(40 * density) - gap) / 2;
+        int innerW = drawerWidthPx - Math.round(40 * density);
+        int cardW = (innerW - gap) / 2;
         int cardH = Math.round(cardW * 0.44f);
         final int radius = Math.round(9 * density);
 
@@ -742,9 +763,11 @@ public class SettingsDrawer {
         };
 
         View firstCard = null;
+        View targetCard = null;
         LinearLayout currentRow = null;
+        int count = WallpaperManagerHelper.WALLPAPER_RES.length;
 
-        for (int i = 0; i < WallpaperManagerHelper.WALLPAPER_RES.length; i++) {
+        for (int i = 0; i < count; i++) {
             if (i % 2 == 0) {
                 currentRow = new LinearLayout(activity);
                 currentRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -757,10 +780,13 @@ public class SettingsDrawer {
 
             final int themeIdx = i;
             final boolean isSelected = (themeIdx == activeIdx);
+            boolean spanFullRow = (i == count - 1) && (i % 2 == 0);
 
             final FrameLayout thumbTile = new FrameLayout(activity);
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(cardW, cardH);
-            if (i % 2 == 0) tp.rightMargin = gap;
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    spanFullRow ? ViewGroup.LayoutParams.MATCH_PARENT : cardW,
+                    spanFullRow ? Math.round(cardH * 0.78f) : cardH);
+            if (!spanFullRow && i % 2 == 0) tp.rightMargin = gap;
             thumbTile.setLayoutParams(tp);
             thumbTile.setFocusable(true);
             thumbTile.setFocusableInTouchMode(false);
@@ -780,9 +806,15 @@ public class SettingsDrawer {
                 iv.setLayoutParams(new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inSampleSize = 8;
-                Bitmap thumbBmp = BitmapFactory.decodeResource(activity.getResources(), resId, opts);
+                Bitmap thumbBmp = wallpaperThumbCache.get(resId);
+                if (thumbBmp == null || thumbBmp.isRecycled()) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = 8;
+                    thumbBmp = BitmapFactory.decodeResource(activity.getResources(), resId, opts);
+                    if (thumbBmp != null) {
+                        wallpaperThumbCache.put(resId, thumbBmp);
+                    }
+                }
                 iv.setImageBitmap(thumbBmp);
                 thumbTile.addView(iv);
             } else {
@@ -839,6 +871,9 @@ public class SettingsDrawer {
             thumbTile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus) {
+                        focusedWallpaperThumbIdx = themeIdx;
+                    }
                     borderView.setBackground(hasFocus ? focusBorder : normalBorder);
                     v.animate().scaleX(hasFocus ? 1.04f : 1f).scaleY(hasFocus ? 1.04f : 1f)
                             .setDuration(120).start();
@@ -848,6 +883,7 @@ public class SettingsDrawer {
             thumbTile.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    focusedWallpaperThumbIdx = themeIdx;
                     uiPrefs.setCustomWallpaperEnabled(false);
                     repository.setThemeIndex(themeIdx);
                     callbacks.onBackgroundChanged();
@@ -856,9 +892,10 @@ public class SettingsDrawer {
             });
 
             if (firstCard == null) firstCard = thumbTile;
+            if (i == desiredFocusThumbIdx) targetCard = thumbTile;
             currentRow.addView(thumbTile);
         }
-        return firstCard;
+        return targetCard != null ? targetCard : firstCard;
     }
 
     private View createRootCategoryRow(final RowSpec spec, final float density) {
@@ -1096,7 +1133,7 @@ public class SettingsDrawer {
                 dg.setColor(colors[i]);
                 dg.setStroke(
                         Math.round((active ? 2f : 1f) * density),
-                        active ? 0xFF0B0E14 : 0x55000000);
+                        active ? Color.WHITE : 0x55000000);
                 dot.setBackground(dg);
                 swatches.addView(dot);
                 final int swatchColor = colors[i];
