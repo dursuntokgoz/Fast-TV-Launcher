@@ -115,6 +115,7 @@ public class MainActivity extends Activity implements
     private AllAppsFilter currentFilter = AllAppsFilter.ALL;
     private String searchQuery = "";
     private long lastHomeIntentMs = 0L;
+    private boolean initialHomeFocusApplied = false;
 
     private MoveZone moveZone = MoveZone.NONE;
     private String movingPkg = null;
@@ -156,6 +157,20 @@ public class MainActivity extends Activity implements
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             enableImmersiveFullscreen();
+            if (!initialHomeFocusApplied && !isAllAppsOpen
+                    && (settingsDrawer == null || !settingsDrawer.isOpen())
+                    && firstHomeFocusTarget != null) {
+                initialHomeFocusApplied = true;
+                firstHomeFocusTarget.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isAllAppsOpen && (settingsDrawer == null || !settingsDrawer.isOpen())
+                                && firstHomeFocusTarget != null) {
+                            firstHomeFocusTarget.requestFocus();
+                        }
+                    }
+                });
+            }
         }
     }
 

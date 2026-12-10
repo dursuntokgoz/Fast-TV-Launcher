@@ -145,12 +145,12 @@ public final class ColorExtractor {
                 // Warm rich tangerine-orange
                 topColor = 0xFFD96408;
                 botColor = 0xFFAE4902;
-            } else if (hue < 72f) {
-                // Warm amber-gold (avoiding muddy olive-yellow)
+            } else if (hue < 56f) {
+                // Warm amber-gold
                 topColor = 0xFFC87D0A;
                 botColor = 0xFF995B04;
             } else if (hue < 152f) {
-                // Rich vibrant emerald-forest green
+                // Rich vibrant emerald-forest green (covers lime/calendar/messaging greens too)
                 topColor = 0xFF47892B;
                 botColor = 0xFF31661C;
             } else if (hue < 194f) {

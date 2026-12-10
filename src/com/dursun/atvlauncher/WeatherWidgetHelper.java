@@ -418,7 +418,7 @@ public final class WeatherWidgetHelper {
         outerRow.addView(openCanvasSpacer);
 
         // Borderless right-aligned floating widget block
-        int blockWidth = Math.round(318 * density * Math.min(1.16f, Math.max(0.95f, fontScale)));
+        int blockWidth = Math.round(334 * density * Math.min(1.18f, Math.max(0.95f, fontScale)));
         final LinearLayout widgetBlock = new LinearLayout(ctx);
         widgetBlock.setOrientation(LinearLayout.VERTICAL);
         widgetBlock.setClipChildren(false);
@@ -532,14 +532,15 @@ public final class WeatherWidgetHelper {
             timeClock.setTypeface(Typeface.create(
                     editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
             timeClock.setIncludeFontPadding(false);
-            timeClock.setMinWidth(Math.round(126 * density * Math.min(1.16f, fontScale)));
+            timeClock.setMinWidth(Math.round(114 * density * Math.min(1.16f, fontScale)));
             timeClock.setShadowLayer(10f, 0f, 2f, 0x6E000000);
             mainRow.addView(timeClock);
         }
 
         if (showWeather) {
             View midGap = new View(ctx);
-            midGap.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+            LinearLayout.LayoutParams mgp = new LinearLayout.LayoutParams(Math.round(18 * density), 1, 1f);
+            midGap.setLayoutParams(mgp);
             mainRow.addView(midGap);
 
             TextView tempTv = new TextView(ctx);
@@ -562,10 +563,13 @@ public final class WeatherWidgetHelper {
             hiLoCol.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
             LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hlp.leftMargin = Math.round(5 * density);
+            hlp.leftMargin = Math.round(6 * density);
             hiLoCol.setLayoutParams(hlp);
 
             TextView hiTv = new TextView(ctx);
+            hiTv.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            hiTv.setSingleLine(true);
             hiTv.setText(uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMax()) + "°" : "--°");
             hiTv.setTextColor(0xF0FFFFFF);
             hiTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
@@ -574,6 +578,7 @@ public final class WeatherWidgetHelper {
             hiLoCol.addView(hiTv);
 
             TextView loTv = new TextView(ctx);
+            loTv.setSingleLine(true);
             loTv.setText(uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMin()) + "°" : "--°");
             loTv.setTextColor(0xB8FFFFFF);
             loTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
@@ -587,10 +592,10 @@ public final class WeatherWidgetHelper {
 
             mainRow.addView(hiLoCol);
 
-            int iconSz = Math.round(38 * density);
+            int iconSz = Math.round(40 * density);
             WeatherIconView mainIcon = new WeatherIconView(ctx, code);
             LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(iconSz, iconSz);
-            icp.leftMargin = Math.round(9 * density);
+            icp.leftMargin = Math.round(10 * density);
             mainIcon.setLayoutParams(icp);
             mainRow.addView(mainIcon);
         }
@@ -650,6 +655,9 @@ public final class WeatherWidgetHelper {
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView dayTv = new TextView(ctx);
+                dayTv.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                dayTv.setGravity(Gravity.CENTER);
                 dayTv.setText(df.dayShort);
                 dayTv.setTextColor(0xF2FFFFFF);
                 dayTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.12f));
@@ -665,6 +673,9 @@ public final class WeatherWidgetHelper {
                 col.addView(dayIcon);
 
                 TextView rangeTv = new TextView(ctx);
+                rangeTv.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                rangeTv.setGravity(Gravity.CENTER);
                 String rangeStr = (df.maxTemp > -200 && df.minTemp > -200)
                         ? (df.maxTemp + "°/" + df.minTemp + "°")
                         : "--°/--°";
@@ -800,16 +811,17 @@ public final class WeatherWidgetHelper {
         }
 
         private void drawSun(Canvas canvas, float cx, float cy, float r, boolean drawRays) {
+            paint.setAlpha(255);
             // Soft warm halo glow
             paint.setShader(new RadialGradient(
                     cx, cy, r * 1.85f,
-                    new int[]{0x88FDE047, 0x33F59E0B, 0x00F59E0B},
+                    new int[]{0x99FDE047, 0x3CF59E0B, 0x00F59E0B},
                     new float[]{0f, 0.55f, 1f},
                     Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, r * 1.85f, paint);
 
             if (drawRays) {
-                strokePaint.setColor(0xCCFDE047);
+                strokePaint.setColor(0xDCFDE047);
                 strokePaint.setStrokeWidth(Math.max(1.5f, r * 0.22f));
                 for (int i = 0; i < 8; i++) {
                     double ang = i * Math.PI / 4.0;
@@ -820,9 +832,10 @@ public final class WeatherWidgetHelper {
                 }
             }
 
+            paint.setAlpha(255);
             paint.setShader(new LinearGradient(
                     cx - r, cy - r, cx + r, cy + r,
-                    0xFFFFE566, 0xFFF59E0B, Shader.TileMode.CLAMP));
+                    0xFFFFEE77, 0xFFF59E0B, Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, r, paint);
         }
 
@@ -830,15 +843,17 @@ public final class WeatherWidgetHelper {
             float top = cy - halfW * 0.68f;
             float bot = cy + halfW * 0.36f;
 
-            int cTop = darker ? 0xFFCBD5E1 : 0xFFFFFFFF;
-            int cBot = darker ? 0xFF7B8CA3 : 0xFFB8C6D8;
+            int cTop = darker ? 0xFFDCE4EE : 0xFFFFFFFF;
+            int cBot = darker ? 0xFF94A3B8 : 0xFFD0DCEB;
 
             // Subtle soft shadow underneath cloud
             paint.setShader(null);
-            paint.setColor(0x28000000);
-            oval.set(cx - halfW * 0.90f, bot - halfW * 0.12f, cx + halfW * 0.90f, bot + halfW * 0.18f);
+            paint.setColor(0x36000000);
+            oval.set(cx - halfW * 0.90f, bot - halfW * 0.10f, cx + halfW * 0.90f, bot + halfW * 0.20f);
             canvas.drawOval(oval, paint);
 
+            // Reset alpha to full 255 before shader draw so cloud renders crisp bright white!
+            paint.setAlpha(255);
             paint.setShader(new LinearGradient(cx, top, cx, bot, cTop, cBot, Shader.TileMode.CLAMP));
             // Base rounded pill
             oval.set(cx - halfW, cy - halfW * 0.16f, cx + halfW, bot);
