@@ -59,6 +59,7 @@ public class UiPreferences {
     private static final String KEY_DRAWER_BLUR = "ui_drawer_bokeh_enabled";
     private static final String KEY_CLOCK_STYLE = "ui_clock_typography_style";
     private static final String KEY_SHOW_HIDDEN_APPS = "ui_show_hidden_apps";
+    private static final String KEY_PIN_CODE = "ui_pin_lock_code_v6";
 
     private static final String KEY_CLOCK_MODE = "ui_clock_mode";
     private static final String KEY_WEATHER_ENABLED = "ui_weather_enabled";
@@ -311,6 +312,24 @@ public class UiPreferences {
 
     public void setShowHiddenApps(boolean show) {
         prefs.edit().putBoolean(KEY_SHOW_HIDDEN_APPS, show).apply();
+    }
+
+    // Optional 4-digit PIN lock for Settings & Hidden Apps
+    public String getPinCode() {
+        return prefs.getString(KEY_PIN_CODE, "");
+    }
+
+    public boolean isPinEnabled() {
+        String p = getPinCode();
+        return p != null && p.length() == 4;
+    }
+
+    public void setPinCode(String pin) {
+        if (pin == null || pin.trim().length() != 4) {
+            prefs.edit().remove(KEY_PIN_CODE).apply();
+        } else {
+            prefs.edit().putString(KEY_PIN_CODE, pin.trim()).apply();
+        }
     }
 
     // Dynamic ambient aura & Stage 2 bokeh blur

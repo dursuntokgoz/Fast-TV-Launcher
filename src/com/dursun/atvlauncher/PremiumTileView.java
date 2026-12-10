@@ -87,8 +87,12 @@ public class PremiumTileView extends FrameLayout {
         this.isMoving = isMoving;
 
         Drawable paletteSource = (item.icon != null) ? item.icon : item.banner;
-        ColorExtractor.TileColorStyle tileColor = ColorExtractor.getVibrantTileStyle(
-                item.packageName, paletteSource);
+        ColorExtractor.TileColorStyle customStyle = (item.customColorPreset >= 0)
+                ? TileCustomizationStore.getColorStyleForPreset(item.customColorPreset)
+                : null;
+        ColorExtractor.TileColorStyle tileColor = (customStyle != null)
+                ? customStyle
+                : ColorExtractor.getVibrantTileStyle(item.packageName, paletteSource);
         this.ambientGlowColor = tileColor.glowColor;
 
         setClipChildren(false);
@@ -100,7 +104,8 @@ public class PremiumTileView extends FrameLayout {
             }
         });
 
-        boolean showNativeBanner = (item.banner != null && aspect == UiPreferences.ASPECT_RECT);
+        Drawable effectiveBanner = (item.customBanner != null) ? item.customBanner : item.banner;
+        boolean showNativeBanner = (effectiveBanner != null && aspect == UiPreferences.ASPECT_RECT);
 
         FrameLayout surface = new FrameLayout(ctx);
         surface.setLayoutParams(new LayoutParams(
@@ -127,7 +132,7 @@ public class PremiumTileView extends FrameLayout {
             bannerView.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             bannerView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            bannerView.setImageDrawable(item.banner);
+            bannerView.setImageDrawable(effectiveBanner);
             if (isHiddenItem) bannerView.setAlpha(0.55f);
             surface.addView(bannerView);
         } else if (aspect == UiPreferences.ASPECT_RECT) {
@@ -175,7 +180,7 @@ public class PremiumTileView extends FrameLayout {
             TextView titleTv = new TextView(ctx);
             titleTv.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            titleTv.setText(item.label);
+            titleTv.setText(item.getDisplayLabel());
             titleTv.setTextColor(darkText ? 0xFF1E293B : 0xFFFFFFFF);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.5f, 1.18f));
             titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

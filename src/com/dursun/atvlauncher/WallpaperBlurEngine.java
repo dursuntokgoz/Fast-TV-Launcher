@@ -14,10 +14,14 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.View;
 
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Hardware-independent, zero-dependency precomputed blurred wallpaper cache (~4ms, 240x135)
@@ -32,8 +36,35 @@ public final class WallpaperBlurEngine {
 
     private static String cachedKey = null;
     private static Bitmap cachedBlurred = null;
+    private static final ExecutorService BLUR_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
     private WallpaperBlurEngine() {}
+
+    public static void prepareFromResourceAsync(final Context ctx, final int resId, final Runnable onReady) {
+        final Context appCtx = ctx.getApplicationContext();
+        BLUR_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                prepareFromResource(appCtx, resId);
+                if (onReady != null) {
+                    MAIN_HANDLER.post(onReady);
+                }
+            }
+        });
+    }
+
+    public static void prepareFromFileAsync(final String path, final Runnable onReady) {
+        BLUR_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                prepareFromFile(path);
+                if (onReady != null) {
+                    MAIN_HANDLER.post(onReady);
+                }
+            }
+        });
+    }
 
     public static synchronized Bitmap getBlurredBitmap() {
         return cachedBlurred;

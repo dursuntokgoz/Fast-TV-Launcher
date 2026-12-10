@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Extracts vibrant, architectural TV-banner color palettes and clean pearl-silver studio
@@ -42,17 +43,31 @@ public final class ColorExtractor {
     private static final int PEARL_TOP = 0xFFF0F3F7;
     private static final int PEARL_BOT = 0xFFDCE3EC;
 
-    private static final Map<String, int[]> PALETTE_CACHE = new HashMap<>();
-    private static final Map<String, TileColorStyle> TILE_STYLE_CACHE = new HashMap<>();
+    private static final Map<String, int[]> PALETTE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, TileColorStyle> TILE_STYLE_CACHE = new ConcurrentHashMap<>();
 
     private ColorExtractor() {}
 
+    public static void putCachedStyle(String pkg, TileColorStyle style) {
+        if (pkg != null && style != null) {
+            TILE_STYLE_CACHE.put(pkg, style);
+        }
+    }
+
+    public static Map<String, TileColorStyle> snapshotStyleCache() {
+        return new HashMap<>(TILE_STYLE_CACHE);
+    }
+
     public static TileColorStyle getVibrantTileStyle(String pkg, Drawable drawable) {
-        TileColorStyle cached = TILE_STYLE_CACHE.get(pkg);
-        if (cached != null) return cached;
+        if (pkg != null) {
+            TileColorStyle cached = TILE_STYLE_CACHE.get(pkg);
+            if (cached != null) return cached;
+        }
 
         TileColorStyle style = computeVibrantTileStyle(pkg, drawable);
-        TILE_STYLE_CACHE.put(pkg, style);
+        if (pkg != null) {
+            TILE_STYLE_CACHE.put(pkg, style);
+        }
         return style;
     }
 

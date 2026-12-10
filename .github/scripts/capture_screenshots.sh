@@ -244,7 +244,7 @@ for el in tree.getroot().iter('node'):
     if el.attrib.get('focused') == 'true':
         t = el.attrib.get('text', '')
         print(f"FILTER CHIP FOCUS CHECK: focused='{t}'")
-        if t in ("Favoriler", "Medya & TV", "Tümü"):
+        if t in ("Favoriler", "Medya & TV", "Tümü", "Oyunlar", "Araçlar"):
             sys.exit(0)
         print(f"ASSERT CHIP FOCUS FAILED: focus escaped to '{t}'")
         sys.exit(1)
@@ -430,13 +430,206 @@ for el in tree.getroot().iter('node'):
 print("SQUARE ASPECT CHECK: warning - no focused card found")
 PYEOF
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 9 stages
+# Restore Dikdörtgen aspect & Normal font after Stage 9 stress test
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1
+# Row 2 = Yazı Boyutu (currently Çok Büyük -> click 2x -> Küçük -> Normal)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.2
+# Row 4 = Kart Biçimi (down 2 -> click 1x -> Dikdörtgen)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.4
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.8
+
+echo "Stage 10: Per-App Tile Customization Studio (Custom Name + Color Preset + Reset)..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.5
+dump_ui /tmp/ui_stage10_start.xml
+assert_focused_contains /tmp/ui_stage10_start.xml "Calendar"
+
+# Long-press Calendar -> index 3 is 'Kartı Özelleştir'
+adb shell input keyevent --longpress 23
+sleep 1.2
+dump_ui /tmp/ui_stage10_opts.xml
+assert_ui_contains /tmp/ui_stage10_opts.xml "Kartı Özelleştir"
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 1.0
+adb exec-out screencap -p > screenshots/stage10_tile_custom.png
+dump_ui /tmp/ui_stage10_studio.xml
+assert_ui_contains /tmp/ui_stage10_studio.xml "Uygulama Adını Değiştir"
+assert_ui_contains /tmp/ui_stage10_studio.xml "Kart Rengini Seç"
+
+# Rename Calendar -> CalendarPro
+adb shell input keyevent 23
+sleep 0.8
+adb shell input text "Pro"
+sleep 0.4
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 1.2
+dump_ui /tmp/ui_stage10_renamed.xml
+assert_ui_contains /tmp/ui_stage10_renamed.xml "CalendarPro"
+
+# Apply custom color preset 'Zümrüt'
+adb shell input keyevent --longpress 23
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+# Row 1 = Kart Rengini Seç
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage10_colors.xml
+assert_ui_contains /tmp/ui_stage10_colors.xml "Zümrüt"
+# Select Zümrüt (index 2: Otomatik -> Saf İnci -> Zümrüt)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 1.0
+dump_ui /tmp/ui_stage10_colored.xml
+assert_ui_contains /tmp/ui_stage10_colored.xml "CalendarPro"
+
+echo "Stage 11: JSON Backup & Restore End-to-End Verification..."
+# Open Uygulama & Sistem -> Row 5 = Ayarları Yedekle / Geri Yükle (from Row 1: down 4)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage11_backup_menu.xml
+assert_ui_contains /tmp/ui_stage11_backup_menu.xml "Yedekle (Yerel JSON Dosyası)"
+assert_ui_contains /tmp/ui_stage11_backup_menu.xml "Geri Yükle (Yerel JSON Yedeği)"
+# Export JSON backup (index 0)
+adb shell input keyevent 23
+sleep 1.0
+
+# Reset CalendarPro customization back to Calendar
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+adb shell input keyevent --longpress 23
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage11_studio_reset.xml
+assert_ui_contains /tmp/ui_stage11_studio_reset.xml "Kart Görünümünü Sıfırla"
+# Index 4 = Kart Görünümünü Sıfırla
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 1.2
+dump_ui /tmp/ui_stage11_after_reset.xml
+assert_ui_not_contains /tmp/ui_stage11_after_reset.xml "CalendarPro"
+assert_ui_contains /tmp/ui_stage11_after_reset.xml "Calendar"
+
+# Restore from JSON backup -> CalendarPro must come back!
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 0.8
+# Index 1 = Geri Yükle (Yerel JSON Yedeği)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 1.5
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+dump_ui /tmp/ui_stage11_restored.xml
+assert_ui_contains /tmp/ui_stage11_restored.xml "CalendarPro"
+
+# Cleanly reset CalendarPro back to Calendar
+adb shell input keyevent --longpress 23
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.2
+done
+adb shell input keyevent 23
+sleep 1.0
+
+echo "Stage 12: RAM Boost, v6.0 System Panel, Smart Category Filters (Oyunlar/Araçlar) & Zero-Crash Check..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+dump_ui /tmp/ui_stage12_system.xml
+assert_ui_contains /tmp/ui_stage12_system.xml "Belleği Rahatlat (RAM Temizle)"
+assert_ui_contains /tmp/ui_stage12_system.xml "Varsayılan Başlatıcı"
+assert_ui_contains /tmp/ui_stage12_system.xml "Ayarları Yedekle / Geri Yükle"
+assert_ui_contains /tmp/ui_stage12_system.xml "Ayar &amp; Gizli Uygulama PIN Kilidi"
+# Focus Row 3 = Belleği Rahatlat (from Row 1: down 2) and capture screenshot + trigger boost
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.4
+adb exec-out screencap -p > screenshots/stage12_system_v6.png
+assert_focused_contains /tmp/ui_stage12_system.xml "Gizli Uygulamaları Göster"
+adb shell input keyevent 23
+sleep 1.2
+dump_ui /tmp/ui_stage12_after_boost.xml
+assert_ui_contains /tmp/ui_stage12_after_boost.xml "Boş:"
+
+# Verify Oyunlar & Araçlar category chips in All Apps
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+dump_ui /tmp/ui_stage12_cats.xml
+assert_ui_contains /tmp/ui_stage12_cats.xml "Oyunlar"
+assert_ui_contains /tmp/ui_stage12_cats.xml "Araçlar"
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 12 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 12 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

@@ -101,9 +101,10 @@ public final class CardViewFactory {
         titleParams.topMargin = Math.round(6 * density);
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
+        String displayLabel = item.getDisplayLabel();
         titleView.setText(isMoving
-                ? (isSingleRow ? "‹  " + item.label + "  ›" : "‹ ↕ ›  " + item.label)
-                : item.label);
+                ? (isSingleRow ? "‹  " + displayLabel + "  ›" : "‹ ↕ ›  " + displayLabel)
+                : displayLabel);
         titleView.setTextColor(isMoving ? moveTextColor : 0xFFE2E8F0);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
         titleView.setTypeface(Typeface.create(

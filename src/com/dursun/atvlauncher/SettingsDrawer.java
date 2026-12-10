@@ -39,8 +39,12 @@ public class SettingsDrawer {
         void onBackgroundChanged();
         void onWidgetsChanged();
         void onOpenOttPicker();
+        void onOpenCustomGroupPicker();
         void onOpenHiddenApps();
         void onShowHiddenAppsChanged(boolean showHidden);
+        void onBoostMemory();
+        void onOpenBackupRestore();
+        void onConfigurePinLock();
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -57,6 +61,7 @@ public class SettingsDrawer {
     private final Activity activity;
     private final AppRepository repository;
     private final UiPreferences uiPrefs;
+    private final CategoryManager categoryManager;
     private final AppWidgetContainer widgetContainer;
     private final WeatherWidgetHelper.WeatherCallback weatherCallback;
     private final DrawerCallbacks callbacks;
@@ -87,6 +92,7 @@ public class SettingsDrawer {
         this.activity = activity;
         this.repository = repository;
         this.uiPrefs = uiPrefs;
+        this.categoryManager = new CategoryManager(activity);
         this.widgetContainer = widgetContainer;
         this.weatherCallback = weatherCallback;
         this.callbacks = callbacks;
@@ -369,9 +375,9 @@ public class SettingsDrawer {
             if (uiPrefs.isShowHiddenApps()) {
                 sysSummary = "Gizli uygulamalar görünür (" + hiddenCount + ")";
             } else if (hiddenCount > 0) {
-                sysSummary = hiddenCount + " gizli uygulama · Sıfırlama";
+                sysSummary = hiddenCount + " gizli · RAM & Yedekleme";
             } else {
-                sysSummary = "Gizli uygulamalar & sıfırlama";
+                sysSummary = "RAM, Yedekleme (JSON) & PIN";
             }
             rows.add(new RowSpec(R.drawable.ic_tune, "Uygulama & Sistem", sysSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
@@ -487,6 +493,35 @@ public class SettingsDrawer {
                     renderPage(9);
                 }
             }));
+            rows.add(new RowSpec(0, "Ana Bölüm Başlığı", categoryManager.getPrimaryTitleModeName(),
+                    AccessoryType.SEGMENTS, false, 3, categoryManager.getPrimaryTitleMode(), new Runnable() {
+                @Override
+                public void run() {
+                    categoryManager.setPrimaryTitleMode((categoryManager.getPrimaryTitleMode() + 1) % 3);
+                    callbacks.onAppearanceChanged();
+                    renderPage(10);
+                }
+            }));
+            rows.add(new RowSpec(0, "2. Ana Ekran Bölümü", categoryManager.getSecondSectionModeName(),
+                    AccessoryType.SEGMENTS, false, 4, categoryManager.getSecondSectionMode(), new Runnable() {
+                @Override
+                public void run() {
+                    categoryManager.setSecondSectionMode((categoryManager.getSecondSectionMode() + 1) % 4);
+                    callbacks.onAppearanceChanged();
+                    renderPage(11);
+                }
+            }));
+            if (categoryManager.getSecondSectionMode() == CategoryManager.SECOND_SECTION_CUSTOM) {
+                int customCount = categoryManager.getCustomGroupPackages().size();
+                rows.add(new RowSpec(0, "Özel Grup Uygulamaları",
+                        customCount > 0 ? (customCount + " uygulama") : "Seç",
+                        AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                    @Override
+                    public void run() {
+                        callbacks.onOpenCustomGroupPicker();
+                    }
+                }));
+            }
         } else if (currentPage == PAGE_WALLPAPER) {
             headerTitle.setText("Duvar Kağıdı");
             headerSub.setText("Görsel seçin, karartma ve ortam ışığını ayarlayın");
@@ -668,7 +703,7 @@ public class SettingsDrawer {
             }));
         } else if (currentPage == PAGE_SYSTEM) {
             headerTitle.setText("Uygulama & Sistem");
-            headerSub.setText("Gizli uygulamalar, sıralama ve TV ayarları");
+            headerSub.setText("RAM temizleme, JSON yedekleme, PIN ve gizli uygulamalar");
 
             rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
@@ -700,6 +735,38 @@ public class SettingsDrawer {
                 @Override
                 public void run() {
                     callbacks.onOpenHiddenApps();
+                }
+            }));
+            long availRam = SystemStatusHelper.getAvailableRamMb(activity);
+            rows.add(new RowSpec(0, "Belleği Rahatlat (RAM Temizle)", "Boş: " + availRam + " MB",
+                    AccessoryType.PILL, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onBoostMemory();
+                    renderPage(3);
+                }
+            }));
+            boolean isDefHome = SystemStatusHelper.isDefaultHomeLauncher(activity);
+            rows.add(new RowSpec(0, "Varsayılan Başlatıcı", isDefHome ? "Aktif" : "Seç",
+                    AccessoryType.PILL, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    SystemStatusHelper.openDefaultHomeSettings(activity);
+                }
+            }));
+            rows.add(new RowSpec(0, "Ayarları Yedekle / Geri Yükle", "JSON",
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenBackupRestore();
+                }
+            }));
+            rows.add(new RowSpec(0, "Ayar & Gizli Uygulama PIN Kilidi",
+                    uiPrefs.isPinEnabled() ? "Aktif (4 Hane)" : "Kapalı",
+                    AccessoryType.PILL, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onConfigurePinLock();
                 }
             }));
             rows.add(new RowSpec(0, "Sıralamayı Sıfırla", "A–Z",

@@ -174,6 +174,16 @@ public final class TvDialogHelper {
             String title,
             String hint,
             final OnTextSubmitted callback) {
+        showInputDialog(ctx, title, hint, "", "Ara ve Kaydet", callback);
+    }
+
+    public static void showInputDialog(
+            Context ctx,
+            String title,
+            String hint,
+            String initialText,
+            String buttonLabel,
+            final OnTextSubmitted callback) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
         final UiPreferences uiPrefs = new UiPreferences(ctx);
@@ -202,6 +212,10 @@ public final class TvDialogHelper {
 
         final EditText input = new EditText(ctx);
         input.setHint(hint);
+        if (initialText != null && !initialText.isEmpty()) {
+            input.setText(initialText);
+            input.setSelection(initialText.length());
+        }
         input.setHintTextColor(0xFF8E9BB0);
         input.setTextColor(Color.WHITE);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15f, 1.15f));
@@ -233,7 +247,7 @@ public final class TvDialogHelper {
         container.addView(input);
 
         final TextView okBtn = new TextView(ctx);
-        okBtn.setText("Ara ve Kaydet");
+        okBtn.setText(buttonLabel != null ? buttonLabel : "Kaydet");
         okBtn.setGravity(Gravity.CENTER);
         okBtn.setTextColor(0xFFEAF0FA);
         okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
@@ -302,5 +316,192 @@ public final class TvDialogHelper {
 
         dialog.show();
         input.requestFocus();
+    }
+
+    /**
+     * D-Pad & remote number-key friendly 4-digit PIN entry modal.
+     */
+    public static void showPinDialog(
+            Context ctx,
+            String title,
+            String subtitle,
+            final OnTextSubmitted callback) {
+
+        final float density = ctx.getResources().getDisplayMetrics().density;
+        final UiPreferences uiPrefs = new UiPreferences(ctx);
+        final Dialog dialog = new Dialog(ctx);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        final StringBuilder entered = new StringBuilder();
+
+        LinearLayout container = new LinearLayout(ctx);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER_HORIZONTAL);
+        int padH = Math.round(22 * density);
+        int padV = Math.round(20 * density);
+        container.setPadding(padH, padV, padH, padV);
+
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF5141924, 0xF20B0E16});
+        panelBg.setCornerRadius(Math.round(20 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
+        container.setBackground(panelBg);
+
+        TextView titleView = new TextView(ctx);
+        titleView.setText(title);
+        titleView.setTextColor(0xFFF8FAFC);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18f, 1.15f));
+        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        container.addView(titleView);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subView = new TextView(ctx);
+            subView.setText(subtitle);
+            subView.setTextColor(0xFF9BAAC0);
+            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = Math.round(4 * density);
+            subView.setLayoutParams(sp);
+            container.addView(subView);
+        }
+
+        final TextView dotsView = new TextView(ctx);
+        dotsView.setText("○   ○   ○   ○");
+        dotsView.setTextColor(0xFFFFFFFF);
+        dotsView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
+        dotsView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dp.topMargin = Math.round(14 * density);
+        dp.bottomMargin = Math.round(14 * density);
+        dotsView.setLayoutParams(dp);
+        container.addView(dotsView);
+
+        final Runnable updateDots = new Runnable() {
+            @Override
+            public void run() {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 4; i++) {
+                    if (i > 0) sb.append("   ");
+                    sb.append(i < entered.length() ? "●" : "○");
+                }
+                dotsView.setText(sb.toString());
+                if (entered.length() == 4) {
+                    String pin = entered.toString();
+                    dialog.dismiss();
+                    if (callback != null) callback.onSubmit(pin);
+                }
+            }
+        };
+
+        String[][] keys = {
+                {"1", "2", "3"},
+                {"4", "5", "6"},
+                {"7", "8", "9"},
+                {"Sil", "0", "İptal"}
+        };
+
+        View firstBtn = null;
+        for (int r = 0; r < keys.length; r++) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rp.bottomMargin = Math.round(6 * density);
+            row.setLayoutParams(rp);
+
+            for (int c = 0; c < 3; c++) {
+                final String key = keys[r][c];
+                final TextView btn = new TextView(ctx);
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                        0, Math.round(42 * density), 1f);
+                bp.setMargins(Math.round(3 * density), 0, Math.round(3 * density), 0);
+                btn.setLayoutParams(bp);
+                btn.setText(key);
+                btn.setGravity(Gravity.CENTER);
+                btn.setTextColor(0xFFEAF0FA);
+                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, key.length() == 1 ? 16f : 12.5f);
+                btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                btn.setFocusable(true);
+                btn.setFocusableInTouchMode(false);
+                btn.setClickable(true);
+                btn.setDefaultFocusHighlightEnabled(false);
+
+                final GradientDrawable normalBg = new GradientDrawable();
+                normalBg.setColor(0x18FFFFFF);
+                normalBg.setCornerRadius(Math.round(10 * density));
+                final GradientDrawable focusBg = new GradientDrawable();
+                focusBg.setColor(0xFFF4F7FB);
+                focusBg.setCornerRadius(Math.round(10 * density));
+                btn.setBackground(normalBg);
+
+                btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        btn.setBackground(hasFocus ? focusBg : normalBg);
+                        btn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+                    }
+                });
+                btn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if ("Sil".equals(key)) {
+                            if (entered.length() > 0) {
+                                entered.deleteCharAt(entered.length() - 1);
+                                updateDots.run();
+                            }
+                        } else if ("İptal".equals(key)) {
+                            dialog.dismiss();
+                        } else if (entered.length() < 4) {
+                            entered.append(key);
+                            updateDots.run();
+                        }
+                    }
+                });
+
+                if (firstBtn == null) firstBtn = btn;
+                row.addView(btn);
+            }
+            container.addView(row);
+        }
+
+        dialog.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            @Override
+            public boolean onKey(android.content.DialogInterface d, int keyCode, KeyEvent event) {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
+                    if (entered.length() < 4) {
+                        entered.append((char) ('0' + (keyCode - KeyEvent.KEYCODE_0)));
+                        updateDots.run();
+                    }
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DEL && entered.length() > 0) {
+                    entered.deleteCharAt(entered.length() - 1);
+                    updateDots.run();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        dialog.setContentView(container);
+        Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams lp = win.getAttributes();
+            lp.width = Math.round(310 * density);
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0.72f;
+            win.setAttributes(lp);
+            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+
+        dialog.show();
+        if (firstBtn != null) firstBtn.requestFocus();
     }
 }

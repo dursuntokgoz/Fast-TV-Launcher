@@ -328,6 +328,10 @@ public class AppRepository {
     }
 
     public Map<String, AppItem> loadAllAppsMap() {
+        return loadAllAppsMap(null);
+    }
+
+    public Map<String, AppItem> loadAllAppsMap(TileCustomizationStore customStore) {
         Map<String, ResolveInfo> leanbackMap = new LinkedHashMap<>();
         Map<String, ResolveInfo> standardMap = new LinkedHashMap<>();
 
@@ -374,13 +378,29 @@ public class AppRepository {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
-            Drawable banner = loadRectangularBanner(pm, pkg, ri,
-                    leanbackMap.get(pkg), standardMap.get(pkg));
+            Drawable banner = AsyncAppLoader.getCachedDrawable("b:" + pkg);
+            if (banner == null) {
+                banner = loadRectangularBanner(pm, pkg, ri,
+                        leanbackMap.get(pkg), standardMap.get(pkg));
+                if (banner != null) {
+                    AsyncAppLoader.putCachedDrawable("b:" + pkg, banner);
+                }
+            }
 
-            Drawable icon = null;
-            try {
-                icon = ri.loadIcon(pm);
-            } catch (Exception ignored) {}
+            Drawable icon = AsyncAppLoader.getCachedDrawable("i:" + pkg);
+            if (icon == null) {
+                try {
+                    icon = ri.loadIcon(pm);
+                    if (icon != null) {
+                        AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            String customLabel = (customStore != null) ? customStore.getCustomLabel(pkg) : null;
+            Drawable customBanner = (customStore != null) ? customStore.loadCustomBanner(context, pkg) : null;
+            int customColorPreset = (customStore != null) ? customStore.getCustomColorPreset(pkg) : -1;
+            int category = CategoryManager.detectCategory(pm, pkg);
 
             result.put(pkg, new AppItem(
                     pkg,
@@ -389,7 +409,11 @@ public class AppRepository {
                     banner,
                     icon,
                     isLeanback,
-                    false
+                    false,
+                    customLabel != null ? customLabel : label,
+                    customBanner,
+                    customColorPreset,
+                    category
             ));
         }
 

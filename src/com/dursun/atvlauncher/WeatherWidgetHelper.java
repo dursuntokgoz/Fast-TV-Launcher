@@ -728,7 +728,7 @@ public final class WeatherWidgetHelper {
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/5.0");
+            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/6.0");
             if (conn.getResponseCode() != 200) return null;
             BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
             StringBuilder sb = new StringBuilder();
@@ -754,6 +754,15 @@ public final class WeatherWidgetHelper {
         private final RectF oval = new RectF();
         private final Path boltPath = new Path();
 
+        // Cached shaders allocated only in onSizeChanged (zero-allocation onDraw)
+        private Shader sunHaloShader;
+        private Shader sunDiskShader;
+        private Shader mainCloudShader;
+        private Shader backCloudShader;
+        private float cachedS = 0f;
+        private float cachedOx = 0f;
+        private float cachedOy = 0f;
+
         WeatherIconView(Context ctx, int wmo) {
             super(ctx);
             this.wmo = wmo;
@@ -762,13 +771,83 @@ public final class WeatherWidgetHelper {
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) return;
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            rebuildShaders(w, h);
+        }
+
+        private void rebuildShaders(int w, int h) {
+            if (w <= 0 || h <= 0) {
+                cachedS = 0f;
+                return;
+            }
             float s = Math.min(w, h);
             float ox = (w - s) * 0.5f;
             float oy = (h - s) * 0.5f;
+            cachedS = s;
+            cachedOx = ox;
+            cachedOy = oy;
+
+            boolean isClear = (wmo == 0);
+            boolean isPartly = (wmo == 1 || wmo == 2);
+            boolean isStorm = (wmo >= 95);
+
+            if (isClear || isPartly) {
+                float cx = isClear ? (ox + s * 0.50f) : (ox + s * 0.36f);
+                float cy = isClear ? (oy + s * 0.50f) : (oy + s * 0.38f);
+                float r = isClear ? (s * 0.27f) : (s * 0.22f);
+                sunHaloShader = new RadialGradient(
+                        cx, cy, Math.max(1f, r * 1.85f),
+                        new int[]{0x99FDE047, 0x3CF59E0B, 0x00F59E0B},
+                        new float[]{0f, 0.55f, 1f},
+                        Shader.TileMode.CLAMP);
+                sunDiskShader = new LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        0xFFFFEE77, 0xFFF59E0B, Shader.TileMode.CLAMP);
+            } else {
+                sunHaloShader = null;
+                sunDiskShader = null;
+            }
+
+            if (isPartly) {
+                float cx = ox + s * 0.54f;
+                float cy = oy + s * 0.62f;
+                float halfW = s * 0.42f;
+                mainCloudShader = new LinearGradient(
+                        cx, cy - halfW * 0.68f, cx, cy + halfW * 0.36f,
+                        0xFFFFFFFF, 0xFFD0DCEB, Shader.TileMode.CLAMP);
+                backCloudShader = null;
+            } else if (!isClear) {
+                float bcx = ox + s * 0.38f;
+                float bcy = oy + s * 0.44f;
+                float bHalfW = s * 0.30f;
+                backCloudShader = new LinearGradient(
+                        bcx, bcy - bHalfW * 0.68f, bcx, bcy + bHalfW * 0.36f,
+                        0xFFDCE4EE, 0xFF94A3B8, Shader.TileMode.CLAMP);
+
+                float mcx = ox + s * 0.53f;
+                float mcy = oy + s * 0.54f;
+                float mHalfW = s * 0.42f;
+                int cTop = isStorm ? 0xFFDCE4EE : 0xFFFFFFFF;
+                int cBot = isStorm ? 0xFF94A3B8 : 0xFFD0DCEB;
+                mainCloudShader = new LinearGradient(
+                        mcx, mcy - mHalfW * 0.68f, mcx, mcy + mHalfW * 0.36f,
+                        cTop, cBot, Shader.TileMode.CLAMP);
+            } else {
+                mainCloudShader = null;
+                backCloudShader = null;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (cachedS <= 0f) {
+                rebuildShaders(getWidth(), getHeight());
+                if (cachedS <= 0f) return;
+            }
+            float s = cachedS;
+            float ox = cachedOx;
+            float oy = cachedOy;
 
             boolean isClear = (wmo == 0);
             boolean isPartly = (wmo == 1 || wmo == 2);
@@ -782,15 +861,13 @@ public final class WeatherWidgetHelper {
             }
 
             if (isPartly) {
-                // Warm golden sun peeking cleanly behind top-left/top-right of dimensional cloud
                 drawSun(canvas, ox + s * 0.36f, oy + s * 0.38f, s * 0.22f, false);
-                drawCloud(canvas, ox + s * 0.54f, oy + s * 0.62f, s * 0.42f, false);
+                drawCloud(canvas, ox + s * 0.54f, oy + s * 0.62f, s * 0.42f, mainCloudShader);
                 return;
             }
 
-            // Back secondary shaded cloud for overcast / rain / storm depth
-            drawCloud(canvas, ox + s * 0.38f, oy + s * 0.44f, s * 0.30f, true);
-            drawCloud(canvas, ox + s * 0.53f, oy + s * 0.54f, s * 0.42f, isStorm);
+            drawCloud(canvas, ox + s * 0.38f, oy + s * 0.44f, s * 0.30f, backCloudShader);
+            drawCloud(canvas, ox + s * 0.53f, oy + s * 0.54f, s * 0.42f, mainCloudShader);
 
             if (isRain) {
                 strokePaint.setColor(0xFF7DD3FC);
@@ -824,12 +901,7 @@ public final class WeatherWidgetHelper {
 
         private void drawSun(Canvas canvas, float cx, float cy, float r, boolean drawRays) {
             paint.setAlpha(255);
-            // Soft warm halo glow
-            paint.setShader(new RadialGradient(
-                    cx, cy, r * 1.85f,
-                    new int[]{0x99FDE047, 0x3CF59E0B, 0x00F59E0B},
-                    new float[]{0f, 0.55f, 1f},
-                    Shader.TileMode.CLAMP));
+            paint.setShader(sunHaloShader);
             canvas.drawCircle(cx, cy, r * 1.85f, paint);
 
             if (drawRays) {
@@ -845,36 +917,24 @@ public final class WeatherWidgetHelper {
             }
 
             paint.setAlpha(255);
-            paint.setShader(new LinearGradient(
-                    cx - r, cy - r, cx + r, cy + r,
-                    0xFFFFEE77, 0xFFF59E0B, Shader.TileMode.CLAMP));
+            paint.setShader(sunDiskShader);
             canvas.drawCircle(cx, cy, r, paint);
         }
 
-        private void drawCloud(Canvas canvas, float cx, float cy, float halfW, boolean darker) {
-            float top = cy - halfW * 0.68f;
+        private void drawCloud(Canvas canvas, float cx, float cy, float halfW, Shader cloudShader) {
             float bot = cy + halfW * 0.36f;
 
-            int cTop = darker ? 0xFFDCE4EE : 0xFFFFFFFF;
-            int cBot = darker ? 0xFF94A3B8 : 0xFFD0DCEB;
-
-            // Subtle soft shadow underneath cloud
             paint.setShader(null);
             paint.setColor(0x36000000);
             oval.set(cx - halfW * 0.90f, bot - halfW * 0.10f, cx + halfW * 0.90f, bot + halfW * 0.20f);
             canvas.drawOval(oval, paint);
 
-            // Reset alpha to full 255 before shader draw so cloud renders crisp bright white!
             paint.setAlpha(255);
-            paint.setShader(new LinearGradient(cx, top, cx, bot, cTop, cBot, Shader.TileMode.CLAMP));
-            // Base rounded pill
+            paint.setShader(cloudShader);
             oval.set(cx - halfW, cy - halfW * 0.16f, cx + halfW, bot);
             canvas.drawRoundRect(oval, halfW * 0.28f, halfW * 0.28f, paint);
-            // Main center-left dome
             canvas.drawCircle(cx - halfW * 0.18f, cy - halfW * 0.22f, halfW * 0.48f, paint);
-            // Secondary right puff
             canvas.drawCircle(cx + halfW * 0.36f, cy - halfW * 0.04f, halfW * 0.38f, paint);
-            // Left shoulder puff
             canvas.drawCircle(cx - halfW * 0.56f, cy + halfW * 0.04f, halfW * 0.32f, paint);
         }
     }

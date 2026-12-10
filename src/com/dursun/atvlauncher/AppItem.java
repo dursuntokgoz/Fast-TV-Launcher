@@ -12,6 +12,12 @@ public class AppItem {
     public final boolean isLeanback;
     public boolean isFavorite;
 
+    // v6.0 per-app customization & smart category fields
+    public String displayLabel;
+    public Drawable customBanner;
+    public int customColorPreset;
+    public int category;
+
     public AppItem(
             String packageName,
             String label,
@@ -20,6 +26,22 @@ public class AppItem {
             Drawable icon,
             boolean isLeanback,
             boolean isFavorite) {
+        this(packageName, label, launchIntent, banner, icon, isLeanback, isFavorite,
+                label, null, -1, CategoryManager.CAT_TOOLS);
+    }
+
+    public AppItem(
+            String packageName,
+            String label,
+            Intent launchIntent,
+            Drawable banner,
+            Drawable icon,
+            boolean isLeanback,
+            boolean isFavorite,
+            String displayLabel,
+            Drawable customBanner,
+            int customColorPreset,
+            int category) {
         this.packageName = packageName;
         this.label = label;
         this.launchIntent = launchIntent;
@@ -27,5 +49,13 @@ public class AppItem {
         this.icon = icon;
         this.isLeanback = isLeanback;
         this.isFavorite = isFavorite;
+        this.displayLabel = (displayLabel != null && !displayLabel.trim().isEmpty()) ? displayLabel.trim() : label;
+        this.customBanner = customBanner;
+        this.customColorPreset = customColorPreset;
+        this.category = category;
+    }
+
+    public String getDisplayLabel() {
+        return (displayLabel != null && !displayLabel.isEmpty()) ? displayLabel : label;
     }
 }

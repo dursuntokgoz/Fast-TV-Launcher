@@ -150,16 +150,43 @@ public final class WallpaperManagerHelper {
             View wallpaperScrim,
             AppRepository repository,
             UiPreferences uiPrefs) {
+        applyBackground(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim,
+                repository, uiPrefs, null);
+    }
+
+    public static void applyBackground(
+            final FrameLayout rootFrame,
+            final ImageView wallpaperView,
+            final ImageView blurredWallpaperView,
+            final View wallpaperScrim,
+            AppRepository repository,
+            UiPreferences uiPrefs,
+            final Runnable onBlurReady) {
 
         wallpaperScrim.setBackground(new CinematicScrimDrawable(uiPrefs.getScrimAlphaMultiplier()));
+
+        final Runnable blurCallback = new Runnable() {
+            @Override
+            public void run() {
+                if (blurredWallpaperView != null) {
+                    Bitmap blurred = WallpaperBlurEngine.getBlurredBitmap();
+                    if (blurred != null && !blurred.isRecycled()) {
+                        blurredWallpaperView.setImageBitmap(blurred);
+                    }
+                }
+                if (onBlurReady != null) {
+                    onBlurReady.run();
+                }
+            }
+        };
 
         // 1. User-picked wallpaper stored in private filesDir
         File savedUserWp = uiPrefs.getCustomWallpaperFile();
         if (uiPrefs.isCustomWallpaperEnabled() && savedUserWp.exists() && savedUserWp.canRead()) {
             Bitmap bmp = decodeScaledFile(savedUserWp.getAbsolutePath());
             if (bmp != null) {
-                WallpaperBlurEngine.prepareFromFile(savedUserWp.getAbsolutePath());
                 bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, bmp, 0);
+                WallpaperBlurEngine.prepareFromFileAsync(savedUserWp.getAbsolutePath(), blurCallback);
                 return;
             }
         }
@@ -173,8 +200,8 @@ public final class WallpaperManagerHelper {
         if (uiPrefs.isCustomWallpaperEnabled() && legacy != null && legacy.canRead()) {
             Bitmap bmp = decodeScaledFile(legacy.getAbsolutePath());
             if (bmp != null) {
-                WallpaperBlurEngine.prepareFromFile(legacy.getAbsolutePath());
                 bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, bmp, 0);
+                WallpaperBlurEngine.prepareFromFileAsync(legacy.getAbsolutePath(), blurCallback);
                 return;
             }
         }
@@ -184,8 +211,8 @@ public final class WallpaperManagerHelper {
         if (idx < 0 || idx >= THEME_NAMES.length) idx = 0;
 
         if (WALLPAPER_RES[idx] != 0) {
-            WallpaperBlurEngine.prepareFromResource(rootFrame.getContext(), WALLPAPER_RES[idx]);
             bindImageLayers(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, null, WALLPAPER_RES[idx]);
+            WallpaperBlurEngine.prepareFromResourceAsync(rootFrame.getContext(), WALLPAPER_RES[idx], blurCallback);
         } else {
             WallpaperBlurEngine.clear();
             wallpaperView.setVisibility(View.GONE);
@@ -198,6 +225,9 @@ public final class WallpaperManagerHelper {
                     GradientDrawable.Orientation.TL_BR,
                     SOLID_THEMES[idx]);
             rootFrame.setBackground(bg);
+            if (onBlurReady != null) {
+                onBlurReady.run();
+            }
         }
     }
 
@@ -445,7 +475,7 @@ public final class WallpaperManagerHelper {
     }
 
     @SuppressWarnings("deprecation")
-    private static List<File> scanLocalImages() {
+    public static List<File> scanLocalImages() {
         List<File> results = new ArrayList<>();
         List<File> roots = new ArrayList<>();
         roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS));

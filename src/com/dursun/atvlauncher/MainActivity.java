@@ -39,6 +39,7 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -59,13 +60,17 @@ public class MainActivity extends Activity implements
     }
 
     private enum AllAppsFilter {
-        ALL, FAVORITES, MEDIA
+        ALL, FAVORITES, MEDIA, GAMES, TOOLS
     }
 
     private AppRepository repository;
     private UiPreferences uiPrefs;
+    private TileCustomizationStore tileCustomStore;
+    private CategoryManager categoryManager;
     private AppWidgetContainer widgetContainer;
     private SettingsDrawer settingsDrawer;
+    private String pendingBannerPkg = null;
+    private Intent pendingShowcaseIntent = null;
 
     private FrameLayout rootFrame;
     private ImageView wallpaperView;
@@ -97,6 +102,8 @@ public class MainActivity extends Activity implements
     private LinearLayout moveModeBanner;
     private View moveDotIndicator;
     private TextView moveHudTextView;
+    private ImageView usbIconView;
+    private ImageView btIconView;
     private ImageView netIconView;
     private View topRightDivider;
     private LinearLayout compactClockBox;
@@ -125,7 +132,15 @@ public class MainActivity extends Activity implements
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            reloadAll(false);
+            AsyncAppLoader.clearDrawableCache();
+            reloadAllAsync(false);
+        }
+    };
+
+    private final BroadcastReceiver mediaReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            updateHardwareStatusIcons();
         }
     };
 
@@ -146,17 +161,25 @@ public class MainActivity extends Activity implements
 
         repository = new AppRepository(this);
         uiPrefs = new UiPreferences(this);
+        tileCustomStore = new TileCustomizationStore(this);
+        categoryManager = new CategoryManager(this);
         widgetContainer = new AppWidgetContainer(this, repository);
+
+        AsyncAppLoader.hydrateColorCacheIfNeeded(this);
 
         buildUi();
         settingsDrawer = new SettingsDrawer(
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
 
-        reloadAll(false);
-        if (!handleShowcaseExtras(getIntent())) {
-            setStage(false, false);
-        }
+        pendingShowcaseIntent = getIntent();
+        reloadAllAsync(false);
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        AsyncAppLoader.trimMemory(level);
     }
 
     @Override
@@ -207,6 +230,28 @@ public class MainActivity extends Activity implements
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == TileCustomizationStore.REQ_PICK_TILE_BANNER) {
+            String targetPkg = pendingBannerPkg;
+            pendingBannerPkg = null;
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null && targetPkg != null) {
+                if (tileCustomStore.saveCustomBannerFromUri(this, targetPkg, data.getData())) {
+                    Toast.makeText(this, "Özel 16:9 banner uygulandı", Toast.LENGTH_SHORT).show();
+                    reloadAll(false);
+                } else {
+                    Toast.makeText(this, "Banner görseli yüklenemedi", Toast.LENGTH_SHORT).show();
+                }
+            }
+            return;
+        }
+        if (BackupRestoreManager.handleActivityResult(this, requestCode, resultCode, data, tileCustomStore,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        applyAfterBackupRestore();
+                    }
+                })) {
+            return;
+        }
         if (WallpaperManagerHelper.handleActivityResult(this, requestCode, resultCode, data, uiPrefs)) {
             applyBackground();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
@@ -286,7 +331,7 @@ public class MainActivity extends Activity implements
             }
             clearSearchQueryQuietly();
             currentFilter = AllAppsFilter.ALL;
-            if (cachedAppsMap == null) cachedAppsMap = repository.loadAllAppsMap();
+            if (cachedAppsMap == null) cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
             String demoPkg = null;
             List<AppItem> visible = repository.getOrderedVisibleApps(cachedAppsMap);
             for (AppItem a : visible) {
@@ -386,6 +431,7 @@ public class MainActivity extends Activity implements
     protected void onResume() {
         super.onResume();
         updateNetworkStatus();
+        updateHardwareStatusIcons();
         applyBackground();
         updateTopClockVisibility();
         updateCompactDateText();
@@ -404,6 +450,13 @@ public class MainActivity extends Activity implements
         timeFilter.addAction(Intent.ACTION_TIME_TICK);
         timeFilter.addAction(Intent.ACTION_DATE_CHANGED);
         registerReceiver(timeTickReceiver, timeFilter);
+
+        IntentFilter mediaFilter = new IntentFilter();
+        mediaFilter.addAction(Intent.ACTION_MEDIA_MOUNTED);
+        mediaFilter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
+        mediaFilter.addAction(Intent.ACTION_MEDIA_EJECT);
+        mediaFilter.addDataScheme("file");
+        registerReceiver(mediaReceiver, mediaFilter);
     }
 
     @Override
@@ -411,6 +464,7 @@ public class MainActivity extends Activity implements
         super.onPause();
         try { unregisterReceiver(packageReceiver); } catch (IllegalArgumentException ignored) {}
         try { unregisterReceiver(timeTickReceiver); } catch (IllegalArgumentException ignored) {}
+        try { unregisterReceiver(mediaReceiver); } catch (IllegalArgumentException ignored) {}
     }
 
     @Override
@@ -418,6 +472,29 @@ public class MainActivity extends Activity implements
         if (AssistantHelper.isAssistantKey(keyCode)) {
             AssistantHelper.launchAssistant(this);
             return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_SETTINGS
+                || (keyCode == KeyEvent.KEYCODE_MENU
+                && moveZone == MoveZone.NONE
+                && (settingsDrawer == null || !settingsDrawer.isOpen()))) {
+            openSettingsWithOptionalPin();
+            return true;
+        }
+        if (isAllAppsOpen
+                && moveZone == MoveZone.NONE
+                && (settingsDrawer == null || !settingsDrawer.isOpen())
+                && allAppsSearchInput != null
+                && !allAppsSearchInput.hasFocus()) {
+            if (keyCode == KeyEvent.KEYCODE_PROG_BLUE) {
+                allAppsSearchInput.requestFocus();
+                return true;
+            }
+            if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
+                char ch = (char) ('a' + (keyCode - KeyEvent.KEYCODE_A));
+                allAppsSearchInput.requestFocus();
+                allAppsSearchInput.append(String.valueOf(ch));
+                return true;
+            }
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -731,7 +808,7 @@ public class MainActivity extends Activity implements
                     if (settingsDrawer.isOpen()) {
                         settingsDrawer.close();
                     } else {
-                        settingsDrawer.open(true);
+                        openSettingsWithOptionalPin();
                     }
                 }
             }
@@ -778,7 +855,7 @@ public class MainActivity extends Activity implements
         centerBannerSlot.addView(moveModeBanner);
         topBar.addView(centerBannerSlot);
 
-        // Right borderless status cluster: [Wi-Fi] | 13:06  PERŞEMBE / 10 ARALIK 2026
+        // Right borderless status cluster: [USB] [BT] [Wi-Fi] | 13:06  PERŞEMBE / 10 ARALIK 2026
         LinearLayout rightInfo = new LinearLayout(this);
         rightInfo.setOrientation(LinearLayout.HORIZONTAL);
         rightInfo.setGravity(Gravity.CENTER_VERTICAL);
@@ -786,6 +863,27 @@ public class MainActivity extends Activity implements
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.rightMargin = Math.round(6 * density);
         rightInfo.setLayoutParams(rlp);
+
+        int hwIconSize = Math.round(16 * density);
+        usbIconView = new ImageView(this);
+        LinearLayout.LayoutParams usbp = new LinearLayout.LayoutParams(hwIconSize, hwIconSize);
+        usbp.rightMargin = Math.round(9 * density);
+        usbIconView.setLayoutParams(usbp);
+        usbIconView.setImageResource(R.drawable.ic_usb);
+        usbIconView.setColorFilter(0xE0FFFFFF);
+        usbIconView.setAlpha(0.85f);
+        usbIconView.setVisibility(View.GONE);
+        rightInfo.addView(usbIconView);
+
+        btIconView = new ImageView(this);
+        LinearLayout.LayoutParams btp = new LinearLayout.LayoutParams(hwIconSize, hwIconSize);
+        btp.rightMargin = Math.round(9 * density);
+        btIconView.setLayoutParams(btp);
+        btIconView.setImageResource(R.drawable.ic_bluetooth);
+        btIconView.setColorFilter(0xE0FFFFFF);
+        btIconView.setAlpha(0.85f);
+        btIconView.setVisibility(View.GONE);
+        rightInfo.addView(btIconView);
 
         netIconView = new ImageView(this);
         int netSize = Math.round(17 * density);
@@ -1124,12 +1222,23 @@ public class MainActivity extends Activity implements
         View allChip = createFilterChip("Tümü", AllAppsFilter.ALL, density);
         View favChip = createFilterChip("Favoriler", AllAppsFilter.FAVORITES, density);
         View mediaChip = createFilterChip("Medya & TV", AllAppsFilter.MEDIA, density);
+        View gamesChip = createFilterChip("Oyunlar", AllAppsFilter.GAMES, density);
+        View toolsChip = createFilterChip("Araçlar", AllAppsFilter.TOOLS, density);
         allAppsFilterStrip.addView(allChip);
         allAppsFilterStrip.addView(favChip);
         allAppsFilterStrip.addView(mediaChip);
+        allAppsFilterStrip.addView(gamesChip);
+        allAppsFilterStrip.addView(toolsChip);
         if (focusActiveChip) {
-            View activeView = (currentFilter == AllAppsFilter.FAVORITES) ? favChip
-                    : (currentFilter == AllAppsFilter.MEDIA ? mediaChip : allChip);
+            View activeView;
+            switch (currentFilter) {
+                case FAVORITES: activeView = favChip; break;
+                case MEDIA: activeView = mediaChip; break;
+                case GAMES: activeView = gamesChip; break;
+                case TOOLS: activeView = toolsChip; break;
+                case ALL:
+                default: activeView = allChip; break;
+            }
             activeView.requestFocus();
         }
     }
@@ -1243,13 +1352,30 @@ public class MainActivity extends Activity implements
 
     private void applyBackground() {
         WallpaperManagerHelper.applyBackground(
-                rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, repository, uiPrefs);
+                rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, repository, uiPrefs,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        updateStageBackdropBlur(false);
+                        if (homeDockContainer != null) homeDockContainer.invalidate();
+                        if (settingsDrawer != null) settingsDrawer.invalidateGlass();
+                    }
+                });
         if (ambientAuraDrawable != null) {
             ambientAuraDrawable.setEnabled(uiPrefs.isAmbientAuraEnabled());
         }
         updateStageBackdropBlur(false);
         if (homeDockContainer != null) homeDockContainer.invalidate();
         if (settingsDrawer != null) settingsDrawer.invalidateGlass();
+    }
+
+    private void updateHardwareStatusIcons() {
+        if (usbIconView != null) {
+            usbIconView.setVisibility(SystemStatusHelper.isUsbStorageMounted() ? View.VISIBLE : View.GONE);
+        }
+        if (btIconView != null) {
+            btIconView.setVisibility(SystemStatusHelper.isBluetoothConnected(this) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void updateTopClockVisibility() {
@@ -1295,11 +1421,33 @@ public class MainActivity extends Activity implements
     }
 
     private void reloadAll(boolean preserveMoveFocus) {
-        cachedAppsMap = repository.loadAllAppsMap();
+        cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         updateMoveDotColor();
         updateTopBarTypography();
         reloadWidgets();
         reloadAppsGrid(preserveMoveFocus);
+    }
+
+    private void reloadAllAsync(final boolean preserveMoveFocus) {
+        AsyncAppLoader.loadAsync(this, repository, tileCustomStore, new AsyncAppLoader.LoadCallback() {
+            @Override
+            public void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed) {
+                if (isFinishing() || isDestroyed()) return;
+                cachedAppsMap = appsMap;
+                updateMoveDotColor();
+                updateTopBarTypography();
+                reloadWidgets();
+                reloadAppsGrid(preserveMoveFocus);
+
+                if (pendingShowcaseIntent != null) {
+                    Intent pending = pendingShowcaseIntent;
+                    pendingShowcaseIntent = null;
+                    if (!handleShowcaseExtras(pending)) {
+                        setStage(false, false);
+                    }
+                }
+            }
+        });
     }
 
     private void reloadWidgets() {
@@ -1309,7 +1457,7 @@ public class MainActivity extends Activity implements
 
         float density = getResources().getDisplayMetrics().density;
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
 
         if (repository.isSysInfoWidgetEnabled()) {
@@ -1364,9 +1512,13 @@ public class MainActivity extends Activity implements
         firstHomeFocusTarget = null;
 
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         List<AppItem> favorites = repository.getFavorites(cachedAppsMap);
+        List<AppItem> secondSectionApps = categoryManager.getSecondSectionApps(
+                cachedAppsMap, repository.getHiddenPackages());
+        String secondSectionTitle = categoryManager.getSecondSectionHeaderTitle();
+        boolean hasSecondSection = (secondSectionTitle != null && !secondSectionApps.isEmpty());
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float density = dm.density;
@@ -1377,7 +1529,10 @@ public class MainActivity extends Activity implements
         float aspectRatio = uiPrefs.getAspectRatio();
 
         // Stage 1: Borderless crisp Favorites grid (or optional Frosted Glass Dock)
-        addSectionHeader(homeDockContainer, "Favoriler", null, density);
+        String primaryTitle = categoryManager.getPrimaryTitleText();
+        if (primaryTitle != null) {
+            addSectionHeader(homeDockContainer, primaryTitle, null, density);
+        }
 
         boolean useGlassDock = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
         int dockPadH = useGlassDock ? Math.round(8 * density) : 0;
@@ -1427,6 +1582,9 @@ public class MainActivity extends Activity implements
         }
         if (repository.getSavedAppWidgetId() != -1) {
             extraEstPx += Math.round(146 * density);
+        }
+        if (hasSecondSection) {
+            extraEstPx += Math.round(118 * density);
         }
         int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
         int availableFavPx = Math.max(
@@ -1494,6 +1652,17 @@ public class MainActivity extends Activity implements
                 firstHomeFocusTarget.setFocusedByDefault(true);
             }
         }
+
+        // Optional 2nd Home Section (default OFF so v5.0 clean layout is 100% preserved)
+        if (hasSecondSection) {
+            addSectionHeader(homeDockContainer, secondSectionTitle, null, density);
+            int maxSecItems = Math.min(favCols, secondSectionApps.size());
+            List<AppItem> secRowItems = secondSectionApps.subList(0, maxSecItems);
+            int secTileH = Math.min(favTileH, Math.round(84 * density));
+            int secTileW = isSquareAspect ? Math.min(favTileW, Math.round(secTileH / aspectRatio)) : favTileW;
+            addAppRows(homeDockContainer, secRowItems, favCols, secTileW, secTileH,
+                    MoveZone.NONE, true, isSquareAspect, density);
+        }
         rebuildFilterChips(density, false);
         rebuildAllAppsGridOnly(preserveMoveFocus);
 
@@ -1544,7 +1713,7 @@ public class MainActivity extends Activity implements
         firstDrawerFocusTarget = null;
 
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         boolean showHidden = uiPrefs.isShowHiddenApps();
         List<AppItem> drawerApps = repository.getOrderedAppsForDrawer(cachedAppsMap, showHidden);
@@ -1557,8 +1726,15 @@ public class MainActivity extends Activity implements
         int totalMarginPerCard = Math.round(12 * density);
         float aspectRatio = uiPrefs.getAspectRatio();
 
-        String headerLabel = currentFilter == AllAppsFilter.FAVORITES ? "Favoriler"
-                : (currentFilter == AllAppsFilter.MEDIA ? "Medya & TV" : "Uygulamalar");
+        String headerLabel;
+        switch (currentFilter) {
+            case FAVORITES: headerLabel = "Favoriler"; break;
+            case MEDIA: headerLabel = "Medya & TV"; break;
+            case GAMES: headerLabel = "Oyunlar"; break;
+            case TOOLS: headerLabel = "Araçlar"; break;
+            case ALL:
+            default: headerLabel = "Uygulamalar"; break;
+        }
         if (allAppsTitleTv != null) {
             String suffix = "  ·  " + displayApps.size();
             SpannableString span = new SpannableString(headerLabel + suffix);
@@ -1679,16 +1855,22 @@ public class MainActivity extends Activity implements
             if (currentFilter == AllAppsFilter.FAVORITES) {
                 catOk = item.isFavorite;
             } else if (currentFilter == AllAppsFilter.MEDIA) {
-                catOk = AppRepository.isMediaOrTvPackage(item.packageName);
+                catOk = (item.category == CategoryManager.CAT_MEDIA)
+                        || AppRepository.isMediaOrTvPackage(item.packageName);
+            } else if (currentFilter == AllAppsFilter.GAMES) {
+                catOk = (item.category == CategoryManager.CAT_GAMES);
+            } else if (currentFilter == AllAppsFilter.TOOLS) {
+                catOk = (item.category == CategoryManager.CAT_TOOLS);
             } else {
                 catOk = true;
             }
             if (!catOk) continue;
 
             if (!normQuery.isEmpty()) {
+                String disp = item.getDisplayLabel().toLowerCase(TR_LOCALE);
                 String lbl = item.label != null ? item.label.toLowerCase(TR_LOCALE) : "";
                 String pkg = item.packageName != null ? item.packageName.toLowerCase(Locale.US) : "";
-                if (!lbl.contains(normQuery) && !pkg.contains(normQuery)) {
+                if (!disp.contains(normQuery) && !lbl.contains(normQuery) && !pkg.contains(normQuery)) {
                     continue;
                 }
             }
@@ -1908,7 +2090,7 @@ public class MainActivity extends Activity implements
         try {
             startActivity(item.launchIntent);
         } catch (Exception e) {
-            Toast.makeText(this, item.label + " açılamadı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, item.getDisplayLabel() + " açılamadı", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1968,9 +2150,17 @@ public class MainActivity extends Activity implements
                     repository.hidePackage(item.packageName);
                     item.isFavorite = false;
                     Toast.makeText(MainActivity.this,
-                            item.label + " gizlendi (Ayarlar → Gizli Uygulamaları Göster)",
+                            item.getDisplayLabel() + " gizlendi (Ayarlar → Gizli Uygulamaları Göster)",
                             Toast.LENGTH_SHORT).show();
                     refreshAfterAppMutation(null);
+                }
+            });
+
+            options.add("Kartı Özelleştir");
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    showTileCustomizationDialog(item);
                 }
             });
         }
@@ -2005,13 +2195,141 @@ public class MainActivity extends Activity implements
 
         TvDialogHelper.showListDialog(
                 this,
-                item.label,
+                item.getDisplayLabel(),
                 isHidden ? "Gizli Uygulama · " + item.packageName : item.packageName,
                 options,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
                     public void onSelect(int index) {
                         actions.get(index).run();
+                    }
+                });
+    }
+
+    private void showTileCustomizationDialog(final AppItem item) {
+        List<String> opts = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+
+        opts.add("Uygulama Adını Değiştir");
+        acts.add(new Runnable() {
+            @Override
+            public void run() {
+                TvDialogHelper.showInputDialog(
+                        MainActivity.this,
+                        "Uygulama Adını Değiştir",
+                        "Yeni kart adını yazın...",
+                        item.getDisplayLabel(),
+                        "Kaydet",
+                        new TvDialogHelper.OnTextSubmitted() {
+                            @Override
+                            public void onSubmit(String text) {
+                                tileCustomStore.setCustomLabel(item.packageName, text);
+                                item.displayLabel = text;
+                                Toast.makeText(MainActivity.this, "Kart adı güncellendi: " + text, Toast.LENGTH_SHORT).show();
+                                refreshAfterAppMutation(item.packageName);
+                            }
+                        });
+            }
+        });
+
+        opts.add("Kart Rengini Seç");
+        acts.add(new Runnable() {
+            @Override
+            public void run() {
+                int currentPreset = tileCustomStore.getCustomColorPreset(item.packageName);
+                List<String> colors = new ArrayList<>();
+                colors.add((currentPreset < 0 ? "✓  " : "") + "Otomatik (Uygulama Rengi)");
+                for (int i = 0; i < TileCustomizationStore.COLOR_PRESET_NAMES.length; i++) {
+                    colors.add((currentPreset == i ? "✓  " : "") + TileCustomizationStore.COLOR_PRESET_NAMES[i]);
+                }
+                TvDialogHelper.showListDialog(
+                        MainActivity.this,
+                        "Kart Rengi",
+                        item.getDisplayLabel(),
+                        colors,
+                        new TvDialogHelper.OnItemSelected() {
+                            @Override
+                            public void onSelect(int which) {
+                                int chosen = which - 1;
+                                tileCustomStore.setCustomColorPreset(item.packageName, chosen);
+                                item.customColorPreset = chosen;
+                                Toast.makeText(MainActivity.this, "Kart rengi güncellendi", Toast.LENGTH_SHORT).show();
+                                refreshAfterAppMutation(item.packageName);
+                            }
+                        });
+            }
+        });
+
+        opts.add("Özel 16:9 Banner Seç (Galeri)");
+        acts.add(new Runnable() {
+            @Override
+            public void run() {
+                pendingBannerPkg = item.packageName;
+                TileCustomizationStore.openSystemBannerPicker(MainActivity.this);
+            }
+        });
+
+        opts.add("Özel 16:9 Banner Seç (TV & USB)");
+        acts.add(new Runnable() {
+            @Override
+            public void run() {
+                final List<File> found = WallpaperManagerHelper.scanLocalImages();
+                if (found.isEmpty()) {
+                    Toast.makeText(MainActivity.this,
+                            "Download / Pictures / USB içinde görsel (.jpg/.png) bulunamadı",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                List<String> labels = new ArrayList<>();
+                for (File f : found) {
+                    String parent = f.getParentFile() != null ? f.getParentFile().getName() : "";
+                    labels.add(f.getName() + "  (" + parent + ")");
+                }
+                TvDialogHelper.showListDialog(
+                        MainActivity.this,
+                        "Özel 16:9 Banner Seç",
+                        found.size() + " görsel bulundu",
+                        labels,
+                        new TvDialogHelper.OnItemSelected() {
+                            @Override
+                            public void onSelect(int idx) {
+                                File selected = found.get(idx);
+                                if (tileCustomStore.saveCustomBannerFromFile(item.packageName, selected)) {
+                                    item.customBanner = tileCustomStore.loadCustomBanner(MainActivity.this, item.packageName);
+                                    Toast.makeText(MainActivity.this, "Özel 16:9 banner uygulandı", Toast.LENGTH_SHORT).show();
+                                    refreshAfterAppMutation(item.packageName);
+                                } else {
+                                    Toast.makeText(MainActivity.this, "Görsel okunamadı", Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        });
+            }
+        });
+
+        if (tileCustomStore.hasCustomization(this, item.packageName)) {
+            opts.add("Kart Görünümünü Sıfırla");
+            acts.add(new Runnable() {
+                @Override
+                public void run() {
+                    tileCustomStore.resetCustomization(MainActivity.this, item.packageName);
+                    item.displayLabel = item.label;
+                    item.customColorPreset = -1;
+                    item.customBanner = null;
+                    Toast.makeText(MainActivity.this, "Kart görünümü sıfırlandı", Toast.LENGTH_SHORT).show();
+                    refreshAfterAppMutation(item.packageName);
+                }
+            });
+        }
+
+        TvDialogHelper.showListDialog(
+                this,
+                "Kartı Özelleştir",
+                item.getDisplayLabel() + " · " + item.packageName,
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int which) {
+                        acts.get(which).run();
                     }
                 });
     }
@@ -2136,8 +2454,143 @@ public class MainActivity extends Activity implements
     }
 
     @Override
+    public void onOpenCustomGroupPicker() {
+        openCustomGroupPicker();
+    }
+
+    @Override
     public void onOpenHiddenApps() {
         showHiddenAppsDialog();
+    }
+
+    @Override
+    public void onBoostMemory() {
+        SystemStatusHelper.BoostResult res = SystemStatusHelper.boostMemory(this);
+        Toast.makeText(this, res.formatTurkishMessage(), Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    public void onOpenBackupRestore() {
+        List<String> opts = new ArrayList<>();
+        opts.add("Yedekle (Yerel JSON Dosyası)");
+        opts.add("Geri Yükle (Yerel JSON Yedeği)");
+        opts.add("Farklı Konuma Dışa Aktar (USB / Dosya)");
+        opts.add("Dosyadan İçe Aktar (JSON Seç)");
+
+        File existing = BackupRestoreManager.findLatestLocalBackup(this);
+        String sub = existing != null
+                ? ("Mevcut yedek: " + existing.getName())
+                : "Favoriler, gizliler, özel kartlar ve görünüm";
+
+        TvDialogHelper.showListDialog(
+                this,
+                "Ayarları Yedekle / Geri Yükle",
+                sub,
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int which) {
+                        if (which == 0) {
+                            File saved = BackupRestoreManager.exportBackupToDefaultFile(
+                                    MainActivity.this, tileCustomStore);
+                            if (saved != null) {
+                                Toast.makeText(MainActivity.this,
+                                        "Yedek kaydedildi: " + saved.getName(),
+                                        Toast.LENGTH_LONG).show();
+                            } else {
+                                Toast.makeText(MainActivity.this,
+                                        "Yedek kaydedilemedi", Toast.LENGTH_SHORT).show();
+                            }
+                        } else if (which == 1) {
+                            if (BackupRestoreManager.importBackupFromLocalFile(
+                                    MainActivity.this, tileCustomStore)) {
+                                Toast.makeText(MainActivity.this,
+                                        "Yedek başarıyla geri yüklendi",
+                                        Toast.LENGTH_LONG).show();
+                                applyAfterBackupRestore();
+                            } else {
+                                Toast.makeText(MainActivity.this,
+                                        "Yerel yedek dosyası bulunamadı",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        } else if (which == 2) {
+                            BackupRestoreManager.openSafExportPicker(MainActivity.this);
+                        } else if (which == 3) {
+                            BackupRestoreManager.openSafImportPicker(MainActivity.this);
+                        }
+                    }
+                });
+    }
+
+    @Override
+    public void onConfigurePinLock() {
+        if (uiPrefs.isPinEnabled()) {
+            TvDialogHelper.showPinDialog(
+                    this,
+                    "Mevcut PIN'i Girin",
+                    "PIN kilidini kapatmak veya değiştirmek için",
+                    new TvDialogHelper.OnTextSubmitted() {
+                        @Override
+                        public void onSubmit(String entered) {
+                            if (entered.equals(uiPrefs.getPinCode())) {
+                                uiPrefs.setPinCode("");
+                                Toast.makeText(MainActivity.this, "PIN kilidi kapatıldı", Toast.LENGTH_SHORT).show();
+                                if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                                    settingsDrawer.refreshCurrentPage();
+                                }
+                            } else {
+                                Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+        } else {
+            TvDialogHelper.showPinDialog(
+                    this,
+                    "4 Haneli PIN Belirle",
+                    "Ayarlar ve gizli uygulamalar için kilit",
+                    new TvDialogHelper.OnTextSubmitted() {
+                        @Override
+                        public void onSubmit(String pin) {
+                            uiPrefs.setPinCode(pin);
+                            Toast.makeText(MainActivity.this, "4 haneli PIN kilidi etkinleştirildi", Toast.LENGTH_SHORT).show();
+                            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                                settingsDrawer.refreshCurrentPage();
+                            }
+                        }
+                    });
+        }
+    }
+
+    private void openSettingsWithOptionalPin() {
+        if (settingsDrawer == null) return;
+        if (!uiPrefs.isPinEnabled()) {
+            settingsDrawer.open(true);
+            return;
+        }
+        TvDialogHelper.showPinDialog(
+                this,
+                "PIN Kilidi",
+                "Özelleştir menüsünü açmak için 4 haneli PIN girin",
+                new TvDialogHelper.OnTextSubmitted() {
+                    @Override
+                    public void onSubmit(String entered) {
+                        if (entered.equals(uiPrefs.getPinCode())) {
+                            settingsDrawer.open(true);
+                        } else {
+                            Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    private void applyAfterBackupRestore() {
+        applyBackground();
+        updateTopClockVisibility();
+        updateTopBarTypography();
+        reloadAll(false);
+        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+            settingsDrawer.refreshCurrentPage();
+        }
     }
 
     @Override
@@ -2156,7 +2609,7 @@ public class MainActivity extends Activity implements
     @Override
     public int getInstalledHiddenCount() {
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         return repository.getHiddenCount(cachedAppsMap);
     }
@@ -2181,16 +2634,45 @@ public class MainActivity extends Activity implements
         }
     }
 
+    private void openCustomGroupPicker() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
+        final List<AppItem> all = repository.getVisibleApps(cachedAppsMap);
+        final List<String> currentGroup = categoryManager.getCustomGroupPackages();
+        List<String> labels = new ArrayList<>();
+        for (AppItem a : all) {
+            boolean selected = currentGroup.contains(a.packageName);
+            labels.add((selected ? "✓  " : "+  ") + a.getDisplayLabel());
+        }
+
+        TvDialogHelper.showListDialog(
+                this,
+                "Özel Grup Uygulamaları",
+                "2. Ana Ekran Bölümüne uygulama ekleyin veya çıkarın",
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        categoryManager.toggleCustomGroupPackage(all.get(index).packageName);
+                        reloadAppsGrid(false);
+                        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                            settingsDrawer.refreshCurrentPage();
+                        }
+                    }
+                });
+    }
+
     private void openOttChannelPicker() {
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         final List<AppItem> all = repository.getVisibleApps(cachedAppsMap);
         final List<String> currentOtt = repository.getOttChannelOrder();
         List<String> labels = new ArrayList<>();
         for (AppItem a : all) {
             boolean selected = currentOtt.contains(a.packageName);
-            labels.add((selected ? "✓  " : "+  ") + a.label);
+            labels.add((selected ? "✓  " : "+  ") + a.getDisplayLabel());
         }
 
         TvDialogHelper.showListDialog(
@@ -2209,7 +2691,7 @@ public class MainActivity extends Activity implements
 
     private void showHiddenAppsDialog() {
         if (cachedAppsMap == null) {
-            cachedAppsMap = repository.loadAllAppsMap();
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         final List<AppItem> hidden = repository.getHiddenAppItems(cachedAppsMap);
         if (hidden.isEmpty()) {
@@ -2218,7 +2700,7 @@ public class MainActivity extends Activity implements
         }
         List<String> names = new ArrayList<>();
         for (AppItem h : hidden) {
-            names.add(h.label + " (Gizliliği Kaldır)");
+            names.add(h.getDisplayLabel() + " (Gizliliği Kaldır)");
         }
         names.add("Tümünün Gizliliğini Kaldır");
 
