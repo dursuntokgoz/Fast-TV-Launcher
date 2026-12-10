@@ -738,6 +738,7 @@ adb shell input keyevent 4
 sleep 0.6
 
 # 13C: Custom 16:9 tile banner from local storage (TV & USB) + reset cleanup
+adb shell pm grant com.dursun.atvlauncher android.permission.READ_EXTERNAL_STORAGE 2>/dev/null || true
 adb push screenshots/stage1_home.png /sdcard/Download/test_banner.png >/dev/null
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 1.2

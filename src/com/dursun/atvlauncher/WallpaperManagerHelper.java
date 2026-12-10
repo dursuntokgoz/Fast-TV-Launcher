@@ -3,6 +3,7 @@ package com.dursun.atvlauncher;
 import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -109,7 +110,7 @@ public final class WallpaperManagerHelper {
             final UiPreferences uiPrefs,
             final Runnable onApplied) {
 
-        final List<File> found = scanLocalImages();
+        final List<File> found = scanLocalImages(activity);
         if (found.isEmpty()) {
             Toast.makeText(
                     activity,
@@ -474,13 +475,21 @@ public final class WallpaperManagerHelper {
         return inSample;
     }
 
-    @SuppressWarnings("deprecation")
     public static List<File> scanLocalImages() {
+        return scanLocalImages(null);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static List<File> scanLocalImages(Context ctx) {
         List<File> results = new ArrayList<>();
         List<File> roots = new ArrayList<>();
         roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS));
         roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES));
         roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM));
+        if (ctx != null) {
+            File extFiles = ctx.getExternalFilesDir(null);
+            if (extFiles != null) roots.add(extFiles);
+        }
 
         File storageDir = new File("/storage");
         File[] mounts = storageDir.listFiles();

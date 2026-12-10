@@ -2283,7 +2283,7 @@ public class MainActivity extends Activity implements
         acts.add(new Runnable() {
             @Override
             public void run() {
-                final List<File> found = WallpaperManagerHelper.scanLocalImages();
+                final List<File> found = WallpaperManagerHelper.scanLocalImages(MainActivity.this);
                 if (found.isEmpty()) {
                     Toast.makeText(MainActivity.this,
                             "Download / Pictures / USB içinde görsel (.jpg/.png) bulunamadı",
