@@ -30,7 +30,8 @@ public final class AsyncAppLoader {
         void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed);
     }
 
-    private static final String CACHE_FILE_NAME = "app_meta_cache.tsv";
+    private static final String CACHE_FILE_NAME = "app_meta_cache_v2.tsv";
+    private static final String LEGACY_CACHE_FILE_NAME = "app_meta_cache.tsv";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
@@ -48,6 +49,30 @@ public final class AsyncAppLoader {
         if (key != null && d != null) {
             DRAWABLE_CACHE.put(key, d);
         }
+    }
+
+    public static Drawable cloneDrawable(Context ctx, Drawable src) {
+        if (src == null) return null;
+        try {
+            Drawable.ConstantState cs = src.getConstantState();
+            if (cs != null) {
+                Drawable copy = (ctx != null)
+                        ? cs.newDrawable(ctx.getResources())
+                        : cs.newDrawable();
+                return copy.mutate();
+            }
+        } catch (Exception ignored) {}
+        try {
+            return src.mutate();
+        } catch (Exception ignored) {
+            return src;
+        }
+    }
+
+    public static void removeCachedPackage(String pkg) {
+        if (pkg == null) return;
+        DRAWABLE_CACHE.remove("b:" + pkg);
+        DRAWABLE_CACHE.remove("i:" + pkg);
     }
 
     public static void clearDrawableCache() {
@@ -68,6 +93,11 @@ public final class AsyncAppLoader {
     public static void hydrateColorCacheIfNeeded(Context ctx) {
         if (metaCacheHydrated || ctx == null) return;
         metaCacheHydrated = true;
+        File legacy = new File(ctx.getApplicationContext().getFilesDir(), LEGACY_CACHE_FILE_NAME);
+        if (legacy.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            legacy.delete();
+        }
         File f = new File(ctx.getApplicationContext().getFilesDir(), CACHE_FILE_NAME);
         if (!f.exists() || !f.canRead()) return;
 

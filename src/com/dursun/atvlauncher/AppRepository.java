@@ -1,8 +1,10 @@
 package com.dursun.atvlauncher;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
@@ -327,27 +329,47 @@ public class AppRepository {
         prefs.edit().putStringSet(KEY_HIDDEN, Collections.<String>emptySet()).apply();
     }
 
+    public void removePackageReferences(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        List<String> favs = getFavoriteOrder();
+        if (favs.remove(pkg)) {
+            saveCsv(KEY_FAVORITES, favs);
+        }
+        List<String> ott = getOttChannelOrder();
+        if (ott.remove(pkg)) {
+            saveCsv(KEY_OTT_ORDER, ott);
+        }
+        List<String> allOrder = parseCsv(KEY_ALL_APPS_ORDER);
+        if (allOrder.remove(pkg)) {
+            saveCsv(KEY_ALL_APPS_ORDER, allOrder);
+        }
+        Set<String> hidden = getHiddenPackages();
+        if (hidden.remove(pkg)) {
+            prefs.edit().putStringSet(KEY_HIDDEN, hidden).apply();
+        }
+    }
+
     public Map<String, AppItem> loadAllAppsMap() {
         return loadAllAppsMap(null);
     }
 
     public Map<String, AppItem> loadAllAppsMap(TileCustomizationStore customStore) {
-        Map<String, ResolveInfo> leanbackMap = new LinkedHashMap<>();
-        Map<String, ResolveInfo> standardMap = new LinkedHashMap<>();
+        Map<String, List<ResolveInfo>> leanbackMap = new LinkedHashMap<>();
+        Map<String, List<ResolveInfo>> standardMap = new LinkedHashMap<>();
 
         Intent leanbackIntent = new Intent(Intent.ACTION_MAIN);
         leanbackIntent.addCategory("android.intent.category.LEANBACK_LAUNCHER");
         for (ResolveInfo ri : pm.queryIntentActivities(leanbackIntent, 0)) {
-            if (ri.activityInfo != null) {
-                leanbackMap.put(ri.activityInfo.packageName, ri);
+            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                addResolveInfo(leanbackMap, ri.activityInfo.packageName, ri);
             }
         }
 
         Intent mainIntent = new Intent(Intent.ACTION_MAIN);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
-            if (ri.activityInfo != null) {
-                standardMap.put(ri.activityInfo.packageName, ri);
+            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                addResolveInfo(standardMap, ri.activityInfo.packageName, ri);
             }
         }
 
@@ -356,22 +378,32 @@ public class AppRepository {
         allPackages.addAll(standardMap.keySet());
         allPackages.remove(context.getPackageName());
 
+        Drawable defaultActivityIcon = null;
+        try {
+            defaultActivityIcon = pm.getDefaultActivityIcon();
+        } catch (Exception ignored) {}
+
         Map<String, AppItem> result = new HashMap<>();
         for (String pkg : allPackages) {
-            boolean isLeanback = leanbackMap.containsKey(pkg);
-            ResolveInfo ri = isLeanback ? leanbackMap.get(pkg) : standardMap.get(pkg);
+            List<ResolveInfo> lbList = leanbackMap.get(pkg);
+            List<ResolveInfo> stdList = standardMap.get(pkg);
+            boolean isLeanback = (lbList != null && !lbList.isEmpty());
+
+            Intent lbLaunch = null;
+            if (isLeanback) {
+                try { lbLaunch = pm.getLeanbackLaunchIntentForPackage(pkg); } catch (Exception ignored) {}
+            }
+            Intent stdLaunch = null;
+            try { stdLaunch = pm.getLaunchIntentForPackage(pkg); } catch (Exception ignored) {}
+
+            ResolveInfo leanbackRi = selectPrimaryResolveInfo(lbList, lbLaunch);
+            ResolveInfo standardRi = selectPrimaryResolveInfo(stdList, stdLaunch);
+            ResolveInfo ri = (leanbackRi != null) ? leanbackRi : standardRi;
             if (ri == null || ri.activityInfo == null) continue;
 
-            CharSequence labelCs = ri.loadLabel(pm);
-            String label = labelCs != null ? labelCs.toString() : pkg;
+            String label = resolveBestLabel(pm, pkg, ri, leanbackRi, standardRi);
 
-            Intent launch = null;
-            if (isLeanback) {
-                launch = pm.getLeanbackLaunchIntentForPackage(pkg);
-            }
-            if (launch == null) {
-                launch = pm.getLaunchIntentForPackage(pkg);
-            }
+            Intent launch = (lbLaunch != null) ? lbLaunch : stdLaunch;
             if (launch == null) {
                 launch = new Intent(Intent.ACTION_MAIN);
                 launch.setClassName(pkg, ri.activityInfo.name);
@@ -380,8 +412,7 @@ public class AppRepository {
 
             Drawable banner = AsyncAppLoader.getCachedDrawable("b:" + pkg);
             if (banner == null) {
-                banner = loadRectangularBanner(pm, pkg, ri,
-                        leanbackMap.get(pkg), standardMap.get(pkg));
+                banner = loadRectangularBanner(pm, pkg, ri, leanbackRi, standardRi);
                 if (banner != null) {
                     AsyncAppLoader.putCachedDrawable("b:" + pkg, banner);
                 }
@@ -389,12 +420,10 @@ public class AppRepository {
 
             Drawable icon = AsyncAppLoader.getCachedDrawable("i:" + pkg);
             if (icon == null) {
-                try {
-                    icon = ri.loadIcon(pm);
-                    if (icon != null) {
-                        AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
-                    }
-                } catch (Exception ignored) {}
+                icon = resolveBestIcon(pm, pkg, ri, leanbackRi, standardRi, defaultActivityIcon);
+                if (icon != null) {
+                    AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                }
             }
 
             String customLabel = (customStore != null) ? customStore.getCustomLabel(pkg) : null;
@@ -465,6 +494,221 @@ public class AppRepository {
         return result;
     }
 
+    private static void addResolveInfo(Map<String, List<ResolveInfo>> map, String pkg, ResolveInfo ri) {
+        List<ResolveInfo> list = map.get(pkg);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            map.put(pkg, list);
+        }
+        list.add(ri);
+    }
+
+    private static ResolveInfo selectPrimaryResolveInfo(List<ResolveInfo> list, Intent preferredLaunch) {
+        if (list == null || list.isEmpty()) return null;
+        if (list.size() == 1) return list.get(0);
+
+        if (preferredLaunch != null) {
+            ComponentName comp = preferredLaunch.getComponent();
+            if (comp != null && comp.getClassName() != null) {
+                String targetClass = comp.getClassName();
+                for (ResolveInfo ri : list) {
+                    if (ri != null && ri.activityInfo != null && targetClass.equals(ri.activityInfo.name)) {
+                        return ri;
+                    }
+                }
+            }
+        }
+
+        ResolveInfo best = list.get(0);
+        int bestScore = Integer.MIN_VALUE;
+        for (ResolveInfo ri : list) {
+            if (ri == null || ri.activityInfo == null) continue;
+            int score = 0;
+            if (ri.activityInfo.banner != 0) score += 4;
+            if (ri.activityInfo.labelRes != 0) score += 2;
+            if (ri.activityInfo.icon != 0) score += 2;
+            String actName = ri.activityInfo.name;
+            if (actName != null && (actName.endsWith("MainActivity")
+                    || actName.endsWith("LauncherActivity")
+                    || actName.endsWith("HomeActivity"))) {
+                score += 1;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = ri;
+            }
+        }
+        return best;
+    }
+
+    private static String resolveBestLabel(
+            PackageManager pm,
+            String pkg,
+            ResolveInfo primaryRi,
+            ResolveInfo leanbackRi,
+            ResolveInfo standardRi) {
+        String firstRaw = null;
+        ResolveInfo[] candidates = new ResolveInfo[]{primaryRi, leanbackRi, standardRi};
+        for (ResolveInfo cand : candidates) {
+            if (cand == null) continue;
+            try {
+                String lbl = cleanLabel(cand.loadLabel(pm));
+                if (lbl != null) {
+                    if (firstRaw == null) firstRaw = lbl;
+                    if (!looksLikePackageOrClassName(lbl, pkg)) {
+                        return lbl;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            ApplicationInfo appInfo = pm.getApplicationInfo(pkg, 0);
+            if (appInfo != null) {
+                String appLbl = cleanLabel(pm.getApplicationLabel(appInfo));
+                if (appLbl != null) {
+                    if (firstRaw == null) firstRaw = appLbl;
+                    if (!looksLikePackageOrClassName(appLbl, pkg)) {
+                        return appLbl;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (firstRaw != null && !looksLikePackageOrClassName(firstRaw, pkg)) {
+            return firstRaw;
+        }
+        return humanizePackageName(pkg);
+    }
+
+    private static String cleanLabel(CharSequence cs) {
+        if (cs == null) return null;
+        String s = cs.toString().replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim();
+        while (s.contains("  ")) {
+            s = s.replace("  ", " ");
+        }
+        return s.isEmpty() ? null : s;
+    }
+
+    private static boolean looksLikePackageOrClassName(String s, String pkg) {
+        if (s == null || s.isEmpty()) return true;
+        if (pkg != null && s.equalsIgnoreCase(pkg)) return true;
+        if (s.contains(" ")) return false;
+        if (s.startsWith(".")) return true;
+        if (s.endsWith("Activity") || s.endsWith("LauncherActivity")) return true;
+        int dots = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == '.') dots++;
+        }
+        if (dots >= 2) return true;
+        if (dots == 1) {
+            String lower = s.toLowerCase(Locale.US);
+            if (lower.startsWith("com.") || lower.startsWith("org.")
+                    || lower.startsWith("net.") || lower.startsWith("android.")
+                    || lower.startsWith("io.") || lower.startsWith("app.")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String humanizePackageName(String pkg) {
+        if (pkg == null || pkg.trim().isEmpty()) return "Uygulama";
+        String tail = pkg;
+        int lastDot = tail.lastIndexOf('.');
+        if (lastDot >= 0 && lastDot < tail.length() - 1) {
+            tail = tail.substring(lastDot + 1);
+        }
+        tail = tail.replace('_', ' ').replace('-', ' ').trim();
+        if (tail.isEmpty()) return pkg;
+        StringBuilder sb = new StringBuilder();
+        boolean capNext = true;
+        for (int i = 0; i < tail.length(); i++) {
+            char c = tail.charAt(i);
+            if (c == ' ') {
+                sb.append(' ');
+                capNext = true;
+            } else if (capNext) {
+                sb.append(Character.toUpperCase(c));
+                capNext = false;
+            } else {
+                if (Character.isUpperCase(c) && i > 0 && Character.isLowerCase(tail.charAt(i - 1))) {
+                    sb.append(' ');
+                }
+                sb.append(c);
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private static Drawable resolveBestIcon(
+            PackageManager pm,
+            String pkg,
+            ResolveInfo primaryRi,
+            ResolveInfo leanbackRi,
+            ResolveInfo standardRi,
+            Drawable defaultActivityIcon) {
+        Drawable fallbackDefault = null;
+
+        ResolveInfo[] riCandidates = new ResolveInfo[]{primaryRi, standardRi, leanbackRi};
+        for (ResolveInfo cand : riCandidates) {
+            Drawable d = safeLoadIcon(pm, cand);
+            if (isValidDrawable(d)) {
+                if (!isDefaultActivityIcon(d, defaultActivityIcon)) {
+                    return d;
+                }
+                if (fallbackDefault == null) fallbackDefault = d;
+            }
+        }
+
+        try {
+            Drawable appIcon = pm.getApplicationIcon(pkg);
+            if (isValidDrawable(appIcon)) {
+                if (!isDefaultActivityIcon(appIcon, defaultActivityIcon)) {
+                    return appIcon;
+                }
+                if (fallbackDefault == null) fallbackDefault = appIcon;
+            }
+        } catch (Exception ignored) {}
+
+        if (primaryRi != null && primaryRi.activityInfo != null) {
+            try {
+                Drawable actIcon = pm.getActivityIcon(new ComponentName(pkg, primaryRi.activityInfo.name));
+                if (isValidDrawable(actIcon)) {
+                    if (!isDefaultActivityIcon(actIcon, defaultActivityIcon)) {
+                        return actIcon;
+                    }
+                    if (fallbackDefault == null) fallbackDefault = actIcon;
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return fallbackDefault;
+    }
+
+    private static Drawable safeLoadIcon(PackageManager pm, ResolveInfo ri) {
+        if (ri == null) return null;
+        try {
+            return ri.loadIcon(pm);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isValidDrawable(Drawable d) {
+        if (d == null) return false;
+        int w = d.getIntrinsicWidth();
+        int h = d.getIntrinsicHeight();
+        return w != 0 && h != 0;
+    }
+
+    private static boolean isDefaultActivityIcon(Drawable candidate, Drawable defaultIcon) {
+        if (candidate == null || defaultIcon == null) return false;
+        if (candidate == defaultIcon) return true;
+        Drawable.ConstantState cState = candidate.getConstantState();
+        Drawable.ConstantState dState = defaultIcon.getConstantState();
+        return cState != null && cState.equals(dState);
+    }
+
     private static Drawable loadRectangularBanner(
             PackageManager pm,
             String pkg,
@@ -472,18 +716,18 @@ public class AppRepository {
             ResolveInfo leanbackRi,
             ResolveInfo standardRi) {
         Drawable d = tryLoadBanner(pm, primary);
-        if (d != null) return d;
+        if (isValidBannerDrawable(d)) return d;
         if (leanbackRi != null && leanbackRi != primary) {
             d = tryLoadBanner(pm, leanbackRi);
-            if (d != null) return d;
+            if (isValidBannerDrawable(d)) return d;
         }
         if (standardRi != null && standardRi != primary) {
             d = tryLoadBanner(pm, standardRi);
-            if (d != null) return d;
+            if (isValidBannerDrawable(d)) return d;
         }
         try {
             d = pm.getApplicationBanner(pkg);
-            if (d != null) return d;
+            if (isValidBannerDrawable(d)) return d;
         } catch (Exception ignored) {}
 
         Drawable logo = tryLoadWideLogo(pm, primary);
@@ -494,6 +738,16 @@ public class AppRepository {
         } catch (Exception ignored) {}
 
         return null;
+    }
+
+    private static boolean isValidBannerDrawable(Drawable d) {
+        if (!isValidDrawable(d)) return false;
+        int w = d.getIntrinsicWidth();
+        int h = d.getIntrinsicHeight();
+        if (w > 0 && h > 0) {
+            return ((float) w / (float) h) >= 1.20f;
+        }
+        return true;
     }
 
     private static Drawable tryLoadBanner(PackageManager pm, ResolveInfo ri) {

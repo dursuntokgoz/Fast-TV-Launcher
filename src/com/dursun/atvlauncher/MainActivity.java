@@ -128,12 +128,32 @@ public class MainActivity extends Activity implements
 
     private MoveZone moveZone = MoveZone.NONE;
     private String movingPkg = null;
+    private boolean packageReceiverRegistered = false;
+    private int asyncLoadGeneration = 0;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            AsyncAppLoader.clearDrawableCache();
-            reloadAllAsync(false);
+            if (isFinishing() || isDestroyed()) return;
+            String action = (intent != null) ? intent.getAction() : null;
+            Uri data = (intent != null) ? intent.getData() : null;
+            String pkg = (data != null) ? data.getSchemeSpecificPart() : null;
+            boolean replacing = (intent != null) && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+
+            if (pkg != null && !pkg.isEmpty()) {
+                AsyncAppLoader.removeCachedPackage(pkg);
+                ColorExtractor.removeCachedPackage(pkg);
+                boolean isUninstall = (Intent.ACTION_PACKAGE_REMOVED.equals(action) && !replacing)
+                        || Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action);
+                if (isUninstall) {
+                    handlePackageUninstalled(pkg);
+                }
+                reloadAllAsync(false);
+            } else {
+                AsyncAppLoader.clearDrawableCache();
+                ColorExtractor.clearAllCaches();
+                reloadAllAsync(false);
+            }
         }
     };
 
@@ -170,8 +190,56 @@ public class MainActivity extends Activity implements
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
 
         pendingShowcaseIntent = getIntent();
+        registerPackageReceiver();
         reloadAllAsync(false);
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
+    }
+
+    private void registerPackageReceiver() {
+        if (packageReceiverRegistered) return;
+        IntentFilter pkgFilter = new IntentFilter();
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        pkgFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        pkgFilter.addDataScheme("package");
+        registerReceiver(packageReceiver, pkgFilter);
+        packageReceiverRegistered = true;
+    }
+
+    private void handlePackageUninstalled(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        AsyncAppLoader.removeCachedPackage(pkg);
+        ColorExtractor.removeCachedPackage(pkg);
+        repository.removePackageReferences(pkg);
+        categoryManager.removePackageFromCustomGroup(pkg);
+        tileCustomStore.resetCustomization(this, pkg);
+
+        if (cachedAppsMap != null) {
+            cachedAppsMap.remove(pkg);
+        }
+        if (movingPkg != null && movingPkg.equals(pkg)) {
+            moveZone = MoveZone.NONE;
+            movingPkg = null;
+            if (moveModeBanner != null) {
+                moveModeBanner.setVisibility(View.GONE);
+            }
+        }
+        reloadWidgets();
+        reloadAppsGrid(false);
+        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+            settingsDrawer.refreshCurrentPage();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (packageReceiverRegistered) {
+            try { unregisterReceiver(packageReceiver); } catch (IllegalArgumentException ignored) {}
+            packageReceiverRegistered = false;
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -436,13 +504,9 @@ public class MainActivity extends Activity implements
         updateTopBarTypography();
         reloadWidgets();
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
-
-        IntentFilter pkgFilter = new IntentFilter();
-        pkgFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
-        pkgFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        pkgFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
-        pkgFilter.addDataScheme("package");
-        registerReceiver(packageReceiver, pkgFilter);
+        if (cachedAppsMap != null) {
+            syncInstalledPackagesIfChangedAsync();
+        }
 
         IntentFilter timeFilter = new IntentFilter();
         timeFilter.addAction(Intent.ACTION_TIME_TICK);
@@ -460,7 +524,6 @@ public class MainActivity extends Activity implements
     @Override
     protected void onPause() {
         super.onPause();
-        try { unregisterReceiver(packageReceiver); } catch (IllegalArgumentException ignored) {}
         try { unregisterReceiver(timeTickReceiver); } catch (IllegalArgumentException ignored) {}
         try { unregisterReceiver(mediaReceiver); } catch (IllegalArgumentException ignored) {}
     }
@@ -1434,15 +1497,19 @@ public class MainActivity extends Activity implements
     }
 
     private void reloadAllAsync(final boolean preserveMoveFocus) {
+        final int gen = ++asyncLoadGeneration;
         AsyncAppLoader.loadAsync(this, repository, tileCustomStore, new AsyncAppLoader.LoadCallback() {
             @Override
             public void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed) {
-                if (isFinishing() || isDestroyed()) return;
+                if (isFinishing() || isDestroyed() || gen != asyncLoadGeneration) return;
                 cachedAppsMap = appsMap;
                 updateMoveDotColor();
                 updateTopBarTypography();
                 reloadWidgets();
                 reloadAppsGrid(preserveMoveFocus);
+                if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                    settingsDrawer.refreshCurrentPage();
+                }
 
                 if (pendingShowcaseIntent != null) {
                     Intent pending = pendingShowcaseIntent;
@@ -1453,6 +1520,57 @@ public class MainActivity extends Activity implements
                 }
             }
         });
+    }
+
+    private void syncInstalledPackagesIfChangedAsync() {
+        final int gen = ++asyncLoadGeneration;
+        AsyncAppLoader.loadAsync(this, repository, tileCustomStore, new AsyncAppLoader.LoadCallback() {
+            @Override
+            public void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed) {
+                if (isFinishing() || isDestroyed() || gen != asyncLoadGeneration) return;
+                if (!hasAppSetChanged(cachedAppsMap, appsMap)) {
+                    return;
+                }
+                if (cachedAppsMap != null) {
+                    for (String oldPkg : cachedAppsMap.keySet()) {
+                        if (!appsMap.containsKey(oldPkg)) {
+                            AsyncAppLoader.removeCachedPackage(oldPkg);
+                            ColorExtractor.removeCachedPackage(oldPkg);
+                            repository.removePackageReferences(oldPkg);
+                            categoryManager.removePackageFromCustomGroup(oldPkg);
+                            if (movingPkg != null && movingPkg.equals(oldPkg)) {
+                                moveZone = MoveZone.NONE;
+                                movingPkg = null;
+                                if (moveModeBanner != null) {
+                                    moveModeBanner.setVisibility(View.GONE);
+                                }
+                            }
+                        }
+                    }
+                }
+                cachedAppsMap = appsMap;
+                reloadWidgets();
+                reloadAppsGrid(false);
+                if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                    settingsDrawer.refreshCurrentPage();
+                }
+            }
+        });
+    }
+
+    private static boolean hasAppSetChanged(Map<String, AppItem> oldMap, Map<String, AppItem> newMap) {
+        if (oldMap == null || newMap == null) return true;
+        if (oldMap.size() != newMap.size()) return true;
+        for (Map.Entry<String, AppItem> e : newMap.entrySet()) {
+            AppItem prev = oldMap.get(e.getKey());
+            if (prev == null) return true;
+            String prevLbl = prev.getDisplayLabel();
+            String nextLbl = e.getValue().getDisplayLabel();
+            if (prevLbl == null ? nextLbl != null : !prevLbl.equals(nextLbl)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void reloadWidgets() {
@@ -2117,7 +2235,7 @@ public class MainActivity extends Activity implements
                 public void run() {
                     repository.unhidePackage(item.packageName);
                     Toast.makeText(MainActivity.this,
-                            item.label + " gizliliği kaldırıldı", Toast.LENGTH_SHORT).show();
+                            item.getDisplayLabel() + " gizliliği kaldırıldı", Toast.LENGTH_SHORT).show();
                     refreshAfterAppMutation(item.packageName);
                 }
             });
@@ -2358,7 +2476,7 @@ public class MainActivity extends Activity implements
 
         TvDialogHelper.showListDialog(
                 this,
-                item.label,
+                item.getDisplayLabel(),
                 "OTT Kanal Yönetimi",
                 options,
                 new TvDialogHelper.OnItemSelected() {

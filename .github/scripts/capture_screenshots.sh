@@ -208,7 +208,7 @@ assert_ui_not_contains /tmp/ui_stage7.xml "Spotify"
 adb shell input keyevent 4
 sleep 1
 dump_ui /tmp/ui_stage7_back.xml
-assert_ui_contains /tmp/ui_stage7_back.xml "Uygulamalar  ·  22"
+assert_ui_contains /tmp/ui_stage7_back.xml "Uygulamalar  ·  24"
 assert_ui_contains /tmp/ui_stage7_back.xml "Uygulama ara..."
 
 # Verify 0-result query shows 'Aramayı Temizle' with focus & restores all apps on click
@@ -221,7 +221,7 @@ assert_focused_contains /tmp/ui_stage7_empty.xml "Aramayı Temizle"
 adb shell input keyevent 23
 sleep 1
 dump_ui /tmp/ui_stage7_cleared.xml
-assert_ui_contains /tmp/ui_stage7_cleared.xml "Uygulamalar  ·  22"
+assert_ui_contains /tmp/ui_stage7_cleared.xml "Uygulamalar  ·  24"
 
 # Verify clicking a filter chip preserves focus on that chip (no focus drop on rebuildFilterChips)
 adb shell input keyevent 22
@@ -272,7 +272,7 @@ sleep 0.3
 adb shell input keyevent 23
 sleep 1.2
 dump_ui /tmp/ui_stage8_after_hide.xml
-assert_ui_contains /tmp/ui_stage8_after_hide.xml "Uygulamalar  ·  21"
+assert_ui_contains /tmp/ui_stage8_after_hide.xml "Uygulamalar  ·  23"
 assert_ui_not_contains /tmp/ui_stage8_after_hide.xml "Calendar"
 
 # Open Settings -> Uygulama & Sistem, assert 'Gizli Uygulamaları Göster' & '1 gizli', and toggle ON
@@ -308,7 +308,7 @@ adb shell input keyevent 23
 sleep 1.5
 dump_ui /tmp/ui_after_unhide.xml
 assert_ui_not_contains /tmp/ui_after_unhide.xml "GİZLİ"
-assert_ui_contains /tmp/ui_after_unhide.xml "Uygulamalar  ·  22"
+assert_ui_contains /tmp/ui_after_unhide.xml "Uygulamalar  ·  24"
 
 echo "Stage 9: Worst-Case Layout Stress Test (OTT=ON + FONT_XLARGE + LABEL_ALWAYS + Square Check)..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_reset_hidden true
@@ -786,13 +786,164 @@ adb shell input keyevent 23
 sleep 1.0
 adb shell rm -f /sdcard/Download/test_banner.png
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 13 stages
+echo "Stage 14: v6.1 White-Icon Contrast, Multi-Activity Resolution & Real Uninstall Auto-Disappearance..."
+# 14A: Search for 'TV ' so TV Ayarlar (white gear icon) & TV Rehberi (multi-activity) appear at top of All Apps
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "TV "
+sleep 1.8
+adb exec-out screencap -p > screenshots/stage14_v61_icons_labels.png
+dump_ui /tmp/ui_stage14_v61.xml
+assert_ui_contains /tmp/ui_stage14_v61.xml "TV Ayarlar"
+assert_ui_contains /tmp/ui_stage14_v61.xml "TV Rehberi"
+assert_ui_not_contains /tmp/ui_stage14_v61.xml "SubSettingsActivity"
+
+# Verify pixel-level contrast of 'TV Ayarlar' tile in screenshots/stage14_v61_icons_labels.png:
+# Background MUST be dark slate (not pearl-silver #F0F3F7), and white gear icon pixels MUST be crisp & bright!
+python3 - /tmp/ui_stage14_v61.xml screenshots/stage14_v61_icons_labels.png <<'PYEOF'
+import re, struct, sys, zlib, xml.etree.ElementTree as ET
+
+def decode_png_rgba(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', "Invalid PNG"
+    pos = 8
+    idat = bytearray()
+    w = h = bit_depth = color_type = 0
+    while pos < len(data):
+        length = struct.unpack('>I', data[pos:pos+4])[0]
+        ctype = data[pos+4:pos+8]
+        chunk = data[pos+8:pos+8+length]
+        pos += 12 + length
+        if ctype == b'IHDR':
+            w, h, bit_depth, color_type = struct.unpack('>IIBB', chunk[:10])
+        elif ctype == b'IDAT':
+            idat.extend(chunk)
+        elif ctype == b'IEND':
+            break
+    assert bit_depth == 8 and color_type in (2, 6), f"Unsupported PNG format: bd={bit_depth} ct={color_type}"
+    bpp = 4 if color_type == 6 else 3
+    raw = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    out = bytearray(h * stride)
+    for y in range(h):
+        ftype = raw[y * (stride + 1)]
+        row_start = y * (stride + 1) + 1
+        out_start = y * stride
+        for x in range(stride):
+            v = raw[row_start + x]
+            a = out[out_start + x - bpp] if x >= bpp else 0
+            b = out[out_start - stride + x] if y > 0 else 0
+            c = out[out_start - stride + x - bpp] if (x >= bpp and y > 0) else 0
+            if ftype == 0:
+                recon = v
+            elif ftype == 1:
+                recon = (v + a) & 0xFF
+            elif ftype == 2:
+                recon = (v + b) & 0xFF
+            elif ftype == 3:
+                recon = (v + ((a + b) >> 1)) & 0xFF
+            elif ftype == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                recon = (v + pr) & 0xFF
+            else:
+                raise ValueError(f"Unknown filter {ftype}")
+            out[out_start + x] = recon
+    return w, h, bpp, out
+
+tree = ET.parse(sys.argv[1])
+tile_bounds = None
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focusable') == 'true':
+        texts = [c.attrib.get('text', '') for c in el.iter('node')]
+        if any('TV Ayarlar' in t for t in texts):
+            m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', el.attrib.get('bounds', ''))
+            if m:
+                tile_bounds = tuple(map(int, m.groups()))
+                break
+
+if not tile_bounds:
+    print("ASSERT FAILED: Could not locate focusable 'TV Ayarlar' tile bounds")
+    sys.exit(1)
+
+x1, y1, x2, y2 = tile_bounds
+# Restrict to the top 72% of the card wrapper (the tile surface itself, excluding external text label below)
+tile_h = int((y2 - y1) * 0.72)
+w, h, bpp, pixels = decode_png_rgba(sys.argv[2])
+
+dark_bg_count = 0
+bright_fg_count = 0
+total = 0
+for py in range(max(0, y1 + 12), min(h, y1 + tile_h - 12), 2):
+    for px in range(max(0, x1 + 12), min(w, x2 - 12), 2):
+        idx = (py * w + px) * bpp
+        r, g, b = pixels[idx], pixels[idx + 1], pixels[idx + 2]
+        lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        total += 1
+        if lum < 0.35:
+            dark_bg_count += 1
+        elif lum > 0.85:
+            bright_fg_count += 1
+
+dark_ratio = dark_bg_count / max(1, total)
+print(f"WHITE-ICON CONTRAST CHECK (TV Ayarlar): bounds={tile_bounds} sampled={total} dark_bg={dark_bg_count} ({dark_ratio:.2%}) bright_white_fg={bright_fg_count}")
+if dark_ratio < 0.45:
+    print(f"ASSERT CONTRAST FAILED: TV Ayarlar tile surface is NOT dark slate (dark_ratio={dark_ratio:.2%}); white icon would vanish!")
+    sys.exit(1)
+if bright_fg_count < 40:
+    print(f"ASSERT CONTRAST FAILED: TV Ayarlar white icon/text pixels missing (bright_fg_count={bright_fg_count})")
+    sys.exit(1)
+print("ASSERT CONTRAST OK: White monochrome gear icon sits cleanly on high-contrast dark slate tile!")
+PYEOF
+
+# 14B: Real package uninstall while Launcher is LIVE in All Apps (NO restart!)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.5
+dump_ui /tmp/ui_stage14_before_uninstall_all.xml
+assert_ui_contains /tmp/ui_stage14_before_uninstall_all.xml "Uygulamalar  ·  24"
+assert_ui_contains /tmp/ui_stage14_before_uninstall_all.xml "TV Ayarlar"
+
+echo "Uninstalling com.demo.tvsettings while Launcher is live (expect instant auto-disappearance)..."
+adb uninstall com.demo.tvsettings
+sleep 2.5
+dump_ui /tmp/ui_stage14_after_uninstall_all.xml
+assert_ui_not_contains /tmp/ui_stage14_after_uninstall_all.xml "TV Ayarlar"
+assert_ui_contains /tmp/ui_stage14_after_uninstall_all.xml "Uygulamalar  ·  23"
+
+# 14C: Real package uninstall of a FAVORITE app while on Home Screen (NO restart!)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_reset_hidden true
+sleep 1.5
+dump_ui /tmp/ui_stage14_before_uninstall_fav.xml
+assert_ui_contains /tmp/ui_stage14_before_uninstall_fav.xml "Favoriler"
+assert_ui_contains /tmp/ui_stage14_before_uninstall_fav.xml "tabii"
+
+echo "Uninstalling favorite app com.tabii.tv while on Home Screen (expect instant auto-disappearance)..."
+adb uninstall com.tabii.tv
+sleep 2.5
+adb exec-out screencap -p > screenshots/stage14_after_uninstall.png
+dump_ui /tmp/ui_stage14_after_uninstall_fav.xml
+assert_ui_not_contains /tmp/ui_stage14_after_uninstall_fav.xml "tabii"
+assert_ui_contains /tmp/ui_stage14_after_uninstall_fav.xml "Favoriler"
+
+# 14D: Real package uninstall while Launcher is PAUSED/BACKGROUNDED (e.g. inside Android TV Settings / PackageInstaller)
+echo "Pausing Launcher (opening Settings) and uninstalling com.demo.multiactivity in background..."
+adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1 || true
+sleep 1.5
+adb uninstall com.demo.multiactivity
+sleep 1.5
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.8
+dump_ui /tmp/ui_stage14_after_paused_uninstall.xml
+assert_ui_not_contains /tmp/ui_stage14_after_paused_uninstall.xml "TV Rehberi"
+assert_ui_contains /tmp/ui_stage14_after_paused_uninstall.xml "Uygulamalar  ·  21"
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 14 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 13 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 14 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

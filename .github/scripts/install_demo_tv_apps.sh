@@ -276,4 +276,162 @@ build_and_install_stub "com.lagradost.cloudstream3" "CloudStream" "CloudStream" 
 build_and_install_stub "com.bp.box" "IPTV Box" "IPTV Box" "Canlı Kanallar" "#7C3AED" "#5B21B6" "#FFFFFF" "#C084FC" "play"
 build_and_install_stub "com.tabii.tv" "tabii" "tabii" "TRT Dijital" "#EA580C" "#C2410C" "#FFFFFF" "#FDBA74" "tv"
 
-echo "10 full-bleed CI demo TV apps installed."
+# v6.1 Regression Stub #1: Pure white monochrome gear icon on transparent background (no banner)
+# Simulates Android TV Settings (com.android.tv.settings) to prove dark-slate contrast (never white-on-white).
+build_white_gear_icon_stub() {
+    local pkg="com.demo.tvsettings"
+    local label="TV Ayarlar"
+    local app_dir="$WORK_DIR/$pkg"
+    local pkg_path="${pkg//./\/}"
+    mkdir -p "$app_dir/src/$pkg_path" "$app_dir/res/drawable-xhdpi" "$app_dir/gen" "$app_dir/obj" "$app_dir/dex"
+
+    cat > "$WORK_DIR/WhiteGearGen.java" <<'WGEOF'
+import java.awt.*;
+import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import javax.imageio.ImageIO;
+
+public class WhiteGearGen {
+    public static void main(String[] args) throws Exception {
+        int s = 192;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(Color.WHITE);
+        double cx = s / 2.0, cy = s / 2.0;
+        for (int i = 0; i < 8; i++) {
+            AffineTransform old = g.getTransform();
+            g.rotate(i * Math.PI / 4.0, cx, cy);
+            g.fillRoundRect((int)(cx - 14), 18, 28, 38, 10, 10);
+            g.setTransform(old);
+        }
+        Area ring = new Area(new Ellipse2D.Double(cx - 56, cy - 56, 112, 112));
+        ring.subtract(new Area(new Ellipse2D.Double(cx - 26, cy - 26, 52, 52)));
+        g.fill(ring);
+        g.dispose();
+        ImageIO.write(img, "png", new File(args[0]));
+    }
+}
+WGEOF
+    javac "$WORK_DIR/WhiteGearGen.java"
+    java -Djava.awt.headless=true -cp "$WORK_DIR" WhiteGearGen "$app_dir/res/drawable-xhdpi/icon.png"
+
+    cat > "$app_dir/AndroidManifest.xml" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="$pkg"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
+    <application
+        android:icon="@drawable/icon"
+        android:label="$label">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="$label">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+EOF
+
+    cat > "$app_dir/src/$pkg_path/MainActivity.java" <<EOF
+package $pkg;
+import android.app.Activity;
+public class MainActivity extends Activity {}
+EOF
+
+    "$AAPT" package -f -m -J "$app_dir/gen" -M "$app_dir/AndroidManifest.xml" -S "$app_dir/res" -I "$PLAT_JAR" -F "$app_dir/unsigned.apk"
+    javac -source 1.8 -target 1.8 -classpath "$PLAT_JAR" -d "$app_dir/obj" "$app_dir/src/$pkg_path/MainActivity.java" "$app_dir/gen/$pkg_path/R.java"
+    "$D8_BIN" --min-api 26 --lib "$PLAT_JAR" --output "$app_dir/dex" "$app_dir/obj/$pkg_path/MainActivity.class"
+    (cd "$app_dir/dex" && "$AAPT" add "$app_dir/unsigned.apk" classes.dex >/dev/null)
+    "$ZIPALIGN" -f -p 4 "$app_dir/unsigned.apk" "$app_dir/aligned.apk"
+    "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android123 --key-pass pass:android123 --ks-key-alias demo --out "$app_dir/signed.apk" "$app_dir/aligned.apk"
+    adb install -r "$app_dir/signed.apk"
+}
+
+# v6.1 Regression Stub #2: Multi-activity package where a secondary launcher activity has a raw class name label
+# Proves selectPrimaryResolveInfo + resolveBestLabel + resolveBestIcon never pick the broken sub-activity.
+build_multi_activity_stub() {
+    local pkg="com.demo.multiactivity"
+    local app_dir="$WORK_DIR/$pkg"
+    local pkg_path="${pkg//./\/}"
+    mkdir -p "$app_dir/src/$pkg_path" "$app_dir/res/drawable-xhdpi" "$app_dir/gen" "$app_dir/obj" "$app_dir/dex"
+
+    java -Djava.awt.headless=true -cp "$WORK_DIR" BannerGen \
+        "$app_dir/res/drawable-xhdpi/unused_banner.png" \
+        "$app_dir/res/drawable-xhdpi/icon.png" \
+        "TV Rehberi" "" "#0E7C7B" "#08575A" "#FFFFFF" "#38BDF8" "tv"
+    rm -f "$app_dir/res/drawable-xhdpi/unused_banner.png"
+
+    cat > "$app_dir/AndroidManifest.xml" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="$pkg"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
+    <application
+        android:icon="@drawable/icon"
+        android:label="TV Rehberi">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:icon="@drawable/icon"
+            android:label="TV Rehberi">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SubSettingsActivity"
+            android:exported="true"
+            android:label="com.demo.multiactivity.SubSettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+EOF
+
+    cat > "$app_dir/src/$pkg_path/MainActivity.java" <<EOF
+package $pkg;
+import android.app.Activity;
+public class MainActivity extends Activity {}
+EOF
+    cat > "$app_dir/src/$pkg_path/SubSettingsActivity.java" <<EOF
+package $pkg;
+import android.app.Activity;
+public class SubSettingsActivity extends Activity {}
+EOF
+
+    "$AAPT" package -f -m -J "$app_dir/gen" -M "$app_dir/AndroidManifest.xml" -S "$app_dir/res" -I "$PLAT_JAR" -F "$app_dir/unsigned.apk"
+    javac -source 1.8 -target 1.8 -classpath "$PLAT_JAR" -d "$app_dir/obj" \
+        "$app_dir/src/$pkg_path/MainActivity.java" \
+        "$app_dir/src/$pkg_path/SubSettingsActivity.java" \
+        "$app_dir/gen/$pkg_path/R.java"
+    "$D8_BIN" --min-api 26 --lib "$PLAT_JAR" --output "$app_dir/dex" \
+        "$app_dir/obj/$pkg_path/MainActivity.class" \
+        "$app_dir/obj/$pkg_path/SubSettingsActivity.class"
+    (cd "$app_dir/dex" && "$AAPT" add "$app_dir/unsigned.apk" classes.dex >/dev/null)
+    "$ZIPALIGN" -f -p 4 "$app_dir/unsigned.apk" "$app_dir/aligned.apk"
+    "$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass pass:android123 --key-pass pass:android123 --ks-key-alias demo --out "$app_dir/signed.apk" "$app_dir/aligned.apk"
+    adb install -r "$app_dir/signed.apk"
+}
+
+echo "Installing v6.1 regression test stubs (white-icon TV Settings + multi-activity package)..."
+build_white_gear_icon_stub
+build_multi_activity_stub
+
+echo "12 CI demo TV apps installed (10 banner apps + 2 v6.1 icon/label regression apps)."

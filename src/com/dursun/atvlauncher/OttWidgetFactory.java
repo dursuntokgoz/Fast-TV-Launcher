@@ -219,8 +219,19 @@ public final class OttWidgetFactory {
             ivp.setMargins(innerPad, innerPad, innerPad, innerPad);
             iv.setLayoutParams(ivp);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setImageDrawable(artwork);
+            iv.setImageDrawable(AsyncAppLoader.cloneDrawable(ctx, artwork));
             iconHolder.addView(iv);
+        } else {
+            TextView mono = new TextView(ctx);
+            mono.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            mono.setGravity(Gravity.CENTER);
+            String dl = item.getDisplayLabel();
+            mono.setText((dl != null && !dl.isEmpty()) ? String.valueOf(Character.toUpperCase(dl.charAt(0))) : "?");
+            mono.setTextColor(Color.WHITE);
+            mono.setTextSize(TypedValue.COMPLEX_UNIT_PX, iconBoxSize * 0.44f);
+            mono.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            iconHolder.addView(mono);
         }
         pill.addView(iconHolder);
 
@@ -233,7 +244,8 @@ public final class OttWidgetFactory {
         textCol.setLayoutParams(tp);
 
         final TextView titleTv = new TextView(ctx);
-        titleTv.setText(isMoving ? "‹ " + item.label + " ›" : item.label);
+        String displayLabel = item.getDisplayLabel();
+        titleTv.setText(isMoving ? "‹ " + displayLabel + " ›" : displayLabel);
         titleTv.setTextColor(isMoving ? moveColor : 0xFFEAF0FA);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -551,7 +563,8 @@ public final class OttWidgetFactory {
         tp.topMargin = Math.round(7 * density);
         titleView.setLayoutParams(tp);
         titleView.setGravity(Gravity.CENTER);
-        titleView.setText(isMoving ? "‹  " + item.label + "  ›" : item.label);
+        String displayLabel = item.getDisplayLabel();
+        titleView.setText(isMoving ? "‹  " + displayLabel + "  ›" : displayLabel);
         titleView.setTextColor(isMoving ? moveTextColor : 0xFFC8D2E1);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
         titleView.setTypeface(Typeface.create(

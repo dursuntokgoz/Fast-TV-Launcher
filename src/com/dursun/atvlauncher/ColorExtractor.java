@@ -43,6 +43,10 @@ public final class ColorExtractor {
     private static final int PEARL_TOP = 0xFFF0F3F7;
     private static final int PEARL_BOT = 0xFFDCE3EC;
 
+    private static final int DARK_SLATE_TOP = 0xFF2B3B4E;
+    private static final int DARK_SLATE_BOT = 0xFF1A2533;
+    private static final int DARK_SLATE_GLOW = 0xFF60A5FA;
+
     private static final Map<String, int[]> PALETTE_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, TileColorStyle> TILE_STYLE_CACHE = new ConcurrentHashMap<>();
 
@@ -52,6 +56,17 @@ public final class ColorExtractor {
         if (pkg != null && style != null) {
             TILE_STYLE_CACHE.put(pkg, style);
         }
+    }
+
+    public static void removeCachedPackage(String pkg) {
+        if (pkg == null) return;
+        TILE_STYLE_CACHE.remove(pkg);
+        PALETTE_CACHE.remove(pkg);
+    }
+
+    public static void clearAllCaches() {
+        TILE_STYLE_CACHE.clear();
+        PALETTE_CACHE.clear();
     }
 
     public static Map<String, TileColorStyle> snapshotStyleCache() {
@@ -73,7 +88,7 @@ public final class ColorExtractor {
 
     private static TileColorStyle computeVibrantTileStyle(String pkg, Drawable drawable) {
         if (drawable == null) {
-            return new TileColorStyle(PEARL_TOP, PEARL_BOT, FALLBACK_GLOW_COLOR, true, false);
+            return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
         }
 
         try {
@@ -90,6 +105,7 @@ public final class ColorExtractor {
             drawable.setBounds(oldL, oldT, oldR, oldB);
 
             double sumR = 0, sumG = 0, sumB = 0, colorWeight = 0;
+            double sumLum = 0;
             int opaquePixels = 0;
             int colorfulPixels = 0;
             int whitePixels = 0;
@@ -106,6 +122,7 @@ public final class ColorExtractor {
                     int r = Color.red(px);
                     int g = Color.green(px);
                     int b = Color.blue(px);
+                    sumLum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
                     Color.RGBToHSV(r, g, b, hsv);
 
                     if (hsv[2] > 0.88f && hsv[1] < 0.14f) {
@@ -128,7 +145,17 @@ public final class ColorExtractor {
             }
             bmp.recycle();
 
-            if (opaquePixels == 0 || colorWeight <= 0) {
+            double avgLum = (opaquePixels > 0) ? (sumLum / opaquePixels) : 0.0;
+            boolean isLightMonochrome = (whitePixels > darkPixels) || (avgLum >= 0.62);
+
+            if (opaquePixels == 0) {
+                return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
+            }
+
+            if (colorWeight <= 0) {
+                if (isLightMonochrome) {
+                    return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
+                }
                 return new TileColorStyle(PEARL_TOP, PEARL_BOT, FALLBACK_GLOW_COLOR, true, false);
             }
 
@@ -143,8 +170,14 @@ public final class ColorExtractor {
             float colorfulRatio = (float) colorfulPixels / Math.max(1, opaquePixels);
             float neutralRatio = (float) (whitePixels + darkPixels) / Math.max(1, opaquePixels);
 
-            // Neutral / monochrome / dark metallic icons (Clock, Search, etc.) look ultra-crisp on pearl-silver
+            // White / light monochrome icons (e.g., Android TV Settings gear, white OEM icons)
+            // MUST sit on a rich dark slate surface so they never vanish on pearl-silver.
+            // Dark monochrome / metallic icons (Clock, Search, etc.) stay ultra-crisp on pearl-silver.
             if (sat < 0.24f || colorfulRatio < 0.16f) {
+                if (isLightMonochrome) {
+                    int subtleGlow = sat < 0.12f ? DARK_SLATE_GLOW : Color.HSVToColor(new float[]{hue, 0.55f, 0.78f});
+                    return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, subtleGlow, false, false);
+                }
                 int subtleGlow = sat < 0.12f ? FALLBACK_GLOW_COLOR : Color.HSVToColor(new float[]{hue, 0.55f, 0.72f});
                 return new TileColorStyle(PEARL_TOP, PEARL_BOT, subtleGlow, true, false);
             }

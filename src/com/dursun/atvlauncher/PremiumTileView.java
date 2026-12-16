@@ -132,7 +132,7 @@ public class PremiumTileView extends FrameLayout {
             bannerView.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             bannerView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            bannerView.setImageDrawable(effectiveBanner);
+            bannerView.setImageDrawable(AsyncAppLoader.cloneDrawable(ctx, effectiveBanner));
             if (isHiddenItem) bannerView.setAlpha(0.55f);
             surface.addView(bannerView);
         } else if (aspect == UiPreferences.ASPECT_RECT) {
@@ -147,9 +147,10 @@ public class PremiumTileView extends FrameLayout {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (isHiddenItem) bannerRow.setAlpha(0.55f);
 
+            int iconSize = Math.round(tileH * 0.56f);
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
+            boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
             if (displayIcon != null) {
-                int iconSize = Math.round(tileH * 0.56f);
                 FrameLayout iconHolder = new FrameLayout(ctx);
                 LinearLayout.LayoutParams ihp = new LinearLayout.LayoutParams(iconSize, iconSize);
                 ihp.rightMargin = Math.round(11 * density);
@@ -169,14 +170,20 @@ public class PremiumTileView extends FrameLayout {
                 iconView.setLayoutParams(new LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                iconView.setImageDrawable(displayIcon);
+                iconView.setImageDrawable(AsyncAppLoader.cloneDrawable(ctx, displayIcon));
                 iconHolder.addView(iconView);
 
                 bannerRow.addView(iconHolder);
                 createdParallax = iconHolder;
+            } else {
+                View monogram = createMonogramBadge(ctx, item.getDisplayLabel(), iconSize, darkText, density);
+                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(iconSize, iconSize);
+                mp.rightMargin = Math.round(11 * density);
+                monogram.setLayoutParams(mp);
+                bannerRow.addView(monogram);
+                createdParallax = monogram;
             }
 
-            boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
             TextView titleTv = new TextView(ctx);
             titleTv.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -194,9 +201,10 @@ public class PremiumTileView extends FrameLayout {
             surface.addView(bannerRow);
         } else {
             // Square aspect: clean bold centered icon filling the vibrant/pearl square tile
+            int iconSize = Math.round(tileH * 0.62f);
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
+            boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
             if (displayIcon != null) {
-                int iconSize = Math.round(tileH * 0.62f);
                 FrameLayout iconHolder = new FrameLayout(ctx);
                 iconHolder.setLayoutParams(new LayoutParams(iconSize, iconSize, Gravity.CENTER));
                 if (isHiddenItem) iconHolder.setAlpha(0.55f);
@@ -214,11 +222,17 @@ public class PremiumTileView extends FrameLayout {
                 iconView.setLayoutParams(new LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                iconView.setImageDrawable(displayIcon);
+                iconView.setImageDrawable(AsyncAppLoader.cloneDrawable(ctx, displayIcon));
                 iconHolder.addView(iconView);
 
                 surface.addView(iconHolder);
                 createdParallax = iconHolder;
+            } else {
+                View monogram = createMonogramBadge(ctx, item.getDisplayLabel(), iconSize, darkText, density);
+                monogram.setLayoutParams(new LayoutParams(iconSize, iconSize, Gravity.CENTER));
+                if (isHiddenItem) monogram.setAlpha(0.55f);
+                surface.addView(monogram);
+                createdParallax = monogram;
             }
         }
         this.iconParallaxRef = createdParallax;
@@ -281,6 +295,40 @@ public class PremiumTileView extends FrameLayout {
 
     public int getAmbientGlowColor() {
         return ambientGlowColor;
+    }
+
+    private static View createMonogramBadge(
+            Context ctx,
+            String label,
+            int sizePx,
+            boolean darkText,
+            float density) {
+        TextView badge = new TextView(ctx);
+        badge.setGravity(Gravity.CENTER);
+        badge.setText(extractMonogram(label));
+        badge.setTextColor(darkText ? 0xFF1E293B : 0xFFF8FAFC);
+        float textPx = Math.max(12f * density, sizePx * 0.40f);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(Math.round(sizePx * 0.24f));
+        bg.setColor(darkText ? 0x1A0F172A : 0x28FFFFFF);
+        bg.setStroke(Math.max(1, Math.round(1f * density)), darkText ? 0x2A0F172A : 0x3DFFFFFF);
+        badge.setBackground(bg);
+        return badge;
+    }
+
+    private static String extractMonogram(String label) {
+        if (label == null) return "?";
+        String trimmed = label.trim();
+        if (trimmed.isEmpty()) return "?";
+        String[] parts = trimmed.split("\\s+");
+        if (parts.length >= 2 && !parts[0].isEmpty() && !parts[1].isEmpty()) {
+            return ("" + Character.toUpperCase(parts[0].charAt(0))
+                    + Character.toUpperCase(parts[1].charAt(0)));
+        }
+        return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
     }
 
     public void setTileFocused(boolean focused) {

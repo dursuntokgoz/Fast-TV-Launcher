@@ -132,6 +132,19 @@ public final class CategoryManager {
         return added;
     }
 
+    public void removePackageFromCustomGroup(String pkg) {
+        if (pkg == null) return;
+        List<String> list = getCustomGroupPackages();
+        if (list.remove(pkg)) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) sb.append(",");
+                sb.append(list.get(i));
+            }
+            prefs.edit().putString(KEY_CUSTOM_GROUP_PKGS, sb.toString()).apply();
+        }
+    }
+
     public List<AppItem> getSecondSectionApps(Map<String, AppItem> allMap, Set<String> hiddenPkgs) {
         int mode = getSecondSectionMode();
         if (mode == SECOND_SECTION_OFF || allMap == null) {
