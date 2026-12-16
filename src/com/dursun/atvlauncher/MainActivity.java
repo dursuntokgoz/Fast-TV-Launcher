@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -12,6 +13,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -40,6 +42,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -130,6 +133,7 @@ public class MainActivity extends Activity implements
     private String movingPkg = null;
     private boolean packageReceiverRegistered = false;
     private boolean initialGridLoaded = false;
+    private boolean pendingFullReload = false;
     private int asyncLoadGeneration = 0;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
@@ -144,12 +148,25 @@ public class MainActivity extends Activity implements
             if (pkg != null && !pkg.isEmpty()) {
                 AsyncAppLoader.removeCachedPackage(pkg);
                 ColorExtractor.removeCachedPackage(pkg);
-                boolean isUninstall = (Intent.ACTION_PACKAGE_REMOVED.equals(action) && !replacing)
-                        || Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action);
-                if (isUninstall) {
-                    handlePackageUninstalled(pkg);
+                if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && replacing) {
+                    // App upgrade in progress; wait for ACTION_PACKAGE_ADDED / ACTION_PACKAGE_REPLACED
+                    return;
                 }
-                reloadAllAsync(false);
+                if (Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
+                    handlePackageUninstalled(pkg);
+                    reloadAllAsync(false);
+                } else if (Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action)) {
+                    if (cachedAppsMap != null && cachedAppsMap.containsKey(pkg)) {
+                        handlePackageUninstalled(pkg);
+                        reloadAllAsync(false);
+                    } else {
+                        repository.removePackageReferences(pkg);
+                        categoryManager.removePackageFromCustomGroup(pkg);
+                        tileCustomStore.resetCustomization(MainActivity.this, pkg);
+                    }
+                } else {
+                    reloadAllAsync(false);
+                }
             } else {
                 AsyncAppLoader.clearDrawableCache();
                 ColorExtractor.clearAllCaches();
@@ -196,6 +213,18 @@ public class MainActivity extends Activity implements
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
     }
 
+    private void registerSystemReceiverCompat(BroadcastReceiver receiver, IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                Method m = Context.class.getMethod(
+                        "registerReceiver", BroadcastReceiver.class, IntentFilter.class, int.class);
+                m.invoke(this, receiver, filter, 2); // Context.RECEIVER_EXPORTED
+                return;
+            } catch (Exception ignored) {}
+        }
+        registerReceiver(receiver, filter);
+    }
+
     private void registerPackageReceiver() {
         if (packageReceiverRegistered) return;
         IntentFilter pkgFilter = new IntentFilter();
@@ -205,7 +234,7 @@ public class MainActivity extends Activity implements
         pkgFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
         pkgFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
         pkgFilter.addDataScheme("package");
-        registerReceiver(packageReceiver, pkgFilter);
+        registerSystemReceiverCompat(packageReceiver, pkgFilter);
         packageReceiverRegistered = true;
     }
 
@@ -512,14 +541,14 @@ public class MainActivity extends Activity implements
         IntentFilter timeFilter = new IntentFilter();
         timeFilter.addAction(Intent.ACTION_TIME_TICK);
         timeFilter.addAction(Intent.ACTION_DATE_CHANGED);
-        registerReceiver(timeTickReceiver, timeFilter);
+        registerSystemReceiverCompat(timeTickReceiver, timeFilter);
 
         IntentFilter mediaFilter = new IntentFilter();
         mediaFilter.addAction(Intent.ACTION_MEDIA_MOUNTED);
         mediaFilter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
         mediaFilter.addAction(Intent.ACTION_MEDIA_EJECT);
         mediaFilter.addDataScheme("file");
-        registerReceiver(mediaReceiver, mediaFilter);
+        registerSystemReceiverCompat(mediaReceiver, mediaFilter);
     }
 
     @Override
@@ -1500,10 +1529,12 @@ public class MainActivity extends Activity implements
 
     private void reloadAllAsync(final boolean preserveMoveFocus) {
         final int gen = ++asyncLoadGeneration;
+        pendingFullReload = true;
         AsyncAppLoader.loadAsync(this, repository, tileCustomStore, new AsyncAppLoader.LoadCallback() {
             @Override
             public void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed) {
                 if (isFinishing() || isDestroyed() || gen != asyncLoadGeneration) return;
+                pendingFullReload = false;
                 cachedAppsMap = appsMap;
                 initialGridLoaded = true;
                 updateMoveDotColor();
@@ -1526,6 +1557,7 @@ public class MainActivity extends Activity implements
     }
 
     private void syncInstalledPackagesIfChangedAsync() {
+        if (pendingFullReload) return;
         final int gen = ++asyncLoadGeneration;
         AsyncAppLoader.loadAsync(this, repository, tileCustomStore, new AsyncAppLoader.LoadCallback() {
             @Override
@@ -1541,6 +1573,9 @@ public class MainActivity extends Activity implements
                             ColorExtractor.removeCachedPackage(oldPkg);
                             repository.removePackageReferences(oldPkg);
                             categoryManager.removePackageFromCustomGroup(oldPkg);
+                            if (!isPackageInstalled(oldPkg)) {
+                                tileCustomStore.resetCustomization(MainActivity.this, oldPkg);
+                            }
                             if (movingPkg != null && movingPkg.equals(oldPkg)) {
                                 moveZone = MoveZone.NONE;
                                 movingPkg = null;
@@ -1559,6 +1594,18 @@ public class MainActivity extends Activity implements
                 }
             }
         });
+    }
+
+    private boolean isPackageInstalled(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private static boolean hasAppSetChanged(Map<String, AppItem> oldMap, Map<String, AppItem> newMap) {

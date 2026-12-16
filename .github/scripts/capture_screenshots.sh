@@ -915,12 +915,22 @@ dump_ui /tmp/ui_stage14_after_uninstall_all.xml
 assert_ui_not_contains /tmp/ui_stage14_after_uninstall_all.xml "TV Ayarlar"
 assert_ui_contains /tmp/ui_stage14_after_uninstall_all.xml "Uygulamalar  ·  23"
 
-# 14C: Real package uninstall of a FAVORITE app while on Home Screen (NO restart!)
+# 14C: Real package upgrade (EXTRA_REPLACING=true) MUST preserve Favorite, then real uninstall MUST remove it!
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_reset_hidden true
 sleep 1.5
 dump_ui /tmp/ui_stage14_before_uninstall_fav.xml
 assert_ui_contains /tmp/ui_stage14_before_uninstall_fav.xml "Favoriler"
 assert_ui_contains /tmp/ui_stage14_before_uninstall_fav.xml "tabii"
+
+echo "Upgrading favorite app com.tabii.tv in-place (adb install -r -> EXTRA_REPLACING=true must preserve Favorite)..."
+TABII_APK_PATH=$(adb shell pm path com.tabii.tv | head -n1 | sed 's/package://g' | tr -d '\r')
+adb pull "$TABII_APK_PATH" /tmp/tabii_upgrade.apk >/dev/null
+adb install -r /tmp/tabii_upgrade.apk
+rm -f /tmp/tabii_upgrade.apk
+sleep 2.0
+dump_ui /tmp/ui_stage14_after_upgrade_fav.xml
+assert_ui_contains /tmp/ui_stage14_after_upgrade_fav.xml "Favoriler"
+assert_ui_contains /tmp/ui_stage14_after_upgrade_fav.xml "tabii"
 
 echo "Uninstalling favorite app com.tabii.tv while on Home Screen (expect instant auto-disappearance)..."
 adb uninstall com.tabii.tv

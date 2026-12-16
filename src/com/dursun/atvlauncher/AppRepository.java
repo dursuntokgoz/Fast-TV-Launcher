@@ -262,7 +262,7 @@ public class AppRepository {
         Collections.sort(remaining, new Comparator<AppItem>() {
             @Override
             public int compare(AppItem a, AppItem b) {
-                return a.label.compareToIgnoreCase(b.label);
+                return a.getDisplayLabel().compareToIgnoreCase(b.getDisplayLabel());
             }
         });
         for (AppItem item : remaining) {
@@ -594,6 +594,7 @@ public class AppRepository {
         if (pkg != null && s.equalsIgnoreCase(pkg)) return true;
         if (s.contains(" ")) return false;
         if (s.startsWith(".")) return true;
+        if (s.endsWith(".")) return false;
         if (s.endsWith("Activity") || s.endsWith("LauncherActivity")) return true;
         int dots = 0;
         for (int i = 0; i < s.length(); i++) {
@@ -809,7 +810,7 @@ public class AppRepository {
         Collections.sort(list, new Comparator<AppItem>() {
             @Override
             public int compare(AppItem a, AppItem b) {
-                return a.label.compareToIgnoreCase(b.label);
+                return a.getDisplayLabel().compareToIgnoreCase(b.getDisplayLabel());
             }
         });
         return list;
@@ -826,7 +827,7 @@ public class AppRepository {
         Collections.sort(list, new Comparator<AppItem>() {
             @Override
             public int compare(AppItem a, AppItem b) {
-                return a.label.compareToIgnoreCase(b.label);
+                return a.getDisplayLabel().compareToIgnoreCase(b.getDisplayLabel());
             }
         });
         return list;

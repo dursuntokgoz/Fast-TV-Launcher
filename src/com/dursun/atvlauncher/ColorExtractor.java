@@ -208,7 +208,7 @@ public final class ColorExtractor {
             } else if (hue < 226f) {
                 // Crisp cobalt-azure blue (subtle deterministic distinction for blue system apps)
                 int variant = Math.abs((pkg != null ? pkg.hashCode() : 0)) % 3;
-                if (variant == 0) {
+                if (variant == 0 && !isLightMonochrome) {
                     // Clean luminous pearl-silver breaks up consecutive blue tiles nicely
                     return new TileColorStyle(PEARL_TOP, PEARL_BOT, 0xFF3B82F6, true, false);
                 } else if (variant == 1) {
@@ -247,7 +247,7 @@ public final class ColorExtractor {
 
             return new TileColorStyle(topColor, botColor, glowColor, false, needsPlate);
         } catch (Exception ignored) {
-            return new TileColorStyle(PEARL_TOP, PEARL_BOT, FALLBACK_GLOW_COLOR, true, false);
+            return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
         }
     }
 
