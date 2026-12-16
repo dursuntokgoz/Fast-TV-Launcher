@@ -35,6 +35,11 @@ bash .github/scripts/install_demo_tv_apps.sh
 echo "Installing Android Tv Launcher APK..."
 adb install -r build/atv-launcher.apk
 
+# Prevent stock Quickstep launcher ANR dialogs from overlaying CI screenshots after batch APK installs
+adb shell settings put secure anr_show_background 0 || true
+adb shell am force-stop com.android.launcher3 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+
 dump_ui() {
     local out="$1"
     rm -f "$out"
