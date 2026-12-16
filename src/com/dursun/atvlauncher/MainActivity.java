@@ -129,6 +129,7 @@ public class MainActivity extends Activity implements
     private MoveZone moveZone = MoveZone.NONE;
     private String movingPkg = null;
     private boolean packageReceiverRegistered = false;
+    private boolean initialGridLoaded = false;
     private int asyncLoadGeneration = 0;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
@@ -504,7 +505,7 @@ public class MainActivity extends Activity implements
         updateTopBarTypography();
         reloadWidgets();
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
-        if (cachedAppsMap != null) {
+        if (initialGridLoaded) {
             syncInstalledPackagesIfChangedAsync();
         }
 
@@ -1490,6 +1491,7 @@ public class MainActivity extends Activity implements
 
     private void reloadAll(boolean preserveMoveFocus) {
         cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        initialGridLoaded = true;
         updateMoveDotColor();
         updateTopBarTypography();
         reloadWidgets();
@@ -1503,6 +1505,7 @@ public class MainActivity extends Activity implements
             public void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed) {
                 if (isFinishing() || isDestroyed() || gen != asyncLoadGeneration) return;
                 cachedAppsMap = appsMap;
+                initialGridLoaded = true;
                 updateMoveDotColor();
                 updateTopBarTypography();
                 reloadWidgets();
