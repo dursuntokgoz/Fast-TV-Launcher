@@ -721,6 +721,7 @@ public class UiPreferences {
     private static final String KEY_SCREENSAVER_STYLE = "ui_screensaver_style_v11";
     private static final String KEY_FOCUS_SOUND = "ui_focus_sound_v11";
     private static final String KEY_MEDIA_BAR = "ui_media_bar_v11";
+    private static final String KEY_SHOW_OEM_UTILITIES = "ui_show_oem_utilities_v12";
 
     public int getDynamicWallpaperMode() {
         return prefs.getInt(KEY_DYNAMIC_WP_MODE, DynamicWallpaperEngine.MODE_STATIC);
@@ -804,6 +805,14 @@ public class UiPreferences {
 
     public void setMediaBarEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_MEDIA_BAR, enabled).apply();
+    }
+
+    public boolean isShowOemUtilities() {
+        return prefs.getBoolean(KEY_SHOW_OEM_UTILITIES, false);
+    }
+
+    public void setShowOemUtilities(boolean show) {
+        prefs.edit().putBoolean(KEY_SHOW_OEM_UTILITIES, show).apply();
     }
 
     public String getScreensaverTimeoutName() {

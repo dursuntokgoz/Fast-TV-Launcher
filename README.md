@@ -1,12 +1,15 @@
-# Android Tv Launcher (v11.0)
+# Android Tv Launcher (v12.0)
 
-Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları için geliştirilmiş; ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **Zero-Lag & Turbo performans motoru**, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
+Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **Zero-Lag & Turbo performans motoru**, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 22 aşamalı arayüz/fonksiyonel doğrulamalar ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 23 aşamalı arayüz/fonksiyonel doğrulamalar ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
+
+### v12.0 Evrensel Çoklu-TV Uyumluluk & Çoklu-OEM İkon/İsim Düzeltme (Stage 23)
+![v12.0 Evrensel TV Uyumluluk](screenshots/stage23_universal_tv.png)
 
 ### v11.0 GPU-Yerel Canlı Hareketli Duvar Kağıdı (OpenGL ES 2.0 / GLSL — `~2 MB RAM`, Sıfır WebView)
 ![GPU Canlı Duvar Kağıdı](screenshots/stage22_live_shader.png)
@@ -58,7 +61,14 @@ Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları iç
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v11.0)
+## Sürüm Geçmişi (v7.0 → v12.0)
+
+### v12.0 — "Universal TV Compatibility" (Tüm Android TV & Google TV Markaları İçin Evrensel Uyumluluk)
+- **Marka-Bağımsız İkon Kalite Denetçisi (`IconQualityInspector`):** `pm.getDefaultActivityIcon()` ile `20×20` normalize piksel karşılaştırması yaparak OEM'lerin kendi APK'larına gömdüğü yeşil Android robot kopyalarını (`resId != 0` olsa bile), boş/şeffaf/tek-renk veya mikro (`<16px`) bozuk ikonları tespit eder; sistem uygulamalarına anlamsal beyaz vektör ikonlar (Ayarlar → Koyu Arduvaz üzerinde beyaz dişli, Canlı TV/Tuner → beyaz TV ikonu, Dosya/Medya → beyaz klasör ikonu, diğer bozuk ikonlar → tipografik Monogram rozeti) atar.
+- **Evrensel OEM Sihirbaz & Fabrika Test Filtresi (`OemAppFilter`):** Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm cihazlarda yalnızca `FLAG_SYSTEM && !isLeanback` kurulum/kayıt/fabrika/mühendislik paketlerini gizler; kullanıcının kurduğu sideload/Play Store APK'larına **asla** dokunmaz. *Ayarlar → Uygulama & Sistem* altına eklenen **`Sistem Sihirbazlarını Göster`** anahtarıyla (varsayılan `Kapalı`) isteğe bağlı geri açılabilir.
+- **İkon Parmak İzli Kendini Yenileyen Renk Önbelleği (`app_meta_cache_v3.tsv`):** Her kayıt `iconFingerprint` (`resId:semanticTag:schemaVersion`) ile atomik olarak saklanır; ikon veya kural güncellendiğinde eski renk önbelleği (yeşil zemin/plaka gibi) asla takılı kalmaz.
+- **Dil Duyarlı Uygulama Adı Normalleştirici (`LabelNormalizer`):** Aktif başlatıcı diline (`TR / EN / DE`) göre çevrilmemiş OEM/sistem isimlerini (`Settings` → `TV Ayarları` / `Sistem Ayarları`, `LiveTV` → `Canlı TV`, `FileManager` → `Dosya Yöneticisi`, `MediaCenter` → `Medya Merkezi`) ve `CamelCase`/`snake_case` teknik adları temizler; kullanıcının *Kartı Özelleştir* ile verdiği özel isimlere her zaman öncelik verir.
+- **Çoklu-Marka Güvenli Sistem Ayarları Açıcı (`SystemStatusHelper.openSystemSettingsSafely`):** `ACTION_SETTINGS` → `com.android.tv.settings` → `org.droidtv.settings` → `com.android.settings` geri dönüş zinciriyle tüm OEM ROM'larda çökmeden sistem ayarlarını açar; 720p/1080p/4K dar kart taşma koruması ve **Stage 23 Çoklu-OEM Regresyon CI Paketi** eklendi.
 
 ### v11.0 — "Flagship Premium" (Canlı GPU Shader, Görsel Klasörler, Telefon Web Stüdyosu & Dinamik Duvar Kağıdı)
 - **GPU-Yerel Canlı Hareketli Duvar Kağıtları (`LiveShaderWallpaperView` — OpenGL ES 2.0 / GLSL):** `WebView + Three.js` yükü olmadan yalnızca `~2 MB RAM`, `<15 ms` açılış, `0.5×` donanım ölçekleme (`-%75` GPU yükü) ve `30 fps` akıllı sınırlama ile 4 canlı sahne: *Canlı Işık Buketi*, *Kuzey Işıkları*, *Akışkan İpek Dalgalar*, *Kozmik Bulutsu*. Kapalıyken `0 KB RAM`, arka planda `%0 CPU/GPU`.
@@ -102,4 +112,4 @@ Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları iç
 chmod +x build.sh
 ./build.sh
 ```
-> APK derlemesi, 22 aşamalı otomatik arayüz/fonksiyonel doğrulamalar ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır.
+> APK derlemesi, 23 aşamalı otomatik arayüz/fonksiyonel doğrulamalar ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır.

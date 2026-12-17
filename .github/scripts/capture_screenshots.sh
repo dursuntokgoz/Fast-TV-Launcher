@@ -1179,7 +1179,7 @@ assert_ui_contains /tmp/ui_stage18_wake.xml "Favoriler"
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_diagnostics true
 sleep 1.0
 dump_ui /tmp/ui_stage18_diag.xml
-assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v11.1"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v12.0"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Soğuk Açılış:"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Turbo Motor:"
 adb shell input keyevent 4
@@ -1275,13 +1275,160 @@ sleep 1.0
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ei demo_live_shader 0
 sleep 0.8
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 22 stages
+echo "Stage 23: v12.0 Universal TV Compatibility & Multi-OEM Regression Suite..."
+bash .github/scripts/install_demo_tv_apps.sh --stage23-only
+sleep 2.5
+
+# 23A: Verify Settings -> Uygulama & Sistem exposes 'Sistem Sihirbazlarını Göster' toggle (Row 18)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
+    adb shell input keyevent 20
+    sleep 0.14
+done
+sleep 0.5
+dump_ui /tmp/ui_stage23_system.xml
+assert_ui_contains /tmp/ui_stage23_system.xml "Sistem Sihirbazlarını Göster"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.5
+
+# 23B: Verify LabelNormalizer ('Settings' -> 'TV Ayarları', 'MediaCenter' -> 'Medya Merkezi')
+#      and OemAppFilter sideload safety ('Sideload Tool' NEVER hidden even with setupwizard/TestActivity!)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "Medya Merkezi"
+sleep 1.5
+dump_ui /tmp/ui_stage23_media.xml
+assert_ui_contains /tmp/ui_stage23_media.xml "Medya Merkezi"
+
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "Sideload Tool"
+sleep 1.5
+dump_ui /tmp/ui_stage23_sideload.xml
+assert_ui_contains /tmp/ui_stage23_sideload.xml "Sideload Tool"
+
+# 23C: Verify IconQualityInspector replaced default green Android robot on com.demo.oemsettings
+#      with crisp white gear on Dark Slate (#2B3B4E -> #1A2533) and ZERO green background!
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "TV Ayarları"
+sleep 1.8
+adb exec-out screencap -p > screenshots/stage23_universal_tv.png
+dump_ui /tmp/ui_stage23_oem.xml
+assert_ui_contains /tmp/ui_stage23_oem.xml "TV Ayarları"
+
+python3 - /tmp/ui_stage23_oem.xml screenshots/stage23_universal_tv.png <<'PYEOF'
+import re, struct, sys, zlib, xml.etree.ElementTree as ET
+
+def decode_png_rgba(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', "Invalid PNG"
+    pos = 8
+    idat = bytearray()
+    w = h = bit_depth = color_type = 0
+    while pos < len(data):
+        length = struct.unpack('>I', data[pos:pos+4])[0]
+        ctype = data[pos+4:pos+8]
+        chunk = data[pos+8:pos+8+length]
+        pos += 12 + length
+        if ctype == b'IHDR':
+            w, h, bit_depth, color_type = struct.unpack('>IIBB', chunk[:10])
+        elif ctype == b'IDAT':
+            idat.extend(chunk)
+        elif ctype == b'IEND':
+            break
+    bpp = 4 if color_type == 6 else 3
+    raw = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    out = bytearray(h * stride)
+    for y in range(h):
+        ftype = raw[y * (stride + 1)]
+        row_start = y * (stride + 1) + 1
+        out_start = y * stride
+        for x in range(stride):
+            v = raw[row_start + x]
+            a = out[out_start + x - bpp] if x >= bpp else 0
+            b = out[out_start - stride + x] if y > 0 else 0
+            c = out[out_start - stride + x - bpp] if (x >= bpp and y > 0) else 0
+            if ftype == 0:
+                recon = v
+            elif ftype == 1:
+                recon = (v + a) & 0xFF
+            elif ftype == 2:
+                recon = (v + b) & 0xFF
+            elif ftype == 3:
+                recon = (v + ((a + b) >> 1)) & 0xFF
+            elif ftype == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                recon = (v + pr) & 0xFF
+            else:
+                raise ValueError(f"Unknown filter {ftype}")
+            out[out_start + x] = recon
+    return w, h, bpp, out
+
+tree = ET.parse(sys.argv[1])
+tile_bounds = None
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focusable') == 'true':
+        texts = [c.attrib.get('text', '') for c in el.iter('node')]
+        if any('TV Ayarları' in t for t in texts):
+            m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', el.attrib.get('bounds', ''))
+            if m:
+                tile_bounds = tuple(map(int, m.groups()))
+                break
+
+if not tile_bounds:
+    print("ASSERT FAILED: Could not locate focusable 'TV Ayarları' tile bounds")
+    sys.exit(1)
+
+x1, y1, x2, y2 = tile_bounds
+tile_h = int((y2 - y1) * 0.72)
+w, h, bpp, pixels = decode_png_rgba(sys.argv[2])
+
+dark_bg_count = 0
+bright_fg_count = 0
+green_robot_count = 0
+total = 0
+for py in range(max(0, y1 + 12), min(h, y1 + tile_h - 12), 2):
+    for px in range(max(0, x1 + 12), min(w, x2 - 12), 2):
+        idx = (py * w + px) * bpp
+        r, g, b = pixels[idx], pixels[idx + 1], pixels[idx + 2]
+        lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        total += 1
+        if lum < 0.35:
+            dark_bg_count += 1
+        elif lum > 0.85:
+            bright_fg_count += 1
+        if g > 110 and (g - r) > 35 and (g - b) > 35:
+            green_robot_count += 1
+
+dark_ratio = dark_bg_count / max(1, total)
+green_ratio = green_robot_count / max(1, total)
+print(f"STAGE 23 OEM SETTINGS CHECK: bounds={tile_bounds} dark={dark_ratio:.2%} bright_fg={bright_fg_count} green={green_ratio:.2%}")
+if dark_ratio < 0.45:
+    print(f"ASSERT FAILED: OEM Settings tile is NOT dark slate (dark_ratio={dark_ratio:.2%})")
+    sys.exit(1)
+if bright_fg_count < 30:
+    print(f"ASSERT FAILED: OEM Settings white gear/text pixels missing (bright_fg_count={bright_fg_count})")
+    sys.exit(1)
+if green_ratio >= 0.08:
+    print(f"ASSERT FAILED: Green default Android robot pixels leaked onto tile (green_ratio={green_ratio:.2%})")
+    sys.exit(1)
+print("ASSERT STAGE 23 OK: Default robot replaced with crisp white gear on Dark Slate + 'TV Ayarları'!")
+PYEOF
+
+# Clean up Stage 23 stubs
+adb uninstall com.demo.oemsettings >/dev/null 2>&1 || true
+adb uninstall com.demo.mediacenter >/dev/null 2>&1 || true
+adb uninstall com.demo.sideload.setupwizard >/dev/null 2>&1 || true
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 23 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 22 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 23 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

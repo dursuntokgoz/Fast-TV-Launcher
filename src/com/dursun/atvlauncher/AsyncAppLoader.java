@@ -30,8 +30,11 @@ public final class AsyncAppLoader {
         void onAppsLoaded(Map<String, AppItem> appsMap, boolean changed);
     }
 
-    private static final String CACHE_FILE_NAME = "app_meta_cache_v2.tsv";
-    private static final String LEGACY_CACHE_FILE_NAME = "app_meta_cache.tsv";
+    private static final String CACHE_FILE_NAME = "app_meta_cache_v3.tsv";
+    private static final String[] LEGACY_CACHE_FILES = {
+            "app_meta_cache.tsv",
+            "app_meta_cache_v2.tsv"
+    };
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
@@ -93,12 +96,15 @@ public final class AsyncAppLoader {
     public static void hydrateColorCacheIfNeeded(Context ctx) {
         if (metaCacheHydrated || ctx == null) return;
         metaCacheHydrated = true;
-        File legacy = new File(ctx.getApplicationContext().getFilesDir(), LEGACY_CACHE_FILE_NAME);
-        if (legacy.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            legacy.delete();
+        File filesDir = ctx.getApplicationContext().getFilesDir();
+        for (String legacyName : LEGACY_CACHE_FILES) {
+            File legacy = new File(filesDir, legacyName);
+            if (legacy.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                legacy.delete();
+            }
         }
-        File f = new File(ctx.getApplicationContext().getFilesDir(), CACHE_FILE_NAME);
+        File f = new File(filesDir, CACHE_FILE_NAME);
         if (!f.exists() || !f.canRead()) return;
 
         PackageManager pm = ctx.getApplicationContext().getPackageManager();
@@ -107,8 +113,8 @@ public final class AsyncAppLoader {
             br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
             String line;
             while ((line = br.readLine()) != null) {
-                String[] parts = line.split("\t");
-                if (parts.length < 7) continue;
+                String[] parts = line.split("\t", -1);
+                if (parts.length < 9) continue;
                 String pkg = parts[0];
                 long cachedUpdateTime = Long.parseLong(parts[1]);
                 long currentUpdateTime = getLastUpdateTime(pm, pkg);
@@ -119,9 +125,16 @@ public final class AsyncAppLoader {
                 int botColor = Integer.parseInt(parts[4]);
                 int glowColor = Integer.parseInt(parts[5]);
                 boolean lightSurface = "1".equals(parts[6]);
-                boolean needsPlate = parts.length >= 8 && "1".equals(parts[7]);
-                ColorExtractor.putCachedStyle(pkg, new ColorExtractor.TileColorStyle(
-                        topColor, botColor, glowColor, lightSurface, needsPlate));
+                boolean needsPlate = "1".equals(parts[7]);
+                String iconFingerprint = parts[8];
+                if (iconFingerprint == null || iconFingerprint.isEmpty()) {
+                    continue;
+                }
+                ColorExtractor.putCachedStyle(
+                        pkg,
+                        new ColorExtractor.TileColorStyle(
+                                topColor, botColor, glowColor, lightSurface, needsPlate),
+                        iconFingerprint);
             }
         } catch (Exception ignored) {
         } finally {
@@ -147,7 +160,7 @@ public final class AsyncAppLoader {
                 for (AppItem item : loaded.values()) {
                     if (item.customColorPreset < 0 && item.customBanner == null && item.banner == null) {
                         Drawable src = (item.icon != null) ? item.icon : item.banner;
-                        ColorExtractor.getVibrantTileStyle(item.packageName, src);
+                        ColorExtractor.getVibrantTileStyle(item.packageName, src, item.iconFingerprint);
                     }
                 }
                 persistMetaCache(appCtx, loaded);
@@ -166,12 +179,13 @@ public final class AsyncAppLoader {
 
     private static void persistMetaCache(Context ctx, Map<String, AppItem> appsMap) {
         if (ctx == null || appsMap == null || appsMap.isEmpty()) return;
-        File f = new File(ctx.getFilesDir(), CACHE_FILE_NAME);
+        File targetFile = new File(ctx.getFilesDir(), CACHE_FILE_NAME);
+        File tmpFile = new File(ctx.getFilesDir(), CACHE_FILE_NAME + ".tmp");
         PackageManager pm = ctx.getPackageManager();
         Map<String, ColorExtractor.TileColorStyle> styles = ColorExtractor.snapshotStyleCache();
         BufferedWriter bw = null;
         try {
-            bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), "UTF-8"));
+            bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmpFile), "UTF-8"));
             for (Map.Entry<String, AppItem> entry : appsMap.entrySet()) {
                 String pkg = entry.getKey();
                 AppItem item = entry.getValue();
@@ -182,6 +196,11 @@ public final class AsyncAppLoader {
                         .replace('\t', ' ')
                         .replace('\n', ' ')
                         .replace('\r', ' ');
+                String fp = (item.iconFingerprint != null && !item.iconFingerprint.isEmpty())
+                        ? item.iconFingerprint
+                        : ColorExtractor.getCachedFingerprint(pkg);
+                if (fp == null) fp = "";
+                fp = fp.replace('\t', '_').replace('\n', '_').replace('\r', '_');
                 bw.write(pkg);
                 bw.write('\t');
                 bw.write(Long.toString(upd));
@@ -197,10 +216,23 @@ public final class AsyncAppLoader {
                 bw.write(st.lightSurface ? '1' : '0');
                 bw.write('\t');
                 bw.write(st.needsIconPlate ? '1' : '0');
+                bw.write('\t');
+                bw.write(fp);
                 bw.newLine();
             }
             bw.flush();
+            bw.close();
+            bw = null;
+            if (!tmpFile.renameTo(targetFile)) {
+                // Fallback if renameTo fails on an exotic filesystem
+                //noinspection ResultOfMethodCallIgnored
+                targetFile.delete();
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.renameTo(targetFile);
+            }
         } catch (Exception ignored) {
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
         } finally {
             if (bw != null) {
                 try { bw.close(); } catch (Exception ignored) {}

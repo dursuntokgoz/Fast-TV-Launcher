@@ -1,14 +1,12 @@
 package com.dursun.atvlauncher;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.SparseArray;
 import android.util.TypedValue;
@@ -42,6 +40,7 @@ public class SettingsDrawer {
         void onOpenCustomGroupPicker();
         void onOpenHiddenApps();
         void onShowHiddenAppsChanged(boolean showHidden);
+        void onShowOemUtilitiesChanged(boolean showOem);
         void onBoostMemory();
         void onOpenBackupRestore();
         void onConfigurePinLock();
@@ -895,9 +894,7 @@ public class SettingsDrawer {
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
-                    } catch (Exception ignored) {}
+                    SystemStatusHelper.openSystemSettingsSafely(activity);
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "language"),
@@ -966,11 +963,22 @@ public class SettingsDrawer {
                     callbacks.onOpenWebStudio();
                 }
             }));
-            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v11.0",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v12.0",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     callbacks.onOpenDiagnostics();
+                }
+            }));
+            final int showOemRowIdx = rows.size();
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "show_oem_utilities"), null,
+                    AccessoryType.SWITCH, uiPrefs.isShowOemUtilities(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    boolean next = !uiPrefs.isShowOemUtilities();
+                    uiPrefs.setShowOemUtilities(next);
+                    callbacks.onShowOemUtilitiesChanged(next);
+                    renderPage(showOemRowIdx);
                 }
             }));
         }

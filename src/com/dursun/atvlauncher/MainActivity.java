@@ -3305,6 +3305,7 @@ public class MainActivity extends Activity implements
         if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
         updateCompactDateText();
         rebuildFilterChips(getResources().getDisplayMetrics().density, false);
+        cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         reloadWidgets();
         reloadAppsGrid(false);
     }
@@ -3370,7 +3371,7 @@ public class MainActivity extends Activity implements
         int appCount = (cachedAppsMap != null) ? cachedAppsMap.size() : 0;
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
         List<String> lines = new ArrayList<>();
-        lines.add("Sürüm: Android Tv Launcher v11.1");
+        lines.add("Sürüm: Android Tv Launcher v12.0");
         lines.add("Soğuk Açılış: " + lastColdStartMs + " ms  ·  Son Dönüş: " + lastResumeMs + " ms");
         lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
         lines.add("RAM: " + availRam + " MB boş / " + totalRam + " MB toplam");
@@ -3381,7 +3382,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "perf_diagnostics"),
-                "v11.0 Flagship Premium Engine",
+                "v12.0 Universal TV Engine",
                 lines,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -3389,6 +3390,7 @@ public class MainActivity extends Activity implements
                         if (index == 6) {
                             AsyncAppLoader.clearDrawableCache();
                             ColorExtractor.clearAllCaches();
+                            IconQualityInspector.clearCache();
                             WallpaperManagerHelper.clearWallpaperCache();
                             lastWallpaperSignature = "";
                             lastWidgetSignature = "";
@@ -4087,6 +4089,12 @@ public class MainActivity extends Activity implements
         } else {
             reloadAppsGrid(false);
         }
+    }
+
+    @Override
+    public void onShowOemUtilitiesChanged(boolean showOem) {
+        cachedAppsMap = null;
+        reloadAllAsync(false);
     }
 
     @Override

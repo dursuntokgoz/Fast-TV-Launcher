@@ -18,6 +18,9 @@ public class AppItem {
     public int customColorPreset;
     public int category;
 
+    // v12.0 self-invalidating color cache fingerprint (resId:semanticTag:schemaVersion)
+    public String iconFingerprint;
+
     public AppItem(
             String packageName,
             String label,

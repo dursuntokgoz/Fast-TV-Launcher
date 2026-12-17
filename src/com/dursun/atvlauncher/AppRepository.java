@@ -354,22 +354,37 @@ public class AppRepository {
     }
 
     public Map<String, AppItem> loadAllAppsMap(TileCustomizationStore customStore) {
+        UiPreferences uiPrefs = new UiPreferences(context);
+        boolean showOemUtilities = uiPrefs.isShowOemUtilities();
+
         Map<String, List<ResolveInfo>> leanbackMap = new LinkedHashMap<>();
         Map<String, List<ResolveInfo>> standardMap = new LinkedHashMap<>();
 
         Intent leanbackIntent = new Intent(Intent.ACTION_MAIN);
         leanbackIntent.addCategory("android.intent.category.LEANBACK_LAUNCHER");
-        for (ResolveInfo ri : pm.queryIntentActivities(leanbackIntent, 0)) {
-            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
-                addResolveInfo(leanbackMap, ri.activityInfo.packageName, ri);
+        List<ResolveInfo> lbResults = null;
+        try {
+            lbResults = pm.queryIntentActivities(leanbackIntent, 0);
+        } catch (Exception ignored) {}
+        if (lbResults != null) {
+            for (ResolveInfo ri : lbResults) {
+                if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                    addResolveInfo(leanbackMap, ri.activityInfo.packageName, ri);
+                }
             }
         }
 
         Intent mainIntent = new Intent(Intent.ACTION_MAIN);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
-            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
-                addResolveInfo(standardMap, ri.activityInfo.packageName, ri);
+        List<ResolveInfo> stdResults = null;
+        try {
+            stdResults = pm.queryIntentActivities(mainIntent, 0);
+        } catch (Exception ignored) {}
+        if (stdResults != null) {
+            for (ResolveInfo ri : stdResults) {
+                if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                    addResolveInfo(standardMap, ri.activityInfo.packageName, ri);
+                }
             }
         }
 
@@ -400,12 +415,17 @@ public class AppRepository {
             ResolveInfo standardRi = selectPrimaryResolveInfo(stdList, stdLaunch);
             ResolveInfo ri = (leanbackRi != null) ? leanbackRi : standardRi;
             if (ri == null || ri.activityInfo == null) continue;
-            if (isInternalOemSetupUtility(pkg, ri, isLeanback)) continue;
+            if (OemAppFilter.shouldFilter(pkg, ri, isLeanback, showOemUtilities)) continue;
 
-            String label = resolveBestLabel(pm, pkg, ri, leanbackRi, standardRi);
+            ApplicationInfo appInfo = ri.activityInfo.applicationInfo;
+            boolean isSystemApp = (appInfo != null) && ((appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
+
+            String rawLabel = resolveBestLabel(pm, pkg, ri, leanbackRi, standardRi);
+            String label = LabelNormalizer.normalize(rawLabel, pkg, isSystemApp, uiPrefs);
 
             Intent launch = (lbLaunch != null) ? lbLaunch : stdLaunch;
             if (launch == null) {
+                if (ri.activityInfo.name == null || ri.activityInfo.name.isEmpty()) continue;
                 launch = new Intent(Intent.ACTION_MAIN);
                 launch.setClassName(pkg, ri.activityInfo.name);
             }
@@ -427,21 +447,35 @@ public class AppRepository {
                 }
             }
 
-            if ("org.droidtv.settings".equals(pkg)) {
-                if ("Settings".equalsIgnoreCase(label)
-                        && "tr".equalsIgnoreCase(Locale.getDefault().getLanguage())) {
-                    label = "TV Ayarları";
-                }
-                Drawable gearIcon = context.getDrawable(R.drawable.ic_settings);
-                if (gearIcon != null) {
-                    gearIcon = gearIcon.mutate();
-                    gearIcon.setTint(0xFFFFFFFF);
-                    icon = gearIcon;
+            int iconResId = 0;
+            try {
+                iconResId = ri.activityInfo.getIconResource();
+            } catch (Exception ignored) {}
+
+            boolean genericOrBroken = (banner == null)
+                    && IconQualityInspector.isGenericOrBrokenIcon(pm, icon, defaultActivityIcon);
+            IconQualityInspector.SemanticOverride semantic =
+                    IconQualityInspector.resolveSemanticSystemOverride(
+                            context, pkg, appInfo, genericOrBroken);
+
+            String semanticTag = "none";
+            if (semantic != null) {
+                semanticTag = semantic.tag;
+                icon = semantic.icon;
+                if (semantic.clearBanner) {
                     banner = null;
-                    AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
-                    ColorExtractor.putCachedStyle(pkg, new ColorExtractor.TileColorStyle(
-                            0xFF2B3B4E, 0xFF1A2533, 0xFF60A5FA, false, false));
+                    AsyncAppLoader.removeCachedPackage(pkg);
                 }
+                if (icon != null) {
+                    AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                }
+            }
+
+            String iconFingerprint = iconResId + ":" + semanticTag + ":v" + ColorExtractor.STYLE_SCHEMA_VERSION;
+            if (semantic != null && semantic.style != null) {
+                ColorExtractor.putCachedStyle(pkg, semantic.style, iconFingerprint);
+            } else {
+                ColorExtractor.invalidateIfFingerprintChanged(pkg, iconFingerprint);
             }
 
             String customLabel = (customStore != null) ? customStore.getCustomLabel(pkg) : null;
@@ -449,7 +483,7 @@ public class AppRepository {
             int customColorPreset = (customStore != null) ? customStore.getCustomColorPreset(pkg) : -1;
             int category = CategoryManager.detectCategory(pm, pkg);
 
-            result.put(pkg, new AppItem(
+            AppItem item = new AppItem(
                     pkg,
                     label,
                     launch,
@@ -461,7 +495,9 @@ public class AppRepository {
                     customBanner,
                     customColorPreset,
                     category
-            ));
+            );
+            item.iconFingerprint = iconFingerprint;
+            result.put(pkg, item);
         }
 
         // Seed up to 10 favorites on fresh install without overwriting an existing v4.0 user's favorites
@@ -510,34 +546,6 @@ public class AppRepository {
         }
 
         return result;
-    }
-
-    /**
-     * Filters out internal OEM factory-test and first-boot setup wizards (such as Philips
-     * org.droidtv.nettvregistration, org.droidtv.devicesetup, com.mediatek.tvinput) that
-     * only expose CATEGORY_LAUNCHER without LEANBACK_LAUNCHER and ship generic robot icons.
-     * User-installed sideloaded APKs (non-system) are NEVER filtered.
-     */
-    private static boolean isInternalOemSetupUtility(String pkg, ResolveInfo ri, boolean isLeanback) {
-        if (isLeanback || pkg == null || ri == null || ri.activityInfo == null) return false;
-        ApplicationInfo ai = ri.activityInfo.applicationInfo;
-        boolean isSystem = (ai != null) && ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
-        if (!isSystem) return false;
-
-        String p = pkg.toLowerCase(Locale.US);
-        if (p.equals("org.droidtv.nettvregistration")
-                || p.equals("org.droidtv.devicesetup")
-                || p.equals("com.mediatek.tvinput")
-                || p.equals("com.google.android.tungsten.setupwraith")
-                || p.equals("com.google.android.tv.bugreportsender")
-                || p.endsWith(".setupwizard")
-                || p.contains("nettvregistration")) {
-            return true;
-        }
-        String actName = (ri.activityInfo.name != null) ? ri.activityInfo.name : "";
-        return actName.endsWith("TestActivity")
-                || actName.endsWith("LanguageSettingsActivity")
-                || actName.endsWith("SetupWizardActivity");
     }
 
     private static void addResolveInfo(Map<String, List<ResolveInfo>> map, String pkg, ResolveInfo ri) {
@@ -700,7 +708,7 @@ public class AppRepository {
         for (ResolveInfo cand : riCandidates) {
             Drawable d = safeLoadIcon(pm, cand);
             if (isValidDrawable(d)) {
-                if (!isDefaultActivityIcon(d, defaultActivityIcon)) {
+                if (!IconQualityInspector.isGenericOrBrokenIcon(pm, d, defaultActivityIcon)) {
                     return d;
                 }
                 if (fallbackDefault == null) fallbackDefault = d;
@@ -710,18 +718,19 @@ public class AppRepository {
         try {
             Drawable appIcon = pm.getApplicationIcon(pkg);
             if (isValidDrawable(appIcon)) {
-                if (!isDefaultActivityIcon(appIcon, defaultActivityIcon)) {
+                if (!IconQualityInspector.isGenericOrBrokenIcon(pm, appIcon, defaultActivityIcon)) {
                     return appIcon;
                 }
                 if (fallbackDefault == null) fallbackDefault = appIcon;
             }
         } catch (Exception ignored) {}
 
-        if (primaryRi != null && primaryRi.activityInfo != null) {
+        if (primaryRi != null && primaryRi.activityInfo != null
+                && primaryRi.activityInfo.name != null && !primaryRi.activityInfo.name.isEmpty()) {
             try {
                 Drawable actIcon = pm.getActivityIcon(new ComponentName(pkg, primaryRi.activityInfo.name));
                 if (isValidDrawable(actIcon)) {
-                    if (!isDefaultActivityIcon(actIcon, defaultActivityIcon)) {
+                    if (!IconQualityInspector.isGenericOrBrokenIcon(pm, actIcon, defaultActivityIcon)) {
                         return actIcon;
                     }
                     if (fallbackDefault == null) fallbackDefault = actIcon;
@@ -746,14 +755,6 @@ public class AppRepository {
         int w = d.getIntrinsicWidth();
         int h = d.getIntrinsicHeight();
         return w != 0 && h != 0;
-    }
-
-    private static boolean isDefaultActivityIcon(Drawable candidate, Drawable defaultIcon) {
-        if (candidate == null || defaultIcon == null) return false;
-        if (candidate == defaultIcon) return true;
-        Drawable.ConstantState cState = candidate.getConstantState();
-        Drawable.ConstantState dState = defaultIcon.getConstantState();
-        return cState != null && cState.equals(dState);
     }
 
     private static Drawable loadRectangularBanner(

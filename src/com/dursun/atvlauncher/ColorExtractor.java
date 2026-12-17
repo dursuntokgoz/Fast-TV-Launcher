@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ColorExtractor {
 
+    public static final int STYLE_SCHEMA_VERSION = 3;
+
     public static final class TileColorStyle {
         public final int topColor;
         public final int bottomColor;
@@ -49,12 +51,35 @@ public final class ColorExtractor {
 
     private static final Map<String, int[]> PALETTE_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, TileColorStyle> TILE_STYLE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, String> STYLE_FINGERPRINTS = new ConcurrentHashMap<>();
 
     private ColorExtractor() {}
 
     public static void putCachedStyle(String pkg, TileColorStyle style) {
+        putCachedStyle(pkg, style, null);
+    }
+
+    public static void putCachedStyle(String pkg, TileColorStyle style, String iconFingerprint) {
         if (pkg != null && style != null) {
             TILE_STYLE_CACHE.put(pkg, style);
+            PALETTE_CACHE.remove(pkg);
+            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
+                STYLE_FINGERPRINTS.put(pkg, iconFingerprint);
+            }
+        }
+    }
+
+    public static String getCachedFingerprint(String pkg) {
+        return (pkg != null) ? STYLE_FINGERPRINTS.get(pkg) : null;
+    }
+
+    public static void invalidateIfFingerprintChanged(String pkg, String expectedFingerprint) {
+        if (pkg == null || expectedFingerprint == null || expectedFingerprint.isEmpty()) return;
+        String cachedFp = STYLE_FINGERPRINTS.get(pkg);
+        if (cachedFp == null || !expectedFingerprint.equals(cachedFp)) {
+            TILE_STYLE_CACHE.remove(pkg);
+            PALETTE_CACHE.remove(pkg);
+            STYLE_FINGERPRINTS.remove(pkg);
         }
     }
 
@@ -62,11 +87,13 @@ public final class ColorExtractor {
         if (pkg == null) return;
         TILE_STYLE_CACHE.remove(pkg);
         PALETTE_CACHE.remove(pkg);
+        STYLE_FINGERPRINTS.remove(pkg);
     }
 
     public static void clearAllCaches() {
         TILE_STYLE_CACHE.clear();
         PALETTE_CACHE.clear();
+        STYLE_FINGERPRINTS.clear();
     }
 
     public static Map<String, TileColorStyle> snapshotStyleCache() {
@@ -74,7 +101,22 @@ public final class ColorExtractor {
     }
 
     public static TileColorStyle getVibrantTileStyle(String pkg, Drawable drawable) {
+        return getVibrantTileStyle(pkg, drawable, null);
+    }
+
+    public static TileColorStyle getVibrantTileStyle(
+            String pkg,
+            Drawable drawable,
+            String iconFingerprint) {
         if (pkg != null) {
+            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
+                String cachedFp = STYLE_FINGERPRINTS.get(pkg);
+                if (cachedFp != null && !iconFingerprint.equals(cachedFp)) {
+                    TILE_STYLE_CACHE.remove(pkg);
+                    PALETTE_CACHE.remove(pkg);
+                    STYLE_FINGERPRINTS.remove(pkg);
+                }
+            }
             TileColorStyle cached = TILE_STYLE_CACHE.get(pkg);
             if (cached != null) return cached;
         }
@@ -82,6 +124,9 @@ public final class ColorExtractor {
         TileColorStyle style = computeVibrantTileStyle(pkg, drawable);
         if (pkg != null) {
             TILE_STYLE_CACHE.put(pkg, style);
+            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
+                STYLE_FINGERPRINTS.put(pkg, iconFingerprint);
+            }
         }
         return style;
     }

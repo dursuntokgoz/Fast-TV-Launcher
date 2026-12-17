@@ -95,7 +95,7 @@ public class PremiumTileView extends FrameLayout {
                 : null;
         ColorExtractor.TileColorStyle tileColor = (customStyle != null)
                 ? customStyle
-                : ColorExtractor.getVibrantTileStyle(item.packageName, paletteSource);
+                : ColorExtractor.getVibrantTileStyle(item.packageName, paletteSource, item.iconFingerprint);
         this.ambientGlowColor = tileColor.glowColor;
 
         setClipChildren(false);
@@ -143,14 +143,15 @@ public class PremiumTileView extends FrameLayout {
             LinearLayout bannerRow = new LinearLayout(ctx);
             bannerRow.setOrientation(LinearLayout.HORIZONTAL);
             bannerRow.setGravity(Gravity.CENTER_VERTICAL);
-            int padH = Math.max(Math.round(12 * density), Math.round(tileW * 0.085f));
+            int padH = Math.min(Math.round(tileW * 0.12f),
+                    Math.max(Math.round(8 * density), Math.round(tileW * 0.085f)));
             int padV = Math.round(8 * density);
             bannerRow.setPadding(padH, padV, padH, padV);
             bannerRow.setLayoutParams(new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (isHiddenItem) bannerRow.setAlpha(0.55f);
 
-            int iconSize = Math.round(tileH * 0.56f);
+            int iconSize = Math.min(Math.round(tileH * 0.56f), Math.round(tileW * 0.34f));
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
             boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
             if (displayIcon != null) {

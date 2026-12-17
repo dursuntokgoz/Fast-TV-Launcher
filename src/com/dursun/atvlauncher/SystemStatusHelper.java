@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothProfile;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.provider.Settings;
+import android.widget.Toast;
 
 import java.io.File;
 import java.util.List;
@@ -150,12 +153,86 @@ public final class SystemStatusHelper {
     }
 
     public static void openDefaultHomeSettings(Activity activity) {
+        if (activity == null) return;
         try {
             activity.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
-        } catch (Exception e) {
-            try {
-                activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
-            } catch (Exception ignored) {}
+            return;
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+        } catch (RuntimeException ignored) {}
+        openSystemSettingsSafely(activity);
+    }
+
+    /**
+     * Multi-brand safe Android TV / Google TV System Settings opener.
+     * Tries standard ACTION_SETTINGS first, then falls back through TV/OEM settings packages
+     * (com.android.tv.settings -> org.droidtv.settings -> com.android.settings) and explicit
+     * components without ever crashing on restricted OEM ROMs.
+     */
+    public static boolean openSystemSettingsSafely(Context ctx) {
+        if (ctx == null) return false;
+        boolean needsNewTask = !(ctx instanceof Activity);
+
+        Intent actionSettings = new Intent(Settings.ACTION_SETTINGS);
+        if (tryStartActivity(ctx, actionSettings, needsNewTask)) {
+            return true;
+        }
+
+        PackageManager pm = ctx.getPackageManager();
+        if (pm != null) {
+            String[] fallbackPackages = {
+                    "com.android.tv.settings",
+                    "org.droidtv.settings",
+                    "com.android.settings"
+            };
+            for (String pkg : fallbackPackages) {
+                Intent lb = null;
+                try {
+                    lb = pm.getLeanbackLaunchIntentForPackage(pkg);
+                } catch (Exception ignored) {}
+                if (tryStartActivity(ctx, lb, needsNewTask)) {
+                    return true;
+                }
+                Intent std = null;
+                try {
+                    std = pm.getLaunchIntentForPackage(pkg);
+                } catch (Exception ignored) {}
+                if (tryStartActivity(ctx, std, needsNewTask)) {
+                    return true;
+                }
+            }
+        }
+
+        String[][] explicitComponents = {
+                {"com.android.tv.settings", "com.android.tv.settings.MainSettings"},
+                {"com.android.settings", "com.android.settings.Settings"}
+        };
+        for (String[] comp : explicitComponents) {
+            Intent explicit = new Intent(Intent.ACTION_MAIN);
+            explicit.setComponent(new ComponentName(comp[0], comp[1]));
+            if (tryStartActivity(ctx, explicit, needsNewTask)) {
+                return true;
+            }
+        }
+
+        try {
+            UiPreferences prefs = new UiPreferences(ctx);
+            Toast.makeText(ctx, L10n.t(prefs, "settings_open_failed"), Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static boolean tryStartActivity(Context ctx, Intent intent, boolean needsNewTask) {
+        if (ctx == null || intent == null) return false;
+        try {
+            if (needsNewTask) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            ctx.startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            return false;
+        } catch (RuntimeException ignored) {
+            return false;
         }
     }
 }

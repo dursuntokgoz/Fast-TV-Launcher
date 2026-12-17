@@ -224,6 +224,10 @@ public final class L10n {
         put("diag_last_resume", "Son Dönüş", "Last Resume", "Letzte Rückkehr");
         put("diag_rebuild_cache", "Önbelleği Yenile (Cache Rebuild)", "Rebuild App Cache", "App-Cache neu aufbauen");
         put("cache_rebuilt", "Önbellek yenilendi", "Cache rebuilt", "Cache neu aufgebaut");
+
+        // v12.0 Universal TV Compatibility
+        put("show_oem_utilities", "Sistem Sihirbazlarını Göster", "Show OEM Wizards", "OEM-Assistenten zeigen");
+        put("settings_open_failed", "Sistem ayarları açılamadı", "Could not open system settings", "Systemeinstellungen konnten nicht geöffnet werden");
     }
 
     private static void put(String key, String tr, String en, String de) {
