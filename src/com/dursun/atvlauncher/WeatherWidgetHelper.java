@@ -90,33 +90,48 @@ public final class WeatherWidgetHelper {
     private WeatherWidgetHelper() {}
 
     public static String formatTurkishDate(boolean shortForm) {
+        return formatLocalizedDate(null, shortForm);
+    }
+
+    public static String formatLocalizedDate(UiPreferences uiPrefs, boolean shortForm) {
+        Locale loc = L10n.getEffectiveLocale(uiPrefs);
         SimpleDateFormat sdf = new SimpleDateFormat(
-                shortForm ? "d MMM EEE" : "EEEE, d MMMM", TR_LOCALE);
-        return capitalizeFirst(sdf.format(new Date()));
+                shortForm ? "d MMM EEE" : "EEEE, d MMMM", loc);
+        return capitalizeFirst(sdf.format(new Date()), loc);
     }
 
     public static String formatTopBarWeekday() {
-        SimpleDateFormat sdf = new SimpleDateFormat("EEEE", TR_LOCALE);
-        return sdf.format(new Date()).toUpperCase(TR_LOCALE);
+        return formatTopBarWeekday(null);
+    }
+
+    public static String formatTopBarWeekday(UiPreferences uiPrefs) {
+        Locale loc = L10n.getEffectiveLocale(uiPrefs);
+        SimpleDateFormat sdf = new SimpleDateFormat("EEEE", loc);
+        return sdf.format(new Date()).toUpperCase(loc);
     }
 
     public static String formatTopBarDateLine() {
-        SimpleDateFormat sdf = new SimpleDateFormat("d MMMM yyyy", TR_LOCALE);
-        return sdf.format(new Date()).toUpperCase(TR_LOCALE);
+        return formatTopBarDateLine(null);
     }
 
-    private static String capitalizeFirst(String s) {
+    public static String formatTopBarDateLine(UiPreferences uiPrefs) {
+        Locale loc = L10n.getEffectiveLocale(uiPrefs);
+        SimpleDateFormat sdf = new SimpleDateFormat("d MMMM yyyy", loc);
+        return sdf.format(new Date()).toUpperCase(loc);
+    }
+
+    private static String capitalizeFirst(String s, Locale loc) {
         if (s == null || s.isEmpty()) return "";
-        return s.substring(0, 1).toUpperCase(TR_LOCALE) + s.substring(1);
+        return s.substring(0, 1).toUpperCase(loc) + s.substring(1);
     }
 
-    private static String cleanShortDay(String raw) {
+    private static String cleanShortDay(String raw, Locale loc) {
         if (raw == null) return "";
         String trimmed = raw.trim().replace(".", "");
         if (trimmed.length() > 3) {
             trimmed = trimmed.substring(0, 3);
         }
-        return capitalizeFirst(trimmed);
+        return capitalizeFirst(trimmed, loc);
     }
 
     public static void ensureWeatherFresh(
@@ -183,13 +198,13 @@ public final class WeatherWidgetHelper {
                                 try {
                                     Date parsed = isoFmt.parse(dStr);
                                     if (parsed != null) {
-                                        shortDay = cleanShortDay(dayFmt.format(parsed));
+                                        shortDay = cleanShortDay(dayFmt.format(parsed), TR_LOCALE);
                                     }
                                 } catch (Exception ignored) {}
                                 if (shortDay.isEmpty()) {
                                     Calendar cal = Calendar.getInstance();
                                     cal.add(Calendar.DAY_OF_YEAR, i);
-                                    shortDay = cleanShortDay(dayFmt.format(cal.getTime()));
+                                    shortDay = cleanShortDay(dayFmt.format(cal.getTime()), TR_LOCALE);
                                 }
                                 int dCode = (codeArr != null && i < codeArr.length()) ? codeArr.optInt(i, code) : code;
                                 int dMax = (maxArr != null && i < maxArr.length()) ? (int) Math.round(maxArr.optDouble(i, max)) : Math.round(max);
@@ -218,15 +233,23 @@ public final class WeatherWidgetHelper {
 
     private static List<DayForecast> parseCachedForecast(UiPreferences uiPrefs) {
         List<DayForecast> list = new ArrayList<>();
+        Locale loc = L10n.getEffectiveLocale(uiPrefs);
+        SimpleDateFormat locDayFmt = new SimpleDateFormat("EEE", loc);
         String csv = uiPrefs.getCachedForecastCsv();
         if (csv != null && !csv.isEmpty()) {
             String[] entries = csv.split(";");
-            for (String e : entries) {
+            for (int idx = 0; idx < entries.length; idx++) {
+                String e = entries[idx];
                 String[] parts = e.split("\\|");
                 if (parts.length == 4) {
                     try {
+                        Calendar cal = Calendar.getInstance();
+                        cal.add(Calendar.DAY_OF_YEAR, idx);
+                        String dayLabel = (L10n.resolveEffectiveLang(uiPrefs) == L10n.LANG_TR)
+                                ? parts[0]
+                                : cleanShortDay(locDayFmt.format(cal.getTime()), loc);
                         list.add(new DayForecast(
-                                parts[0],
+                                dayLabel,
                                 Integer.parseInt(parts[1]),
                                 Integer.parseInt(parts[2]),
                                 Integer.parseInt(parts[3])));
@@ -237,7 +260,6 @@ public final class WeatherWidgetHelper {
         // Fallback 5-day placeholders if network hasn't responded yet
         if (list.size() < 5) {
             list.clear();
-            SimpleDateFormat dayFmt = new SimpleDateFormat("EEE", TR_LOCALE);
             int baseCode = uiPrefs.hasAnyWeatherCache() ? uiPrefs.getCachedWeatherCode() : 2;
             int baseMax = uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMax()) : -999;
             int baseMin = uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMin()) : -999;
@@ -245,7 +267,7 @@ public final class WeatherWidgetHelper {
                 Calendar cal = Calendar.getInstance();
                 cal.add(Calendar.DAY_OF_YEAR, i);
                 list.add(new DayForecast(
-                        cleanShortDay(dayFmt.format(cal.getTime())),
+                        cleanShortDay(locDayFmt.format(cal.getTime()), loc),
                         baseCode,
                         baseMax,
                         baseMin));
@@ -495,7 +517,7 @@ public final class WeatherWidgetHelper {
 
             String city = uiPrefs.getWeatherCity();
             if (city.isEmpty()) {
-                city = uiPrefs.hasAnyWeatherCache() ? "Ankara" : "Konum Alınıyor...";
+                city = uiPrefs.hasAnyWeatherCache() ? "Ankara" : L10n.t(uiPrefs, "loc_detecting");
             }
             TextView cityTv = new TextView(ctx);
             cityTv.setLayoutParams(new LinearLayout.LayoutParams(
@@ -503,7 +525,7 @@ public final class WeatherWidgetHelper {
             cityTv.setText(city);
             cityTv.setTextColor(0xE8FFFFFF);
             cityTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.14f));
-            cityTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            cityTv.setTypeface(UiFonts.MEDIUM);
             cityTv.setMaxLines(1);
             cityTv.setEllipsize(TextUtils.TruncateAt.END);
             cityTv.setShadowLayer(5f, 0f, 1.2f, 0x7A000000);
@@ -511,7 +533,12 @@ public final class WeatherWidgetHelper {
 
             int humidity = uiPrefs.getCachedHumidity();
             TextView rightMetaTv = new TextView(ctx);
-            rightMetaTv.setText(humidity >= 0 ? ("Nem %" + humidity) : "Canlı");
+            String humStr = (humidity >= 0)
+                    ? (L10n.resolveEffectiveLang(uiPrefs) == L10n.LANG_TR
+                            ? ("Nem %" + humidity)
+                            : (L10n.t(uiPrefs, "humidity") + humidity + "%"))
+                    : L10n.t(uiPrefs, "live");
+            rightMetaTv.setText(humStr);
             rightMetaTv.setTextColor(0xD8FFFFFF);
             rightMetaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.14f));
             rightMetaTv.setShadowLayer(5f, 0f, 1.2f, 0x7A000000);
@@ -532,12 +559,14 @@ public final class WeatherWidgetHelper {
             timeClock.setLayoutParams(new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             timeClock.setSingleLine(true);
-            timeClock.setFormat12Hour("HH:mm");
-            timeClock.setFormat24Hour("HH:mm");
+            String clockFmt = uiPrefs.getClockFormatPattern();
+            timeClock.setFormat12Hour(clockFmt);
+            timeClock.setFormat24Hour(clockFmt);
             timeClock.setTextColor(0xFFFFFFFF);
-            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(compact ? 36f : 44f, 1.15f));
-            timeClock.setTypeface(Typeface.create(
-                    editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
+            timeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                    uiPrefs.spClamped(compact ? (uiPrefs.isClock12Hour() ? 30f : 36f)
+                            : (uiPrefs.isClock12Hour() ? 36f : 44f), 1.15f));
+            timeClock.setTypeface(editorialClock ? UiFonts.MEDIUM : UiFonts.LIGHT);
             timeClock.setIncludeFontPadding(false);
             timeClock.setMinWidth(Math.round((compact ? 94 : 114) * density * Math.min(1.16f, fontScale)));
             timeClock.setShadowLayer(10f, 0f, 2f, 0x6E000000);
@@ -550,6 +579,7 @@ public final class WeatherWidgetHelper {
             midGap.setLayoutParams(mgp);
             mainRow.addView(midGap);
 
+            String unitSuffix = uiPrefs.isFahrenheit() ? "°F" : "°";
             TextView tempTv = new TextView(ctx);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -557,12 +587,11 @@ public final class WeatherWidgetHelper {
             tempTv.setLayoutParams(tp);
             tempTv.setSingleLine(true);
             tempTv.setText(uiPrefs.hasAnyWeatherCache()
-                    ? Math.round(uiPrefs.getCachedTemp()) + "°"
-                    : "--°");
+                    ? (uiPrefs.formatTempValue(uiPrefs.getCachedTemp()) + unitSuffix)
+                    : ("--" + unitSuffix));
             tempTv.setTextColor(0xFFFFFFFF);
             tempTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(compact ? 24f : 28f, 1.14f));
-            tempTv.setTypeface(Typeface.create(
-                    editorialClock ? "sans-serif-medium" : "sans-serif-light", Typeface.NORMAL));
+            tempTv.setTypeface(editorialClock ? UiFonts.MEDIUM : UiFonts.LIGHT);
             tempTv.setIncludeFontPadding(false);
             tempTv.setShadowLayer(8f, 0f, 2f, 0x6E000000);
             mainRow.addView(tempTv);
@@ -579,7 +608,7 @@ public final class WeatherWidgetHelper {
             hiTv.setLayoutParams(new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             hiTv.setSingleLine(true);
-            hiTv.setText(uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMax()) + "°" : "--°");
+            hiTv.setText(uiPrefs.hasAnyWeatherCache() ? uiPrefs.formatTempValue(uiPrefs.getCachedMax()) + "°" : "--°");
             hiTv.setTextColor(0xF0FFFFFF);
             hiTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
             hiTv.setIncludeFontPadding(false);
@@ -588,7 +617,7 @@ public final class WeatherWidgetHelper {
 
             TextView loTv = new TextView(ctx);
             loTv.setSingleLine(true);
-            loTv.setText(uiPrefs.hasAnyWeatherCache() ? Math.round(uiPrefs.getCachedMin()) + "°" : "--°");
+            loTv.setText(uiPrefs.hasAnyWeatherCache() ? uiPrefs.formatTempValue(uiPrefs.getCachedMin()) + "°" : "--°");
             loTv.setTextColor(0xB8FFFFFF);
             loTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
             loTv.setIncludeFontPadding(false);
@@ -625,10 +654,10 @@ public final class WeatherWidgetHelper {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         dtvP.rightMargin = Math.round(8 * density);
         dateTv.setLayoutParams(dtvP);
-        dateTv.setText(formatTurkishDate(false));
+        dateTv.setText(formatLocalizedDate(uiPrefs, false));
         dateTv.setTextColor(0xF0FFFFFF);
         dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
-        dateTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dateTv.setTypeface(UiFonts.MEDIUM);
         dateTv.setMaxLines(1);
         dateTv.setEllipsize(TextUtils.TruncateAt.END);
         dateTv.setShadowLayer(5f, 0f, 1.2f, 0x80000000);
@@ -637,10 +666,12 @@ public final class WeatherWidgetHelper {
         if (showWeather) {
             TextView condTv = new TextView(ctx);
             condTv.setSingleLine(true);
-            condTv.setText(uiPrefs.hasAnyWeatherCache() ? resolveWeatherLabel(code) : "Güncelleniyor...");
+            condTv.setText(uiPrefs.hasAnyWeatherCache()
+                    ? resolveWeatherLabel(uiPrefs, code)
+                    : L10n.t(uiPrefs, "updating"));
             condTv.setTextColor(0xF0FFFFFF);
             condTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
-            condTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            condTv.setTypeface(UiFonts.MEDIUM);
             condTv.setShadowLayer(5f, 0f, 1.2f, 0x80000000);
             infoRow.addView(condTv);
         }
@@ -689,7 +720,7 @@ public final class WeatherWidgetHelper {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 rangeTv.setGravity(Gravity.CENTER);
                 String rangeStr = (df.maxTemp > -200 && df.minTemp > -200)
-                        ? (df.maxTemp + "°/" + df.minTemp + "°")
+                        ? (uiPrefs.formatTempValue(df.maxTemp) + "°/" + uiPrefs.formatTempValue(df.minTemp) + "°")
                         : "--°/--°";
                 rangeTv.setText(rangeStr);
                 rangeTv.setTextColor(0xE0FFFFFF);
@@ -707,18 +738,18 @@ public final class WeatherWidgetHelper {
         return outerRow;
     }
 
-    private static String resolveWeatherLabel(int wmo) {
-        if (wmo == 0) return "Açık";
-        if (wmo == 1) return "Az Bulutlu";
-        if (wmo == 2) return "Parçalı Bulutlu";
-        if (wmo == 3) return "Çok Bulutlu";
-        if (wmo == 45 || wmo == 48) return "Sisli";
-        if (wmo >= 51 && wmo <= 57) return "Çisenti";
-        if (wmo >= 61 && wmo <= 67) return "Yağmurlu";
-        if ((wmo >= 71 && wmo <= 77) || wmo == 85 || wmo == 86) return "Karlı";
-        if (wmo >= 80 && wmo <= 82) return "Sağanak";
-        if (wmo >= 95) return "Fırtınalı";
-        return "Bulutlu";
+    public static String resolveWeatherLabel(UiPreferences uiPrefs, int wmo) {
+        if (wmo == 0) return L10n.t(uiPrefs, "w_clear");
+        if (wmo == 1) return L10n.t(uiPrefs, "w_mostly_clear");
+        if (wmo == 2) return L10n.t(uiPrefs, "w_partly_cloudy");
+        if (wmo == 3) return L10n.t(uiPrefs, "w_overcast");
+        if (wmo == 45 || wmo == 48) return L10n.t(uiPrefs, "w_fog");
+        if (wmo >= 51 && wmo <= 57) return L10n.t(uiPrefs, "w_drizzle");
+        if (wmo >= 61 && wmo <= 67) return L10n.t(uiPrefs, "w_rain");
+        if ((wmo >= 71 && wmo <= 77) || wmo == 85 || wmo == 86) return L10n.t(uiPrefs, "w_snow");
+        if (wmo >= 80 && wmo <= 82) return L10n.t(uiPrefs, "w_showers");
+        if (wmo >= 95) return L10n.t(uiPrefs, "w_storm");
+        return L10n.t(uiPrefs, "w_cloudy");
     }
 
     private static String httpGet(String urlStr, int timeoutMs) throws Exception {

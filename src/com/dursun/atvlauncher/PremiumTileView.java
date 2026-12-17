@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -47,6 +48,7 @@ public class PremiumTileView extends FrameLayout {
     private final int moveRingColor;
     private final int ambientGlowColor;
     private final boolean isMoving;
+    private final boolean turboMode;
 
     private final TileSurfaceDrawable surfaceDrawable;
     private final RimOverlayView rimOverlay;
@@ -85,6 +87,7 @@ public class PremiumTileView extends FrameLayout {
         this.density = density;
         this.moveRingColor = (accentColor == Color.WHITE) ? MOVE_RING_DEFAULT : accentColor;
         this.isMoving = isMoving;
+        this.turboMode = (uiPrefs != null && uiPrefs.isTurboActive());
 
         Drawable paletteSource = (item.icon != null) ? item.icon : item.banner;
         ColorExtractor.TileColorStyle customStyle = (item.customColorPreset >= 0)
@@ -190,7 +193,7 @@ public class PremiumTileView extends FrameLayout {
             titleTv.setText(item.getDisplayLabel());
             titleTv.setTextColor(darkText ? 0xFF1E293B : 0xFFFFFFFF);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.5f, 1.18f));
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setTypeface(UiFonts.MEDIUM);
             titleTv.setMaxLines(2);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             if (!darkText) {
@@ -266,10 +269,10 @@ public class PremiumTileView extends FrameLayout {
             badge.addView(eyeIv);
 
             TextView badgeTv = new TextView(ctx);
-            badgeTv.setText("GİZLİ");
+            badgeTv.setText(L10n.t(uiPrefs, "hidden_badge"));
             badgeTv.setTextColor(0xFFFDE68A);
             badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.2f);
-            badgeTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            badgeTv.setTypeface(UiFonts.MEDIUM);
             badgeTv.setLetterSpacing(0.06f);
             badge.addView(badgeTv);
 
@@ -277,7 +280,7 @@ public class PremiumTileView extends FrameLayout {
         }
 
         this.rimOverlay = new RimOverlayView(
-                ctx, cornerRadiusPx, accentColor, moveRingColor, isMoving, density);
+                ctx, cornerRadiusPx, accentColor, moveRingColor, isMoving, turboMode, density);
         this.rimOverlay.setLayoutParams(new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         surface.addView(rimOverlay);
@@ -309,7 +312,7 @@ public class PremiumTileView extends FrameLayout {
         badge.setTextColor(darkText ? 0xFF1E293B : 0xFFF8FAFC);
         float textPx = Math.max(12f * density, sizePx * 0.40f);
         badge.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
-        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        badge.setTypeface(UiFonts.MEDIUM_BOLD);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(Math.round(sizePx * 0.24f));
@@ -338,11 +341,11 @@ public class PremiumTileView extends FrameLayout {
         animate()
                 .scaleX(targetScale)
                 .scaleY(targetScale)
-                .setDuration(155)
+                .setDuration(turboMode ? 65 : 155)
                 .setInterpolator(FOCUS_SPRING)
                 .start();
 
-        if (iconParallaxRef != null) {
+        if (iconParallaxRef != null && !turboMode) {
             iconParallaxRef.animate().cancel();
             iconParallaxRef.animate()
                     .scaleX(focused ? 1.05f : 1.0f)
@@ -501,12 +504,15 @@ public class PremiumTileView extends FrameLayout {
         private final int accentColor;
         private final int moveColor;
         private final boolean isMoving;
+        private final boolean turboMode;
         private final float density;
         private boolean focused;
 
         private final Paint bevelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix sheenMatrix = new Matrix();
+        private LinearGradient cachedSheenShader;
         private final RectF bevelRect = new RectF();
         private final RectF ringRect = new RectF();
         private final RectF sheenRect = new RectF();
@@ -523,12 +529,14 @@ public class PremiumTileView extends FrameLayout {
                 int accentColor,
                 int moveColor,
                 boolean isMoving,
+                boolean turboMode,
                 float density) {
             super(ctx);
             this.radius = cornerRadiusPx;
             this.accentColor = accentColor;
             this.moveColor = moveColor;
             this.isMoving = isMoving;
+            this.turboMode = turboMode;
             this.density = density;
             this.focused = isMoving;
 
@@ -539,7 +547,7 @@ public class PremiumTileView extends FrameLayout {
         void setFocused(boolean focused) {
             if (this.focused != focused) {
                 this.focused = focused;
-                if (focused && !isMoving) {
+                if (focused && !isMoving && !turboMode) {
                     startSheenSweep();
                 } else {
                     cancelSheen();
@@ -584,17 +592,20 @@ public class PremiumTileView extends FrameLayout {
                 bevelPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, h,
                         0x30FFFFFF, 0x0A000000, Shader.TileMode.CLAMP));
-            }
-
-            if (sheenProgress >= 0f && sheenProgress < 1f) {
-                float cx = (-w * 0.4f) + (w * 1.8f * sheenProgress);
-                sheenRect.set(0f, 0f, w, h);
-                sheenPaint.setShader(new LinearGradient(
-                        cx - w * 0.35f, 0f,
-                        cx + w * 0.35f, h,
+                cachedSheenShader = new LinearGradient(
+                        -w * 0.35f, 0f,
+                        w * 0.35f, h,
                         new int[]{0x00FFFFFF, 0x26FFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.5f, 1f},
-                        Shader.TileMode.CLAMP));
+                        Shader.TileMode.CLAMP);
+                sheenPaint.setShader(cachedSheenShader);
+                sheenRect.set(0f, 0f, w, h);
+            }
+
+            if (sheenProgress >= 0f && sheenProgress < 1f && cachedSheenShader != null) {
+                float cx = (-w * 0.4f) + (w * 1.8f * sheenProgress);
+                sheenMatrix.setTranslate(cx, 0f);
+                cachedSheenShader.setLocalMatrix(sheenMatrix);
                 canvas.drawRoundRect(sheenRect, radius, radius, sheenPaint);
             }
 

@@ -45,6 +45,9 @@ public class SettingsDrawer {
         void onBoostMemory();
         void onOpenBackupRestore();
         void onConfigurePinLock();
+        void onLanguageChanged();
+        void onOpenBootAppPicker();
+        void onOpenTvInputs();
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -333,12 +336,12 @@ public class SettingsDrawer {
         int hiddenCount = callbacks.getInstalledHiddenCount();
 
         if (currentPage == PAGE_ROOT) {
-            headerTitle.setText("Özelleştir");
-            headerSub.setText("Değişiklikler ana ekranda anlık uygulanır");
+            headerTitle.setText(L10n.t(uiPrefs, "customize"));
+            headerSub.setText(L10n.t(uiPrefs, "settings_sub"));
 
             String appSummary = uiPrefs.getHomeLayoutName() + " · "
-                    + uiPrefs.getFontSizeName() + " · " + uiPrefs.getFavColumns() + " Sütun";
-            rows.add(new RowSpec(R.drawable.ic_palette, "Görünüm ve Grid", appSummary,
+                    + uiPrefs.getFontSizeName() + " · " + uiPrefs.getFavColumns() + " " + L10n.t(uiPrefs, "columns");
+            rows.add(new RowSpec(R.drawable.ic_palette, L10n.t(uiPrefs, "appearance_grid"), appSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -348,7 +351,7 @@ public class SettingsDrawer {
             }));
 
             String wpSummary = shortTheme + " · " + shortScrim;
-            rows.add(new RowSpec(R.drawable.ic_wallpaper, "Duvar Kağıdı", wpSummary,
+            rows.add(new RowSpec(R.drawable.ic_wallpaper, L10n.t(uiPrefs, "wallpaper"), wpSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -359,10 +362,10 @@ public class SettingsDrawer {
             }));
 
             String wSummary = (uiPrefs.isWeatherEnabled()
-                    ? (uiPrefs.getWeatherCity().isEmpty() ? "Otomatik" : uiPrefs.getWeatherCity())
-                    : "Hava Kapalı")
-                    + (repository.isOttWidgetEnabled() ? " · OTT Açık" : " · 5 Günlük Hava");
-            rows.add(new RowSpec(R.drawable.ic_widgets, "Widget Yönetimi", wSummary,
+                    ? (uiPrefs.getWeatherCity().isEmpty() ? L10n.t(uiPrefs, "auto") : uiPrefs.getWeatherCity())
+                    : L10n.t(uiPrefs, "off"))
+                    + " · " + uiPrefs.getTempUnitLabel() + " · " + (uiPrefs.isClock12Hour() ? "12h" : "24h");
+            rows.add(new RowSpec(R.drawable.ic_widgets, L10n.t(uiPrefs, "widgets"), wSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -373,13 +376,12 @@ public class SettingsDrawer {
 
             String sysSummary;
             if (uiPrefs.isShowHiddenApps()) {
-                sysSummary = "Gizli uygulamalar görünür (" + hiddenCount + ")";
-            } else if (hiddenCount > 0) {
-                sysSummary = hiddenCount + " gizli · RAM & Yedekleme";
+                sysSummary = L10n.t(uiPrefs, "hidden_on") + " (" + hiddenCount + ")";
             } else {
-                sysSummary = "RAM, Yedekleme (JSON) & PIN";
+                sysSummary = L10n.getLanguageModeName(uiPrefs.getLanguageMode())
+                        + " · " + uiPrefs.getPerfModeName();
             }
-            rows.add(new RowSpec(R.drawable.ic_tune, "Uygulama & Sistem", sysSummary,
+            rows.add(new RowSpec(R.drawable.ic_tune, L10n.t(uiPrefs, "apps_system"), sysSummary,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -388,7 +390,7 @@ public class SettingsDrawer {
                 }
             }));
 
-            rows.add(new RowSpec(0, "Kapat", "Ana ekrana dön",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "close"), L10n.t(uiPrefs, "return_home"),
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -701,9 +703,27 @@ public class SettingsDrawer {
                     }
                 }
             }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "temp_unit"), uiPrefs.getTempUnitLabel(),
+                    AccessoryType.SEGMENTS, false, 2, uiPrefs.isFahrenheit() ? 1 : 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setFahrenheit(!uiPrefs.isFahrenheit());
+                    callbacks.onWidgetsChanged();
+                    renderPage(9);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "clock_format"), uiPrefs.getClockFormatLabel(),
+                    AccessoryType.SEGMENTS, false, 2, uiPrefs.isClock12Hour() ? 1 : 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setClock12Hour(!uiPrefs.isClock12Hour());
+                    callbacks.onWidgetsChanged();
+                    renderPage(10);
+                }
+            }));
         } else if (currentPage == PAGE_SYSTEM) {
-            headerTitle.setText("Uygulama & Sistem");
-            headerSub.setText("RAM temizleme, JSON yedekleme, PIN ve gizli uygulamalar");
+            headerTitle.setText(L10n.t(uiPrefs, "apps_system"));
+            headerSub.setText(L10n.t(uiPrefs, "apps_system_sub"));
 
             rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
@@ -785,6 +805,41 @@ public class SettingsDrawer {
                     try {
                         activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
                     } catch (Exception ignored) {}
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "language"),
+                    L10n.getLanguageModeName(uiPrefs.getLanguageMode()),
+                    AccessoryType.SEGMENTS, false, 4, uiPrefs.getLanguageMode(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setLanguageMode((uiPrefs.getLanguageMode() + 1) % 4);
+                    callbacks.onLanguageChanged();
+                    renderPage(9);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_mode"), uiPrefs.getPerfModeName(),
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getPerfMode(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setPerfMode((uiPrefs.getPerfMode() + 1) % 3);
+                    callbacks.onAppearanceChanged();
+                    renderPage(10);
+                }
+            }));
+            String bootPkg = uiPrefs.getBootAutoApp();
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "boot_app"),
+                    bootPkg.isEmpty() ? L10n.t(uiPrefs, "off") : bootPkg,
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenBootAppPicker();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "tv_inputs"), "HDMI / AV",
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenTvInputs();
                 }
             }));
         }

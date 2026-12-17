@@ -15,6 +15,8 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Editable;
@@ -44,6 +46,8 @@ import android.widget.Toast;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -57,6 +61,7 @@ public class MainActivity extends Activity implements
     private static final long DOUBLE_HOME_WINDOW_MS = 1200L;
     private static final DecelerateInterpolator STAGE_INTERPOLATOR = new DecelerateInterpolator(1.8f);
     private static final Locale TR_LOCALE = new Locale("tr", "TR");
+    private static boolean bootAutoLaunchConsumed = false;
 
     private enum MoveZone {
         NONE, FAVORITES, ALL_APPS, OTT
@@ -70,10 +75,23 @@ public class MainActivity extends Activity implements
     private UiPreferences uiPrefs;
     private TileCustomizationStore tileCustomStore;
     private CategoryManager categoryManager;
+    private AppUsageTracker usageTracker;
     private AppWidgetContainer widgetContainer;
     private SettingsDrawer settingsDrawer;
     private String pendingBannerPkg = null;
     private Intent pendingShowcaseIntent = null;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private long coldStartBeginMs = 0L;
+    private long lastColdStartMs = 0L;
+    private long lastResumeMs = 0L;
+    private boolean allAppsDirty = true;
+    private String lastWallpaperSignature = "";
+    private String lastWidgetSignature = "";
+
+    private LinearLayout bootAutoBanner;
+    private TextView bootAutoBannerText;
+    private Runnable pendingBootLaunchRunnable;
 
     private FrameLayout rootFrame;
     private ImageView wallpaperView;
@@ -95,6 +113,7 @@ public class MainActivity extends Activity implements
     private LinearLayout allAppsHeaderBar;
     private TextView allAppsTitleTv;
     private TextView hiddenModeBadgeTv;
+    private TextView allAppsSortChip;
     private LinearLayout allAppsSearchBox;
     private EditText allAppsSearchInput;
     private ImageView allAppsSearchClearBtn;
@@ -116,6 +135,10 @@ public class MainActivity extends Activity implements
     private ImageView appsToggleIcon;
     private TextView appsToggleLabel;
     private View appsToggleBtn;
+    private TextView micBtnLabel;
+    private TextView settingsBtnLabel;
+    private TextView hdmiBtnLabel;
+    private View hdmiBtn;
     private final List<TextView> topCapsuleLabels = new ArrayList<>();
 
     private View firstHomeFocusTarget;
@@ -194,6 +217,7 @@ public class MainActivity extends Activity implements
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        coldStartBeginMs = SystemClock.elapsedRealtime();
         super.onCreate(savedInstanceState);
         enableImmersiveFullscreen();
 
@@ -201,6 +225,7 @@ public class MainActivity extends Activity implements
         uiPrefs = new UiPreferences(this);
         tileCustomStore = new TileCustomizationStore(this);
         categoryManager = new CategoryManager(this);
+        usageTracker = new AppUsageTracker(this);
         widgetContainer = new AppWidgetContainer(this, repository);
 
         buildUi();
@@ -245,6 +270,8 @@ public class MainActivity extends Activity implements
         repository.removePackageReferences(pkg);
         categoryManager.removePackageFromCustomGroup(pkg);
         tileCustomStore.resetCustomization(this, pkg);
+        if (usageTracker != null) usageTracker.removePackage(pkg);
+        if (pkg.equals(uiPrefs.getBootAutoApp())) uiPrefs.setBootAutoApp("");
 
         if (cachedAppsMap != null) {
             cachedAppsMap.remove(pkg);
@@ -525,14 +552,15 @@ public class MainActivity extends Activity implements
 
     @Override
     protected void onResume() {
+        long t0 = SystemClock.elapsedRealtime();
         super.onResume();
         updateNetworkStatus();
         updateHardwareStatusIcons();
-        applyBackground();
+        applyBackgroundIfChanged();
         updateTopClockVisibility();
         updateCompactDateText();
         updateTopBarTypography();
-        reloadWidgets();
+        reloadWidgetsIfChanged();
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
         if (initialGridLoaded) {
             syncInstalledPackagesIfChangedAsync();
@@ -549,6 +577,39 @@ public class MainActivity extends Activity implements
         mediaFilter.addAction(Intent.ACTION_MEDIA_EJECT);
         mediaFilter.addDataScheme("file");
         registerSystemReceiverCompat(mediaReceiver, mediaFilter);
+        lastResumeMs = SystemClock.elapsedRealtime() - t0;
+    }
+
+    private String computeWallpaperSignature() {
+        File customWp = uiPrefs.getCustomWallpaperFile();
+        long customMod = (uiPrefs.isCustomWallpaperEnabled() && customWp.exists()) ? customWp.lastModified() : 0L;
+        return uiPrefs.isCustomWallpaperEnabled() + "|" + customMod + "|" + repository.getThemeIndex()
+                + "|" + uiPrefs.getScrimLevel() + "|" + uiPrefs.isAmbientAuraEnabled()
+                + "|" + uiPrefs.isDrawerBlurEnabled();
+    }
+
+    private void applyBackgroundIfChanged() {
+        String sig = computeWallpaperSignature();
+        if (!sig.equals(lastWallpaperSignature)) {
+            applyBackground();
+        }
+    }
+
+    private String computeWidgetSignature() {
+        return uiPrefs.getClockMode() + "|" + uiPrefs.getClockStyle() + "|" + uiPrefs.isClock12Hour()
+                + "|" + uiPrefs.isWeatherEnabled() + "|" + uiPrefs.isFahrenheit()
+                + "|" + uiPrefs.getWeatherCity() + "|" + uiPrefs.getWeatherTimestamp()
+                + "|" + uiPrefs.getFontSizeIndex() + "|" + uiPrefs.getLanguageMode()
+                + "|" + repository.isOttWidgetEnabled() + "|" + repository.isSysInfoWidgetEnabled()
+                + "|" + repository.getSavedAppWidgetId() + "|" + uiPrefs.getHomeLayout()
+                + "|" + (moveZone == MoveZone.OTT ? movingPkg : "");
+    }
+
+    private void reloadWidgetsIfChanged() {
+        String sig = computeWidgetSignature();
+        if (!sig.equals(lastWidgetSignature)) {
+            reloadWidgets();
+        }
     }
 
     @Override
@@ -599,6 +660,7 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onBackPressed() {
+        if (cancelPendingBootAutoLaunch()) return;
         if (settingsDrawer != null && settingsDrawer.handleBack()) return;
         if (moveZone != MoveZone.NONE) {
             exitMoveMode();
@@ -690,6 +752,10 @@ public class MainActivity extends Activity implements
         hideSoftKeyboard();
 
         if (openAllApps) {
+            if (allAppsDirty) {
+                rebuildAllAppsGridOnly(false);
+                allAppsDirty = false;
+            }
             // Reveal destination stage BEFORE hiding source stage so clearChildFocus never bounces to topBar
             allAppsStageContainer.setVisibility(View.VISIBLE);
             allAppsScrollView.scrollTo(0, 0);
@@ -725,9 +791,10 @@ public class MainActivity extends Activity implements
                 appsToggleIcon.setImageResource(R.drawable.ic_home);
             }
             if (appsToggleLabel != null) {
-                appsToggleLabel.setText("Ana Ekran");
+                appsToggleLabel.setText(L10n.t(uiPrefs, "home"));
             }
-            if (animate) {
+            boolean turbo = uiPrefs.isTurboActive();
+            if (animate && !turbo) {
                 allAppsStageContainer.setAlpha(0f);
                 allAppsStageContainer.setTranslationY(16 * density);
                 allAppsStageContainer.animate()
@@ -774,9 +841,10 @@ public class MainActivity extends Activity implements
                 appsToggleIcon.setImageResource(R.drawable.ic_apps);
             }
             if (appsToggleLabel != null) {
-                appsToggleLabel.setText("Uygulamalar");
+                appsToggleLabel.setText(L10n.t(uiPrefs, "apps"));
             }
-            if (animate) {
+            boolean turbo = uiPrefs.isTurboActive();
+            if (animate && !turbo) {
                 homeDockContainer.setAlpha(0f);
                 homeDockContainer.setTranslationY(12 * density);
                 homeDockContainer.animate()
@@ -874,7 +942,7 @@ public class MainActivity extends Activity implements
         ImageView[] toggleIconHolder = new ImageView[1];
         TextView[] toggleLabelHolder = new TextView[1];
         appsToggleBtn = createBorderlessActionButton(
-                R.drawable.ic_apps, "Uygulamalar", density, toggleIconHolder, toggleLabelHolder);
+                R.drawable.ic_apps, L10n.t(uiPrefs, "apps"), density, toggleIconHolder, toggleLabelHolder);
         appsToggleIcon = toggleIconHolder[0];
         appsToggleLabel = toggleLabelHolder[0];
         appsToggleBtn.setOnClickListener(new View.OnClickListener() {
@@ -886,7 +954,10 @@ public class MainActivity extends Activity implements
         });
         leftTopCluster.addView(appsToggleBtn);
 
-        View micBtn = createBorderlessActionButton(R.drawable.ic_mic, "Asistan", density, null, null);
+        TextView[] micLabelHolder = new TextView[1];
+        View micBtn = createBorderlessActionButton(
+                R.drawable.ic_mic, L10n.t(uiPrefs, "assistant"), density, null, micLabelHolder);
+        micBtnLabel = micLabelHolder[0];
         ((LinearLayout.LayoutParams) micBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
         micBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -896,7 +967,25 @@ public class MainActivity extends Activity implements
         });
         leftTopCluster.addView(micBtn);
 
-        View settingsBtn = createBorderlessActionButton(R.drawable.ic_settings, "Özelleştir", density, null, null);
+        TextView[] hdmiLabelHolder = new TextView[1];
+        hdmiBtn = createBorderlessActionButton(
+                R.drawable.ic_hdmi, L10n.t(uiPrefs, "inputs"), density, null, hdmiLabelHolder);
+        hdmiBtnLabel = hdmiLabelHolder[0];
+        ((LinearLayout.LayoutParams) hdmiBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        hdmiBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                TvInputHelper.showInputSwitcherDialog(MainActivity.this, uiPrefs);
+            }
+        });
+        hdmiBtn.setVisibility(TvInputHelper.hasPassthroughInputs(this) ? View.VISIBLE : View.GONE);
+        leftTopCluster.addView(hdmiBtn);
+
+        TextView[] settingsLabelHolder = new TextView[1];
+        View settingsBtn = createBorderlessActionButton(
+                R.drawable.ic_settings, L10n.t(uiPrefs, "customize"), density, null, settingsLabelHolder);
+        settingsBtnLabel = settingsLabelHolder[0];
         ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -944,10 +1033,10 @@ public class MainActivity extends Activity implements
         moveModeBanner.addView(moveDotIndicator);
 
         moveHudTextView = new TextView(this);
-        moveHudTextView.setText("Taşıma Modu  ·  Yön tuşlarıyla taşıyın  ·  OK ile sabitleyin");
+        moveHudTextView.setText(L10n.t(uiPrefs, "move_hud"));
         moveHudTextView.setTextColor(0xFFF4F7FB);
         moveHudTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
-        moveHudTextView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        moveHudTextView.setTypeface(UiFonts.MEDIUM);
         moveModeBanner.addView(moveHudTextView);
 
         centerBannerSlot.addView(moveModeBanner);
@@ -1008,11 +1097,12 @@ public class MainActivity extends Activity implements
         compactTimeClock.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         compactTimeClock.setSingleLine(true);
-        compactTimeClock.setFormat12Hour("HH:mm");
-        compactTimeClock.setFormat24Hour("HH:mm");
+        String topClockFmt = uiPrefs.getClockFormatPattern();
+        compactTimeClock.setFormat12Hour(topClockFmt);
+        compactTimeClock.setFormat24Hour(topClockFmt);
         compactTimeClock.setTextColor(0xF0FFFFFF);
         compactTimeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(19f, 1.14f));
-        compactTimeClock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        compactTimeClock.setTypeface(UiFonts.LIGHT);
         compactTimeClock.setIncludeFontPadding(false);
         compactTimeClock.setShadowLayer(6f, 0f, 1.5f, 0x70000000);
         compactClockBox.addView(compactTimeClock);
@@ -1026,17 +1116,17 @@ public class MainActivity extends Activity implements
         stackedDateCol.setLayoutParams(sdp);
 
         compactWeekdayTv = new TextView(this);
-        compactWeekdayTv.setText(WeatherWidgetHelper.formatTopBarWeekday());
+        compactWeekdayTv.setText(WeatherWidgetHelper.formatTopBarWeekday(uiPrefs));
         compactWeekdayTv.setTextColor(0xDCFFFFFF);
         compactWeekdayTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
-        compactWeekdayTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        compactWeekdayTv.setTypeface(UiFonts.MEDIUM);
         compactWeekdayTv.setLetterSpacing(0.06f);
         compactWeekdayTv.setIncludeFontPadding(false);
         compactWeekdayTv.setShadowLayer(4f, 0f, 1f, 0x70000000);
         stackedDateCol.addView(compactWeekdayTv);
 
         compactDateTv = new TextView(this);
-        compactDateTv.setText(WeatherWidgetHelper.formatTopBarDateLine());
+        compactDateTv.setText(WeatherWidgetHelper.formatTopBarDateLine(uiPrefs));
         compactDateTv.setTextColor(0xB8FFFFFF);
         compactDateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
         compactDateTv.setLetterSpacing(0.04f);
@@ -1092,6 +1182,33 @@ public class MainActivity extends Activity implements
         foregroundLayout.addView(allAppsStageContainer);
 
         rootFrame.addView(foregroundLayout);
+
+        // Cancellable Boot Auto-Launch bottom HUD pill (hidden by default)
+        bootAutoBanner = new LinearLayout(this);
+        bootAutoBanner.setOrientation(LinearLayout.HORIZONTAL);
+        bootAutoBanner.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams bap = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bap.bottomMargin = Math.round(28 * density);
+        bootAutoBanner.setLayoutParams(bap);
+        bootAutoBanner.setPadding(Math.round(18 * density), Math.round(9 * density),
+                Math.round(18 * density), Math.round(9 * density));
+        GradientDrawable baBg = new GradientDrawable();
+        baBg.setColor(0xE80F172A);
+        baBg.setCornerRadius(Math.round(22 * density));
+        baBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x55FFFFFF);
+        bootAutoBanner.setBackground(baBg);
+        bootAutoBanner.setElevation(Math.round(14 * density));
+        bootAutoBanner.setVisibility(View.GONE);
+
+        bootAutoBannerText = new TextView(this);
+        bootAutoBannerText.setTextColor(0xFFF8FAFC);
+        bootAutoBannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.5f, 1.14f));
+        bootAutoBannerText.setTypeface(UiFonts.MEDIUM);
+        bootAutoBanner.addView(bootAutoBannerText);
+        rootFrame.addView(bootAutoBanner);
+
         setContentView(rootFrame);
 
         applyBackground();
@@ -1146,6 +1263,48 @@ public class MainActivity extends Activity implements
         hiddenModeBadgeTv.setVisibility(View.GONE);
         allAppsHeaderBar.addView(hiddenModeBadgeTv);
 
+        // Smart Sort toggle chip (Custom -> A-Z -> Most Used -> Recent)
+        allAppsSortChip = new TextView(this);
+        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scp.leftMargin = Math.round(10 * density);
+        allAppsSortChip.setLayoutParams(scp);
+        allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+        allAppsSortChip.setTextColor(0xE0DCE6F2);
+        allAppsSortChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.14f));
+        allAppsSortChip.setTypeface(UiFonts.MEDIUM);
+        allAppsSortChip.setPadding(Math.round(10 * density), Math.round(4.5f * density),
+                Math.round(10 * density), Math.round(4.5f * density));
+        allAppsSortChip.setFocusable(true);
+        allAppsSortChip.setFocusableInTouchMode(false);
+        allAppsSortChip.setClickable(true);
+        allAppsSortChip.setDefaultFocusHighlightEnabled(false);
+        final GradientDrawable sortNormBg = new GradientDrawable();
+        sortNormBg.setColor(0x22FFFFFF);
+        sortNormBg.setCornerRadius(Math.round(14 * density));
+        sortNormBg.setStroke(Math.max(1, Math.round(1 * density)), 0x36FFFFFF);
+        final GradientDrawable sortFocusBg = new GradientDrawable();
+        sortFocusBg.setColor(0xFFF4F7FB);
+        sortFocusBg.setCornerRadius(Math.round(14 * density));
+        allAppsSortChip.setBackground(sortNormBg);
+        allAppsSortChip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                allAppsSortChip.setBackground(hasFocus ? sortFocusBg : sortNormBg);
+                allAppsSortChip.setTextColor(hasFocus ? 0xFF0B0E14 : 0xE0DCE6F2);
+            }
+        });
+        allAppsSortChip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                uiPrefs.setAllAppsSortMode((uiPrefs.getAllAppsSortMode() + 1) % 4);
+                allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+                rebuildAllAppsGridOnly(false);
+                allAppsSortChip.requestFocus();
+            }
+        });
+        allAppsHeaderBar.addView(allAppsSortChip);
+
         View headerSpacer = new View(this);
         headerSpacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         allAppsHeaderBar.addView(headerSpacer);
@@ -1184,7 +1343,7 @@ public class MainActivity extends Activity implements
         allAppsSearchInput.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         allAppsSearchInput.setBackgroundColor(Color.TRANSPARENT);
-        allAppsSearchInput.setHint("Uygulama ara...");
+        allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
         allAppsSearchInput.setHintTextColor(0x99DCE6F2);
         allAppsSearchInput.setTextColor(Color.WHITE);
         allAppsSearchInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.2f, 1.14f));
@@ -1317,11 +1476,11 @@ public class MainActivity extends Activity implements
     private void rebuildFilterChips(float density, boolean focusActiveChip) {
         if (allAppsFilterStrip == null) return;
         allAppsFilterStrip.removeAllViews();
-        View allChip = createFilterChip("Tümü", AllAppsFilter.ALL, density);
-        View favChip = createFilterChip("Favoriler", AllAppsFilter.FAVORITES, density);
-        View mediaChip = createFilterChip("Medya & TV", AllAppsFilter.MEDIA, density);
-        View gamesChip = createFilterChip("Oyunlar", AllAppsFilter.GAMES, density);
-        View toolsChip = createFilterChip("Araçlar", AllAppsFilter.TOOLS, density);
+        View allChip = createFilterChip(L10n.t(uiPrefs, "filter_all"), AllAppsFilter.ALL, density);
+        View favChip = createFilterChip(L10n.t(uiPrefs, "favorites"), AllAppsFilter.FAVORITES, density);
+        View mediaChip = createFilterChip(L10n.t(uiPrefs, "filter_media"), AllAppsFilter.MEDIA, density);
+        View gamesChip = createFilterChip(L10n.t(uiPrefs, "filter_games"), AllAppsFilter.GAMES, density);
+        View toolsChip = createFilterChip(L10n.t(uiPrefs, "filter_tools"), AllAppsFilter.TOOLS, density);
         allAppsFilterStrip.addView(allChip);
         allAppsFilterStrip.addView(favChip);
         allAppsFilterStrip.addView(mediaChip);
@@ -1449,6 +1608,7 @@ public class MainActivity extends Activity implements
     }
 
     private void applyBackground() {
+        lastWallpaperSignature = computeWallpaperSignature();
         WallpaperManagerHelper.applyBackground(
                 rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim, repository, uiPrefs,
                 new Runnable() {
@@ -1483,14 +1643,19 @@ public class MainActivity extends Activity implements
         if (topRightDivider != null) {
             topRightDivider.setVisibility(show ? View.VISIBLE : View.GONE);
         }
+        if (compactTimeClock != null) {
+            String fmt = uiPrefs.getClockFormatPattern();
+            compactTimeClock.setFormat12Hour(fmt);
+            compactTimeClock.setFormat24Hour(fmt);
+        }
     }
 
     private void updateCompactDateText() {
         if (compactWeekdayTv != null) {
-            compactWeekdayTv.setText(WeatherWidgetHelper.formatTopBarWeekday());
+            compactWeekdayTv.setText(WeatherWidgetHelper.formatTopBarWeekday(uiPrefs));
         }
         if (compactDateTv != null) {
-            compactDateTv.setText(WeatherWidgetHelper.formatTopBarDateLine());
+            compactDateTv.setText(WeatherWidgetHelper.formatTopBarDateLine(uiPrefs));
         }
     }
 
@@ -1541,16 +1706,24 @@ public class MainActivity extends Activity implements
                 updateTopBarTypography();
                 reloadWidgets();
                 reloadAppsGrid(preserveMoveFocus);
+                if (lastColdStartMs == 0L && coldStartBeginMs > 0L) {
+                    lastColdStartMs = SystemClock.elapsedRealtime() - coldStartBeginMs;
+                }
                 if (settingsDrawer != null && settingsDrawer.isOpen()) {
                     settingsDrawer.refreshCurrentPage();
                 }
 
+                boolean handledShowcase = false;
                 if (pendingShowcaseIntent != null) {
                     Intent pending = pendingShowcaseIntent;
                     pendingShowcaseIntent = null;
-                    if (!handleShowcaseExtras(pending)) {
+                    handledShowcase = handleShowcaseExtras(pending);
+                    if (!handledShowcase) {
                         setStage(false, false);
                     }
+                }
+                if (!handledShowcase) {
+                    maybeScheduleBootAutoLaunch();
                 }
             }
         });
@@ -1625,6 +1798,7 @@ public class MainActivity extends Activity implements
 
     private void reloadWidgets() {
         if (heroWidgetContainer == null || widgetAreaContainer == null) return;
+        lastWidgetSignature = computeWidgetSignature();
         heroWidgetContainer.removeAllViews();
         widgetAreaContainer.removeAllViews();
 
@@ -1704,7 +1878,11 @@ public class MainActivity extends Activity implements
         // Stage 1: Borderless crisp Favorites grid (or optional Frosted Glass Dock)
         String primaryTitle = categoryManager.getPrimaryTitleText();
         if (primaryTitle != null) {
-            addSectionHeader(homeDockContainer, primaryTitle, null, density);
+            int pMode = categoryManager.getPrimaryTitleMode();
+            String localizedPrimary = (pMode == CategoryManager.PRIMARY_TITLE_FAVORITES)
+                    ? L10n.t(uiPrefs, "favorites")
+                    : (pMode == CategoryManager.PRIMARY_TITLE_APPS ? L10n.t(uiPrefs, "apps") : primaryTitle);
+            addSectionHeader(homeDockContainer, localizedPrimary, null, density);
         }
 
         boolean useGlassDock = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
@@ -1792,7 +1970,7 @@ public class MainActivity extends Activity implements
 
         if (favorites.isEmpty()) {
             TextView emptyHint = new TextView(this);
-            emptyHint.setText("Henüz favori eklenmedi. Uygulamalar'da bir ikona uzun basıp ekleyebilirsiniz.");
+            emptyHint.setText(L10n.t(uiPrefs, "empty_favs"));
             emptyHint.setTextColor(0xFFD0DCEB);
             emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13f));
             emptyHint.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
@@ -1841,8 +2019,13 @@ public class MainActivity extends Activity implements
             addAppRows(homeDockContainer, secRowItems, favCols, secTileW, finalSecTileH,
                     MoveZone.NONE, true, isSquareAspect, density);
         }
-        rebuildFilterChips(density, false);
-        rebuildAllAppsGridOnly(preserveMoveFocus);
+        if (isAllAppsOpen || moveZone == MoveZone.ALL_APPS) {
+            rebuildFilterChips(density, false);
+            rebuildAllAppsGridOnly(preserveMoveFocus);
+            allAppsDirty = false;
+        } else {
+            allAppsDirty = true;
+        }
 
         if (preserveMoveFocus && movingPkg != null) {
             if (moveZone == MoveZone.FAVORITES) {
@@ -1896,6 +2079,10 @@ public class MainActivity extends Activity implements
         boolean showHidden = uiPrefs.isShowHiddenApps();
         List<AppItem> drawerApps = repository.getOrderedAppsForDrawer(cachedAppsMap, showHidden);
         List<AppItem> displayApps = filterAllApps(drawerApps);
+        applyAllAppsSorting(displayApps);
+        if (allAppsSortChip != null) {
+            allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+        }
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float density = dm.density;
@@ -1906,12 +2093,12 @@ public class MainActivity extends Activity implements
 
         String headerLabel;
         switch (currentFilter) {
-            case FAVORITES: headerLabel = "Favoriler"; break;
-            case MEDIA: headerLabel = "Medya & TV"; break;
-            case GAMES: headerLabel = "Oyunlar"; break;
-            case TOOLS: headerLabel = "Araçlar"; break;
+            case FAVORITES: headerLabel = L10n.t(uiPrefs, "favorites"); break;
+            case MEDIA: headerLabel = L10n.t(uiPrefs, "filter_media"); break;
+            case GAMES: headerLabel = L10n.t(uiPrefs, "filter_games"); break;
+            case TOOLS: headerLabel = L10n.t(uiPrefs, "filter_tools"); break;
             case ALL:
-            default: headerLabel = "Uygulamalar"; break;
+            default: headerLabel = L10n.t(uiPrefs, "apps"); break;
         }
         if (allAppsTitleTv != null) {
             String suffix = "  ·  " + displayApps.size();
@@ -1924,8 +2111,8 @@ public class MainActivity extends Activity implements
             int hiddenCount = repository.getHiddenCount(cachedAppsMap);
             if (showHidden) {
                 hiddenModeBadgeTv.setText(hiddenCount > 0
-                        ? ("Gizliler Açık (" + hiddenCount + ")")
-                        : "Gizliler Açık");
+                        ? (L10n.t(uiPrefs, "hidden_on") + " (" + hiddenCount + ")")
+                        : L10n.t(uiPrefs, "hidden_on"));
                 hiddenModeBadgeTv.setVisibility(View.VISIBLE);
             } else {
                 hiddenModeBadgeTv.setVisibility(View.GONE);
@@ -1943,8 +2130,8 @@ public class MainActivity extends Activity implements
 
             TextView msg = new TextView(this);
             msg.setText(searchQuery.isEmpty()
-                    ? "Bu kategoride uygulama bulunamadı"
-                    : "\"" + searchQuery + "\" için eşleşen uygulama bulunamadı");
+                    ? L10n.t(uiPrefs, "empty_cat")
+                    : "\"" + searchQuery + L10n.t(uiPrefs, "empty_search_suffix"));
             msg.setTextColor(0xFFE2E8F0);
             msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(15f));
             msg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -1957,7 +2144,8 @@ public class MainActivity extends Activity implements
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 rbp.topMargin = Math.round(14 * density);
                 resetBtn.setLayoutParams(rbp);
-                resetBtn.setText(searchQuery.isEmpty() ? "Tüm Uygulamaları Göster" : "Aramayı Temizle");
+                resetBtn.setText(searchQuery.isEmpty()
+                        ? L10n.t(uiPrefs, "show_all_apps") : L10n.t(uiPrefs, "clear_search"));
                 resetBtn.setTextColor(0xFFEAF0FA);
                 resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.5f, 1.14f));
                 resetBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -2265,11 +2453,66 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onAppClick(AppItem item) {
+        if (usageTracker != null) {
+            usageTracker.recordLaunch(item.packageName);
+        }
         try {
             startActivity(item.launchIntent);
         } catch (Exception e) {
             Toast.makeText(this, item.getDisplayLabel() + " açılamadı", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void applyAllAppsSorting(List<AppItem> list) {
+        if (list == null || list.size() <= 1 || moveZone == MoveZone.ALL_APPS) return;
+        int sortMode = uiPrefs.getAllAppsSortMode();
+        if (sortMode == UiPreferences.SORT_AZ) {
+            Collections.sort(list, new Comparator<AppItem>() {
+                @Override
+                public int compare(AppItem a, AppItem b) {
+                    return a.getDisplayLabel().compareToIgnoreCase(b.getDisplayLabel());
+                }
+            });
+        } else if (sortMode == UiPreferences.SORT_MOST_USED && usageTracker != null) {
+            usageTracker.sortByMostUsed(list);
+        } else if (sortMode == UiPreferences.SORT_RECENT && usageTracker != null) {
+            usageTracker.sortByRecent(list);
+        }
+    }
+
+    private void maybeScheduleBootAutoLaunch() {
+        if (bootAutoLaunchConsumed) return;
+        bootAutoLaunchConsumed = true;
+        final String pkg = uiPrefs.getBootAutoApp();
+        if (pkg == null || pkg.isEmpty() || cachedAppsMap == null) return;
+        final AppItem target = cachedAppsMap.get(pkg);
+        if (target == null || target.launchIntent == null) return;
+        if (bootAutoBanner != null && bootAutoBannerText != null) {
+            bootAutoBannerText.setText(target.getDisplayLabel() + " " + L10n.t(uiPrefs, "launching")
+                    + "  ·  " + L10n.t(uiPrefs, "cancel_back"));
+            bootAutoBanner.setVisibility(View.VISIBLE);
+        }
+        pendingBootLaunchRunnable = new Runnable() {
+            @Override
+            public void run() {
+                pendingBootLaunchRunnable = null;
+                if (bootAutoBanner != null) bootAutoBanner.setVisibility(View.GONE);
+                if (!isFinishing() && !isDestroyed()) {
+                    onAppClick(target);
+                }
+            }
+        };
+        mainHandler.postDelayed(pendingBootLaunchRunnable, 2000L);
+    }
+
+    private boolean cancelPendingBootAutoLaunch() {
+        if (pendingBootLaunchRunnable != null) {
+            mainHandler.removeCallbacks(pendingBootLaunchRunnable);
+            pendingBootLaunchRunnable = null;
+            if (bootAutoBanner != null) bootAutoBanner.setVisibility(View.GONE);
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -2698,6 +2941,60 @@ public class MainActivity extends Activity implements
                         }
                     }
                 });
+    }
+
+    @Override
+    public void onLanguageChanged() {
+        if (appsToggleLabel != null) {
+            appsToggleLabel.setText(L10n.t(uiPrefs, isAllAppsOpen ? "home" : "apps"));
+        }
+        if (micBtnLabel != null) micBtnLabel.setText(L10n.t(uiPrefs, "assistant"));
+        if (hdmiBtnLabel != null) hdmiBtnLabel.setText(L10n.t(uiPrefs, "inputs"));
+        if (settingsBtnLabel != null) settingsBtnLabel.setText(L10n.t(uiPrefs, "customize"));
+        if (moveHudTextView != null) moveHudTextView.setText(L10n.t(uiPrefs, "move_hud"));
+        if (allAppsSearchInput != null) allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
+        if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+        updateCompactDateText();
+        rebuildFilterChips(getResources().getDisplayMetrics().density, false);
+        reloadWidgets();
+        reloadAppsGrid(false);
+    }
+
+    @Override
+    public void onOpenBootAppPicker() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
+        final List<AppItem> visible = repository.getOrderedVisibleApps(cachedAppsMap);
+        final String curBoot = uiPrefs.getBootAutoApp();
+        List<String> labels = new ArrayList<>();
+        labels.add((curBoot.isEmpty() ? "✓  " : "") + L10n.t(uiPrefs, "off"));
+        for (AppItem a : visible) {
+            labels.add((curBoot.equals(a.packageName) ? "✓  " : "") + a.getDisplayLabel());
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "boot_app"),
+                curBoot.isEmpty() ? L10n.t(uiPrefs, "off") : curBoot,
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == 0) {
+                            uiPrefs.setBootAutoApp("");
+                        } else if (index - 1 < visible.size()) {
+                            uiPrefs.setBootAutoApp(visible.get(index - 1).packageName);
+                        }
+                        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                            settingsDrawer.refreshCurrentPage();
+                        }
+                    }
+                });
+    }
+
+    @Override
+    public void onOpenTvInputs() {
+        TvInputHelper.showInputSwitcherDialog(this, uiPrefs);
     }
 
     @Override

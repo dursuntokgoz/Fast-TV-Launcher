@@ -1,5 +1,6 @@
 package com.dursun.atvlauncher;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -43,6 +44,15 @@ public class UiPreferences {
     public static final int CLOCK_STYLE_LIGHT = 0;
     public static final int CLOCK_STYLE_EDITORIAL = 1;
 
+    public static final int PERF_AUTO = 0;
+    public static final int PERF_STANDARD = 1;
+    public static final int PERF_TURBO = 2;
+
+    public static final int SORT_CUSTOM = 0;
+    public static final int SORT_AZ = 1;
+    public static final int SORT_MOST_USED = 2;
+    public static final int SORT_RECENT = 3;
+
     private static final String KEY_CORNER_STYLE = "ui_corner_style_v5";
     private static final String KEY_CARD_ASPECT = "ui_card_aspect";
     private static final String KEY_CARD_SURFACE = "ui_card_surface";
@@ -60,6 +70,13 @@ public class UiPreferences {
     private static final String KEY_CLOCK_STYLE = "ui_clock_typography_style";
     private static final String KEY_SHOW_HIDDEN_APPS = "ui_show_hidden_apps";
     private static final String KEY_PIN_CODE = "ui_pin_lock_code_v6";
+
+    private static final String KEY_LANG_MODE = "ui_lang_mode_v7";
+    private static final String KEY_TEMP_FAHRENHEIT = "ui_temp_fahrenheit_v7";
+    private static final String KEY_CLOCK_12H = "ui_clock_12h_v7";
+    private static final String KEY_PERF_MODE = "ui_perf_mode_v7";
+    private static final String KEY_BOOT_AUTO_APP = "ui_boot_auto_app_v7";
+    private static final String KEY_ALL_APPS_SORT = "ui_all_apps_sort_v7";
 
     private static final String KEY_CLOCK_MODE = "ui_clock_mode";
     private static final String KEY_WEATHER_ENABLED = "ui_weather_enabled";
@@ -473,4 +490,129 @@ public class UiPreferences {
     public int getCachedWeatherCode() { return prefs.getInt(KEY_WEATHER_CODE, 0); }
     public int getCachedHumidity() { return prefs.getInt(KEY_WEATHER_HUMIDITY, -1); }
     public String getCachedForecastCsv() { return prefs.getString(KEY_WEATHER_FORECAST_CSV, ""); }
+    public long getWeatherTimestamp() { return prefs.getLong(KEY_WEATHER_TS, 0L); }
+
+    // v7.0 Global i18n, Units, Clock Format, Turbo Performance, Boot Auto-Launch & Sort
+    public int getLanguageMode() {
+        return prefs.getInt(KEY_LANG_MODE, L10n.LANG_TR);
+    }
+
+    public void setLanguageMode(int mode) {
+        prefs.edit().putInt(KEY_LANG_MODE, Math.max(0, Math.min(3, mode))).apply();
+    }
+
+    public boolean isFahrenheit() {
+        return prefs.getBoolean(KEY_TEMP_FAHRENHEIT, false);
+    }
+
+    public void setFahrenheit(boolean f) {
+        prefs.edit().putBoolean(KEY_TEMP_FAHRENHEIT, f).apply();
+    }
+
+    public int formatTempValue(float celsius) {
+        if (isFahrenheit()) {
+            return Math.round(celsius * 9f / 5f + 32f);
+        }
+        return Math.round(celsius);
+    }
+
+    public String getTempUnitLabel() {
+        return isFahrenheit() ? "°F" : "°C";
+    }
+
+    public boolean isClock12Hour() {
+        return prefs.getBoolean(KEY_CLOCK_12H, false);
+    }
+
+    public void setClock12Hour(boolean is12h) {
+        prefs.edit().putBoolean(KEY_CLOCK_12H, is12h).apply();
+    }
+
+    public String getClockFormatPattern() {
+        return isClock12Hour() ? "h:mm a" : "HH:mm";
+    }
+
+    public String getClockFormatLabel() {
+        return isClock12Hour() ? "12h (AM/PM)" : "24h";
+    }
+
+    public int getPerfMode() {
+        return prefs.getInt(KEY_PERF_MODE, PERF_AUTO);
+    }
+
+    public void setPerfMode(int mode) {
+        prefs.edit().putInt(KEY_PERF_MODE, Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    public String getPerfModeName() {
+        int m = getPerfMode();
+        if (m == PERF_TURBO) {
+            return L10n.resolveEffectiveLang(this) == L10n.LANG_EN ? "Ultra Fast" : "Ultra Hızlı";
+        }
+        if (m == PERF_STANDARD) {
+            return L10n.resolveEffectiveLang(this) == L10n.LANG_EN ? "Standard" : "Standart";
+        }
+        return L10n.t(this, "auto") + (isLowRamHardware() ? " (Turbo)" : "");
+    }
+
+    private Boolean cachedLowRamHardware = null;
+
+    public boolean isLowRamHardware() {
+        if (cachedLowRamHardware != null) return cachedLowRamHardware;
+        boolean low = false;
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                if (am.isLowRamDevice()) {
+                    low = true;
+                } else {
+                    ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    long totalMb = mi.totalMem / (1024L * 1024L);
+                    if (totalMb > 0 && totalMb <= 2200L) {
+                        low = true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        cachedLowRamHardware = low;
+        return low;
+    }
+
+    public boolean isTurboActive() {
+        int m = getPerfMode();
+        if (m == PERF_TURBO) return true;
+        if (m == PERF_STANDARD) return false;
+        return isLowRamHardware();
+    }
+
+    public String getBootAutoApp() {
+        return prefs.getString(KEY_BOOT_AUTO_APP, "");
+    }
+
+    public void setBootAutoApp(String pkg) {
+        if (pkg == null || pkg.trim().isEmpty()) {
+            prefs.edit().remove(KEY_BOOT_AUTO_APP).apply();
+        } else {
+            prefs.edit().putString(KEY_BOOT_AUTO_APP, pkg.trim()).apply();
+        }
+    }
+
+    public int getAllAppsSortMode() {
+        return prefs.getInt(KEY_ALL_APPS_SORT, SORT_CUSTOM);
+    }
+
+    public void setAllAppsSortMode(int mode) {
+        prefs.edit().putInt(KEY_ALL_APPS_SORT, Math.max(0, Math.min(3, mode))).apply();
+    }
+
+    public String getAllAppsSortName() {
+        switch (getAllAppsSortMode()) {
+            case SORT_AZ: return L10n.t(this, "sort_az");
+            case SORT_MOST_USED: return L10n.t(this, "sort_most_used");
+            case SORT_RECENT: return L10n.t(this, "sort_recent");
+            case SORT_CUSTOM:
+            default: return L10n.t(this, "sort_custom");
+        }
+    }
 }
