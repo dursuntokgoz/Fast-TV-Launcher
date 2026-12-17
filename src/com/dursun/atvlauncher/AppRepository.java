@@ -439,6 +439,8 @@ public class AppRepository {
                     icon = gearIcon;
                     banner = null;
                     AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                    ColorExtractor.putCachedStyle(pkg, new ColorExtractor.TileColorStyle(
+                            0xFF2B3B4E, 0xFF1A2533, 0xFF60A5FA, false, false));
                 }
             }
 
