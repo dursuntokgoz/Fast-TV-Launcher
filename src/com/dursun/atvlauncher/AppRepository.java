@@ -400,6 +400,7 @@ public class AppRepository {
             ResolveInfo standardRi = selectPrimaryResolveInfo(stdList, stdLaunch);
             ResolveInfo ri = (leanbackRi != null) ? leanbackRi : standardRi;
             if (ri == null || ri.activityInfo == null) continue;
+            if (isInternalOemSetupUtility(pkg, ri, isLeanback)) continue;
 
             String label = resolveBestLabel(pm, pkg, ri, leanbackRi, standardRi);
 
@@ -492,6 +493,34 @@ public class AppRepository {
         }
 
         return result;
+    }
+
+    /**
+     * Filters out internal OEM factory-test and first-boot setup wizards (such as Philips
+     * org.droidtv.nettvregistration, org.droidtv.devicesetup, com.mediatek.tvinput) that
+     * only expose CATEGORY_LAUNCHER without LEANBACK_LAUNCHER and ship generic robot icons.
+     * User-installed sideloaded APKs (non-system) are NEVER filtered.
+     */
+    private static boolean isInternalOemSetupUtility(String pkg, ResolveInfo ri, boolean isLeanback) {
+        if (isLeanback || pkg == null || ri == null || ri.activityInfo == null) return false;
+        ApplicationInfo ai = ri.activityInfo.applicationInfo;
+        boolean isSystem = (ai != null) && ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
+        if (!isSystem) return false;
+
+        String p = pkg.toLowerCase(Locale.US);
+        if (p.equals("org.droidtv.nettvregistration")
+                || p.equals("org.droidtv.devicesetup")
+                || p.equals("com.mediatek.tvinput")
+                || p.equals("com.google.android.tungsten.setupwraith")
+                || p.equals("com.google.android.tv.bugreportsender")
+                || p.endsWith(".setupwizard")
+                || p.contains("nettvregistration")) {
+            return true;
+        }
+        String actName = (ri.activityInfo.name != null) ? ri.activityInfo.name : "";
+        return actName.endsWith("TestActivity")
+                || actName.endsWith("LanguageSettingsActivity")
+                || actName.endsWith("SetupWizardActivity");
     }
 
     private static void addResolveInfo(Map<String, List<ResolveInfo>> map, String pkg, ResolveInfo ri) {

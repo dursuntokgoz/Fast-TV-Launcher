@@ -3370,7 +3370,7 @@ public class MainActivity extends Activity implements
         int appCount = (cachedAppsMap != null) ? cachedAppsMap.size() : 0;
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
         List<String> lines = new ArrayList<>();
-        lines.add("Sürüm: Android Tv Launcher v11.0");
+        lines.add("Sürüm: Android Tv Launcher v11.1");
         lines.add("Soğuk Açılış: " + lastColdStartMs + " ms  ·  Son Dönüş: " + lastResumeMs + " ms");
         lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
         lines.add("RAM: " + availRam + " MB boş / " + totalRam + " MB toplam");

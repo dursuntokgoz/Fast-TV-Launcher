@@ -18,6 +18,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.text.Layout;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -195,6 +196,10 @@ public class PremiumTileView extends FrameLayout {
             titleTv.setTypeface(UiFonts.MEDIUM);
             titleTv.setMaxLines(2);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                titleTv.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+                titleTv.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+            }
             if (!darkText) {
                 titleTv.setShadowLayer(3f, 0f, 1f, 0x55000000);
             }

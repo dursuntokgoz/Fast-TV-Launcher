@@ -1179,7 +1179,7 @@ assert_ui_contains /tmp/ui_stage18_wake.xml "Favoriler"
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_diagnostics true
 sleep 1.0
 dump_ui /tmp/ui_stage18_diag.xml
-assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v11.0"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v11.1"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Soğuk Açılış:"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Turbo Motor:"
 adb shell input keyevent 4
