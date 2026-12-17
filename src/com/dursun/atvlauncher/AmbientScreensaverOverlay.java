@@ -28,7 +28,6 @@ public final class AmbientScreensaverOverlay {
             {-0.16f, 0.13f}
     };
 
-    private final Context ctx;
     private final UiPreferences uiPrefs;
     private final FrameLayout overlay;
     private final LinearLayout clockGroup;
@@ -58,7 +57,6 @@ public final class AmbientScreensaverOverlay {
     };
 
     public AmbientScreensaverOverlay(Context ctx, FrameLayout rootFrame, UiPreferences uiPrefs) {
-        this.ctx = ctx;
         this.uiPrefs = uiPrefs;
         float density = ctx.getResources().getDisplayMetrics().density;
 

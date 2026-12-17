@@ -759,7 +759,7 @@ public final class WeatherWidgetHelper {
             conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/6.0");
+            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/10.0");
             if (conn.getResponseCode() != 200) return null;
             BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
             StringBuilder sb = new StringBuilder();

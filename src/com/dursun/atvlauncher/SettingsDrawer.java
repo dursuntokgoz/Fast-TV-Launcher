@@ -52,6 +52,7 @@ public class SettingsDrawer {
         void onOpenRemoteShortcuts();
         void onLaunchScreensaver();
         void onOpenKidsMode();
+        void onOpenDiagnostics();
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -893,6 +894,13 @@ public class SettingsDrawer {
                 @Override
                 public void run() {
                     callbacks.onOpenKidsMode();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v10.0",
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenDiagnostics();
                 }
             }));
         }

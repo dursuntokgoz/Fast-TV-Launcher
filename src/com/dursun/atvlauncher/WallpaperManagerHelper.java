@@ -319,7 +319,6 @@ public final class WallpaperManagerHelper {
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH);
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            opts.inDither = true;
             return BitmapFactory.decodeFile(path, opts);
         } catch (Exception e) {
             return null;
@@ -335,7 +334,6 @@ public final class WallpaperManagerHelper {
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH);
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            opts.inDither = true;
             return BitmapFactory.decodeResource(ctx.getResources(), resId, opts);
         } catch (Exception e) {
             return null;

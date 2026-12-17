@@ -2,7 +2,6 @@ package com.dursun.atvlauncher;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -107,8 +106,7 @@ public final class CardViewFactory {
                 : displayLabel);
         titleView.setTextColor(isMoving ? moveTextColor : 0xFFE2E8F0);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
-        titleView.setTypeface(Typeface.create(
-                isMoving ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        titleView.setTypeface(isMoving ? UiFonts.MEDIUM : UiFonts.REGULAR);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
@@ -129,9 +127,7 @@ public final class CardViewFactory {
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
                 titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFE2E8F0);
-                titleView.setTypeface(hasFocus
-                        ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        : Typeface.create("sans-serif", Typeface.NORMAL));
+                titleView.setTypeface(hasFocus ? UiFonts.MEDIUM : UiFonts.REGULAR);
                 if (labelMode == UiPreferences.LABEL_FOCUS_ONLY) {
                     titleView.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 }

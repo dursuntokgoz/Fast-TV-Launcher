@@ -952,13 +952,161 @@ dump_ui /tmp/ui_stage14_after_paused_uninstall.xml
 assert_ui_not_contains /tmp/ui_stage14_after_paused_uninstall.xml "TV Rehberi"
 assert_ui_contains /tmp/ui_stage14_after_paused_uninstall.xml "Uygulamalar  ·  21"
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 14 stages
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across Stages 1-14 before v7-v10 stages
+echo "Stage 15: v7.0 Global Multi-Language (English), °F & 12h Clock Live Switch..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+# Row 9 = Dil / Language (from Row 1: down 8)
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage15_lang.xml
+assert_ui_contains /tmp/ui_stage15_lang.xml "English"
+
+# Switch to °F and 12h clock in Widgets (Root -> index 2 Widgets -> row 9 Temp Unit, row 10 Clock Format)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
+sleep 1.0
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+sleep 0.4
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.5
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 1.2
+adb exec-out screencap -p > screenshots/stage15_global_en.png
+dump_ui /tmp/ui_stage15_home_en.xml
+assert_ui_contains /tmp/ui_stage15_home_en.xml "Favorites"
+assert_ui_contains /tmp/ui_stage15_home_en.xml "°F"
+
+# Verify Settings drawer is also localized in English
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
+sleep 1.0
+dump_ui /tmp/ui_stage15_settings_en.xml
+assert_ui_contains /tmp/ui_stage15_settings_en.xml "Customize"
+assert_ui_contains /tmp/ui_stage15_settings_en.xml "Appearance &amp; Grid"
+
+# Restore Turkish + °C + 24h
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+# English -> Deutsch -> Auto -> Türkçe
+adb shell input keyevent 23
+sleep 0.25
+adb shell input keyevent 23
+sleep 0.25
+adb shell input keyevent 23
+sleep 0.6
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
+sleep 0.8
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.6
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.8
+
+echo "Stage 16: v7.0 Smart Sort Chip & Turbo Performance Mode Verification..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+dump_ui /tmp/ui_stage16_allapps.xml
+assert_ui_contains /tmp/ui_stage16_allapps.xml "↕ Özel"
+
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+# Row 10 = Performans (Turbo) Modu (from Row 1: down 9)
+for _ in 1 2 3 4 5 6 7 8 9; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.6
+dump_ui /tmp/ui_stage16_turbo.xml
+assert_ui_contains /tmp/ui_stage16_turbo.xml "Ultra Hızlı"
+# Restore Auto performance mode
+adb shell input keyevent 23
+sleep 0.4
+
+echo "Stage 17: v8-v10 System Controls (HDMI, Folders, Shortcuts, Kids Mode & Diagnostics)..."
+# Scroll down to the bottom of System page so all v7-v10 controls are visible
+for _ in 1 2 3 4 5 6; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+sleep 0.6
+adb exec-out screencap -p > screenshots/stage17_v10_system.png
+dump_ui /tmp/ui_stage17_system.xml
+assert_ui_contains /tmp/ui_stage17_system.xml "HDMI / TV Girişleri"
+assert_ui_contains /tmp/ui_stage17_system.xml "Özel Klasörler"
+assert_ui_contains /tmp/ui_stage17_system.xml "Kumanda Kısayol Tuşları"
+assert_ui_contains /tmp/ui_stage17_system.xml "Çocuk Modu (Profil)"
+assert_ui_contains /tmp/ui_stage17_system.xml "Performans &amp; Tanılama"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.6
+
+echo "Stage 18: v9-v10 OLED Ambient Screensaver & Performance Diagnostics Dialog..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_screensaver true
+sleep 1.2
+adb exec-out screencap -p > screenshots/stage18_ambient.png
+# Press BACK to wake from Ambient Screensaver immediately
+adb shell input keyevent 4
+sleep 0.8
+dump_ui /tmp/ui_stage18_wake.xml
+assert_ui_contains /tmp/ui_stage18_wake.xml "Favoriler"
+
+# Verify Performance & Diagnostics dialog
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_diagnostics true
+sleep 1.0
+dump_ui /tmp/ui_stage18_diag.xml
+assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v10.0"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Soğuk Açılış:"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Turbo Motor:"
+adb shell input keyevent 4
+sleep 0.5
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 18 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 14 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 18 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

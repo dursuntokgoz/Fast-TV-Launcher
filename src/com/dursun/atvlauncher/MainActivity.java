@@ -441,6 +441,22 @@ public class MainActivity extends Activity implements
     private boolean handleShowcaseExtras(Intent intent) {
         if (intent == null) return false;
 
+        if (intent.getBooleanExtra("demo_screensaver", false)) {
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            onLaunchScreensaver();
+            return true;
+        }
+        if (intent.getBooleanExtra("demo_diagnostics", false)) {
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            onOpenDiagnostics();
+            return true;
+        }
         if (intent.getBooleanExtra("demo_reset_hidden", false)) {
             repository.clearHidden();
             uiPrefs.setShowHiddenApps(false);
@@ -3116,6 +3132,43 @@ public class MainActivity extends Activity implements
     }
 
     @Override
+    public void onOpenDiagnostics() {
+        long availRam = SystemStatusHelper.getAvailableRamMb(this);
+        long totalRam = SystemStatusHelper.getTotalRamMb(this);
+        int appCount = (cachedAppsMap != null) ? cachedAppsMap.size() : 0;
+        int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
+        List<String> lines = new ArrayList<>();
+        lines.add("Sürüm: Android Tv Launcher v10.0");
+        lines.add("Soğuk Açılış: " + lastColdStartMs + " ms  ·  Son Dönüş: " + lastResumeMs + " ms");
+        lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
+        lines.add("RAM: " + availRam + " MB boş / " + totalRam + " MB toplam");
+        lines.add("Yüklü Uygulamalar: " + appCount + "  ·  Klasörler: " + folderCount);
+        lines.add("Profil: " + profileManager.getStatusLabel(uiPrefs, cachedAppsMap));
+        lines.add("↻ Önbelleği Yenile (Cache Rebuild)");
+
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "perf_diagnostics"),
+                "v10.0 Zero-Lag Engine",
+                lines,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == 6) {
+                            AsyncAppLoader.clearDrawableCache();
+                            ColorExtractor.clearAllCaches();
+                            WallpaperManagerHelper.clearWallpaperCache();
+                            lastWallpaperSignature = "";
+                            lastWidgetSignature = "";
+                            applyBackground();
+                            reloadAllAsync(false);
+                            Toast.makeText(MainActivity.this, "Önbellek yenilendi", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    @Override
     public void onOpenKidsMode() {
         if (cachedAppsMap == null) {
             cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
@@ -3471,8 +3524,11 @@ public class MainActivity extends Activity implements
 
     private void applyAfterBackupRestore() {
         applyBackground();
+        applyNightDimmer();
         updateTopClockVisibility();
         updateTopBarTypography();
+        resetScreensaverIdleTimer();
+        onLanguageChanged();
         reloadAll(false);
         if (settingsDrawer != null && settingsDrawer.isOpen()) {
             settingsDrawer.refreshCurrentPage();
