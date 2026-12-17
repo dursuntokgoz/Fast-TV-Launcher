@@ -992,14 +992,20 @@ sleep 1.2
 adb exec-out screencap -p > screenshots/stage15_global_en.png
 dump_ui /tmp/ui_stage15_home_en.xml
 assert_ui_contains /tmp/ui_stage15_home_en.xml "Favorites"
+assert_ui_contains /tmp/ui_stage15_home_en.xml "OTT &amp; TV Channels"
 assert_ui_contains /tmp/ui_stage15_home_en.xml "°F"
 
-# Verify Settings drawer is also localized in English
+# Verify Settings drawer AND subpage are localized in English
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_settings true
 sleep 1.0
 dump_ui /tmp/ui_stage15_settings_en.xml
 assert_ui_contains /tmp/ui_stage15_settings_en.xml "Customize"
 assert_ui_contains /tmp/ui_stage15_settings_en.xml "Appearance &amp; Grid"
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage15_appearance_en.xml
+assert_ui_contains /tmp/ui_stage15_appearance_en.xml "Home Layout"
+assert_ui_contains /tmp/ui_stage15_appearance_en.xml "Font Size"
 
 # Restore Turkish + °C + 24h
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
@@ -1070,13 +1076,91 @@ done
 sleep 0.6
 adb exec-out screencap -p > screenshots/stage17_v10_system.png
 dump_ui /tmp/ui_stage17_system.xml
+assert_ui_contains /tmp/ui_stage17_system.xml "Performans Modu"
 assert_ui_contains /tmp/ui_stage17_system.xml "HDMI / TV Girişleri"
 assert_ui_contains /tmp/ui_stage17_system.xml "Özel Klasörler"
 assert_ui_contains /tmp/ui_stage17_system.xml "Kumanda Kısayol Tuşları"
 assert_ui_contains /tmp/ui_stage17_system.xml "Çocuk Modu (Profil)"
 assert_ui_contains /tmp/ui_stage17_system.xml "Performans &amp; Tanılama"
-adb shell input keyevent 4
+
+# 17B: Interactive Custom Folder create -> add app -> verify -> delete
+# Focus is currently on Row 16 (Performans & Tanılama); UP 3 -> Row 13 (Özel Klasörler)
+adb shell input keyevent 19
+sleep 0.2
+adb shell input keyevent 19
+sleep 0.2
+adb shell input keyevent 19
 sleep 0.3
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage17_folders_empty.xml
+assert_ui_contains /tmp/ui_stage17_folders_empty.xml "+ Yeni Klasör Oluştur"
+# Click '+ Yeni Klasör Oluştur' -> enter 'Sinema' -> confirm
+adb shell input keyevent 23
+sleep 0.8
+adb shell input text "Sinema"
+sleep 0.4
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 1.0
+dump_ui /tmp/ui_stage17_folder_created.xml
+assert_ui_contains /tmp/ui_stage17_folder_created.xml "Sinema (0)"
+# Open 'Sinema (0)' (index 1: DOWN 1 -> OK)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage17_folder_detail.xml
+assert_ui_contains /tmp/ui_stage17_folder_detail.xml "+ Uygulama Ekle / Çıkar"
+# Add first app (index 0 -> OK -> index 0 -> OK)
+adb shell input keyevent 23
+sleep 0.8
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage17_folder_1app.xml
+assert_ui_contains /tmp/ui_stage17_folder_1app.xml "1 Uygulamalar"
+# Delete folder (index 2: app0, +Ekle, xSil -> DOWN 2 -> OK)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+
+# 17C: Interactive Kids Mode enable -> verify strict filtering -> disable
+# Focus is back on Row 13 (Özel Klasörler); DOWN 2 -> Row 15 (Çocuk Modu (Profil))
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage17_kids_dialog.xml
+assert_ui_contains /tmp/ui_stage17_kids_dialog.xml "Çocuk Modunu Aç"
+adb shell input keyevent 23
+sleep 1.0
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+dump_ui /tmp/ui_stage17_kids_apps.xml
+assert_ui_contains /tmp/ui_stage17_kids_apps.xml "Uygulamalar  ·  6"
+# Turn Kids Mode back OFF and verify all 21 apps return
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+    adb shell input keyevent 20
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage17_kids_off_dialog.xml
+assert_ui_contains /tmp/ui_stage17_kids_off_dialog.xml "Çocuk Modunu Kapat"
+adb shell input keyevent 23
+sleep 1.0
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.2
+dump_ui /tmp/ui_stage17_kids_restored.xml
+assert_ui_contains /tmp/ui_stage17_kids_restored.xml "Uygulamalar  ·  21"
 adb shell input keyevent 4
 sleep 0.6
 

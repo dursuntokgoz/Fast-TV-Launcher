@@ -74,8 +74,8 @@ public final class ProfileManager {
     public List<AppItem> filterForCurrentProfile(List<AppItem> source) {
         if (!isKidsMode() || source == null) return source;
         Set<String> allowed = getAllowedKidsPackages();
-        if (allowed.isEmpty()) return source;
         List<AppItem> out = new ArrayList<>();
+        if (allowed.isEmpty()) return out;
         for (AppItem a : source) {
             if (allowed.contains(a.packageName)) {
                 out.add(a);

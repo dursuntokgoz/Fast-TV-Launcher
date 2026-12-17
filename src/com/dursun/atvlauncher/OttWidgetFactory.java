@@ -70,14 +70,14 @@ public final class OttWidgetFactory {
         hp.leftMargin = Math.round(7 * density);
         hp.bottomMargin = Math.round(7 * density);
         headerTv.setLayoutParams(hp);
-        String prefix = "OTT & TV Kanalları";
+        String prefix = L10n.t(uiPrefs, "ott_channels");
         String suffix = "  ·  " + totalCount;
         SpannableString span = new SpannableString(prefix + suffix);
         span.setSpan(new ForegroundColorSpan(0xFFEAF0FA), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         span.setSpan(new ForegroundColorSpan(0xFF9BAAC0), prefix.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         headerTv.setText(span);
         headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13.5f));
-        headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headerTv.setTypeface(UiFonts.MEDIUM);
         headerTv.setLetterSpacing(0.03f);
         headerTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
         section.addView(headerTv);
@@ -248,7 +248,7 @@ public final class OttWidgetFactory {
         titleTv.setText(isMoving ? "‹ " + displayLabel + " ›" : displayLabel);
         titleTv.setTextColor(isMoving ? moveColor : 0xFFEAF0FA);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(titleTv);
@@ -425,13 +425,13 @@ public final class OttWidgetFactory {
         titleTv.setText(ch.name);
         titleTv.setTextColor(0xFFEAF0FA);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(titleTv);
 
         final TextView subTv = new TextView(ctx);
-        subTv.setText("Canlı  ·  CH " + ch.number);
+        subTv.setText(L10n.t(uiPrefs, "live") + "  ·  CH " + ch.number);
         subTv.setTextColor(0xFF34D399);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
         textCol.addView(subTv);
@@ -491,10 +491,10 @@ public final class OttWidgetFactory {
         pill.setBackground(glassBg);
 
         final TextView tv = new TextView(ctx);
-        tv.setText("+   Kanal Ekle");
+        tv.setText(L10n.t(uiPrefs, "ott_add_channel"));
         tv.setTextColor(0xFFD0D8E6);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.2f));
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setTypeface(UiFonts.MEDIUM);
         pill.addView(tv);
 
         pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
@@ -589,9 +589,7 @@ public final class OttWidgetFactory {
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
                 titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
-                titleView.setTypeface(hasFocus
-                        ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        : Typeface.create("sans-serif", Typeface.NORMAL));
+                titleView.setTypeface(hasFocus ? UiFonts.MEDIUM : UiFonts.REGULAR);
                 if (labelMode == UiPreferences.LABEL_FOCUS_ONLY) {
                     titleView.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 }
@@ -774,7 +772,7 @@ public final class OttWidgetFactory {
         sp.topMargin = Math.round(7 * density);
         subLabel.setLayoutParams(sp);
         subLabel.setGravity(Gravity.CENTER);
-        subLabel.setText("Canlı Yayın");
+        subLabel.setText(L10n.t(uiPrefs, "live_broadcast"));
         subLabel.setTextColor(0xFFC8D2E1);
         subLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
         subLabel.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);

@@ -572,10 +572,10 @@ public class UiPreferences {
     public String getPerfModeName() {
         int m = getPerfMode();
         if (m == PERF_TURBO) {
-            return L10n.resolveEffectiveLang(this) == L10n.LANG_EN ? "Ultra Fast" : "Ultra Hızlı";
+            return L10n.t(this, "perf_turbo");
         }
         if (m == PERF_STANDARD) {
-            return L10n.resolveEffectiveLang(this) == L10n.LANG_EN ? "Standard" : "Standart";
+            return L10n.t(this, "perf_standard");
         }
         return L10n.t(this, "auto") + (isLowRamHardware() ? " (Turbo)" : "");
     }
@@ -661,14 +661,13 @@ public class UiPreferences {
     }
 
     public String getKeyActionName(int action) {
-        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
         switch (action) {
-            case KEY_ACTION_SEARCH: return en ? "App Search" : "Uygulama Arama";
-            case KEY_ACTION_RAM_BOOST: return en ? "Boost RAM" : "RAM Temizle";
-            case KEY_ACTION_HDMI: return en ? "HDMI Inputs" : "HDMI Girişleri";
-            case KEY_ACTION_RECENT: return en ? "Recent Apps" : "Son Açılanlar";
-            case KEY_ACTION_FOLDERS: return en ? "Custom Folders" : "Özel Klasörler";
-            case KEY_ACTION_SCREENSAVER: return en ? "Screensaver" : "Ekran Koruyucu";
+            case KEY_ACTION_SEARCH: return L10n.t(this, "key_search");
+            case KEY_ACTION_RAM_BOOST: return L10n.t(this, "key_ram");
+            case KEY_ACTION_HDMI: return L10n.t(this, "key_hdmi");
+            case KEY_ACTION_RECENT: return L10n.t(this, "key_recent");
+            case KEY_ACTION_FOLDERS: return L10n.t(this, "key_folders");
+            case KEY_ACTION_SCREENSAVER: return L10n.t(this, "key_screensaver");
             case KEY_ACTION_NONE:
             default: return L10n.t(this, "off");
         }
@@ -684,10 +683,9 @@ public class UiPreferences {
     }
 
     public String getNightDimmerName() {
-        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
         switch (getNightDimmerMode()) {
-            case DIMMER_NIGHT: return en ? "Warm Night" : "Hafif Gece";
-            case DIMMER_CINEMA: return en ? "Cinema Dark" : "Sinema";
+            case DIMMER_NIGHT: return L10n.t(this, "dimmer_night");
+            case DIMMER_CINEMA: return L10n.t(this, "dimmer_cinema");
             case DIMMER_OFF:
             default: return L10n.t(this, "off");
         }
@@ -712,11 +710,11 @@ public class UiPreferences {
     }
 
     public String getScreensaverTimeoutName() {
-        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
+        String unit = L10n.t(this, "min_suffix");
         switch (getScreensaverTimeoutMode()) {
-            case SCREENSAVER_2M: return en ? "2 min" : "2 dk";
-            case SCREENSAVER_5M: return en ? "5 min" : "5 dk";
-            case SCREENSAVER_10M: return en ? "10 min" : "10 dk";
+            case SCREENSAVER_2M: return "2 " + unit;
+            case SCREENSAVER_5M: return "5 " + unit;
+            case SCREENSAVER_10M: return "10 " + unit;
             case SCREENSAVER_OFF:
             default: return L10n.t(this, "off");
         }

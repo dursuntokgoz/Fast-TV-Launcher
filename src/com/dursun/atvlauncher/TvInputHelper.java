@@ -63,8 +63,8 @@ public final class TvInputHelper {
         final List<InputSource> inputs = getAvailableInputs(ctx);
         List<String> labels = new ArrayList<>();
         if (inputs.isEmpty()) {
-            labels.add("HDMI 1 (Cihazda giriş algılanmadı)");
-            labels.add("Canlı TV / Tuner");
+            labels.add(L10n.t(uiPrefs, "tv_no_input"));
+            labels.add(L10n.t(uiPrefs, "tv_live_tuner"));
             TvDialogHelper.showListDialog(
                     ctx,
                     L10n.t(uiPrefs, "tv_inputs"),
@@ -73,7 +73,7 @@ public final class TvInputHelper {
                     new TvDialogHelper.OnItemSelected() {
                         @Override
                         public void onSelect(int index) {
-                            launchLiveTvFallback(ctx);
+                            launchLiveTvFallback(ctx, uiPrefs);
                         }
                     });
             return;
@@ -91,13 +91,13 @@ public final class TvInputHelper {
                     @Override
                     public void onSelect(int index) {
                         if (index >= 0 && index < inputs.size()) {
-                            switchToInput(ctx, inputs.get(index));
+                            switchToInput(ctx, inputs.get(index), uiPrefs);
                         }
                     }
                 });
     }
 
-    public static void switchToInput(Context ctx, InputSource src) {
+    public static void switchToInput(Context ctx, InputSource src, UiPreferences uiPrefs) {
         try {
             Uri uri = src.passthrough
                     ? TvContract.buildChannelUriForPassthroughInput(src.id)
@@ -106,17 +106,17 @@ public final class TvInputHelper {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
         } catch (Exception e) {
-            launchLiveTvFallback(ctx);
+            launchLiveTvFallback(ctx, uiPrefs);
         }
     }
 
-    private static void launchLiveTvFallback(Context ctx) {
+    private static void launchLiveTvFallback(Context ctx, UiPreferences uiPrefs) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(ctx, "TV girişi açılamadı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, L10n.t(uiPrefs, "tv_input_failed"), Toast.LENGTH_SHORT).show();
         }
     }
 

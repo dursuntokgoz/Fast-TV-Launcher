@@ -53,6 +53,7 @@ public class SettingsDrawer {
         void onLaunchScreensaver();
         void onOpenKidsMode();
         void onOpenDiagnostics();
+        String getAppDisplayLabel(String packageName);
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -147,7 +148,7 @@ public class SettingsDrawer {
         headerTitle = new TextView(activity);
         headerTitle.setTextColor(0xFFF8FAFC);
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
-        headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headerTitle.setTypeface(UiFonts.MEDIUM);
         inner.addView(headerTitle);
 
         headerSub = new TextView(activity);
@@ -330,7 +331,7 @@ public class SettingsDrawer {
         final float density = activity.getResources().getDisplayMetrics().density;
 
         String curTheme = uiPrefs.isCustomWallpaperEnabled()
-                ? "Özel Görsel"
+                ? L10n.t(uiPrefs, "custom_image")
                 : WallpaperManagerHelper.THEME_NAMES[
                         repository.getThemeIndex() % WallpaperManagerHelper.THEME_NAMES.length];
         int parenIdx = curTheme.indexOf(" (");
@@ -403,10 +404,10 @@ public class SettingsDrawer {
                 }
             }));
         } else if (currentPage == PAGE_APPEARANCE) {
-            headerTitle.setText("Görünüm ve Grid");
-            headerSub.setText("Canlı önizleme — her seçim anında uygulanır");
+            headerTitle.setText(L10n.t(uiPrefs, "appearance_grid"));
+            headerSub.setText(L10n.t(uiPrefs, "appearance_sub"));
 
-            rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
+            rows.add(new RowSpec(R.drawable.ic_arrow_back, L10n.t(uiPrefs, "back_main"), null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -414,7 +415,7 @@ public class SettingsDrawer {
                     renderPage(0);
                 }
             }));
-            rows.add(new RowSpec(0, "Ana Ekran Düzeni", uiPrefs.getHomeLayoutName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "home_layout"), uiPrefs.getHomeLayoutName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getHomeLayout(), new Runnable() {
                 @Override
                 public void run() {
@@ -423,7 +424,7 @@ public class SettingsDrawer {
                     renderPage(1);
                 }
             }));
-            rows.add(new RowSpec(0, "Yazı Boyutu", uiPrefs.getFontSizeName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "font_size"), uiPrefs.getFontSizeName(),
                     AccessoryType.SEGMENTS, false, 4, uiPrefs.getFontSizeIndex(), new Runnable() {
                 @Override
                 public void run() {
@@ -432,7 +433,7 @@ public class SettingsDrawer {
                     renderPage(2);
                 }
             }));
-            rows.add(new RowSpec(0, "Köşe Şekli", uiPrefs.getCornerStyleName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "corner_shape"), uiPrefs.getCornerStyleName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getCornerStyle(), new Runnable() {
                 @Override
                 public void run() {
@@ -441,7 +442,7 @@ public class SettingsDrawer {
                     renderPage(3);
                 }
             }));
-            rows.add(new RowSpec(0, "Kart Biçimi", uiPrefs.getCardAspectName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "card_aspect"), uiPrefs.getCardAspectName(),
                     AccessoryType.SEGMENTS, false, 2, uiPrefs.getCardAspect(), new Runnable() {
                 @Override
                 public void run() {
@@ -451,7 +452,7 @@ public class SettingsDrawer {
                     renderPage(4);
                 }
             }));
-            rows.add(new RowSpec(0, "Kart Yüzeyi", uiPrefs.getCardSurfaceName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "card_surface"), uiPrefs.getCardSurfaceName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getCardSurface(), new Runnable() {
                 @Override
                 public void run() {
@@ -460,7 +461,7 @@ public class SettingsDrawer {
                     renderPage(5);
                 }
             }));
-            rows.add(new RowSpec(0, "Favoriler Sütun", uiPrefs.getFavColumns() + " Sütun",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "fav_columns"), uiPrefs.getFavColumns() + " " + L10n.t(uiPrefs, "columns"),
                     AccessoryType.SEGMENTS, false, 4, uiPrefs.getFavColumns() - 4, new Runnable() {
                 @Override
                 public void run() {
@@ -471,7 +472,7 @@ public class SettingsDrawer {
                     renderPage(6);
                 }
             }));
-            rows.add(new RowSpec(0, "Uygulamalar Sütun", uiPrefs.getDrawerColumns() + " Sütun",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "apps_columns"), uiPrefs.getDrawerColumns() + " " + L10n.t(uiPrefs, "columns"),
                     AccessoryType.SEGMENTS, false, 4, uiPrefs.getDrawerColumns() - 4, new Runnable() {
                 @Override
                 public void run() {
@@ -482,7 +483,7 @@ public class SettingsDrawer {
                     renderPage(7);
                 }
             }));
-            rows.add(new RowSpec(0, "Uygulama İsimleri", uiPrefs.getLabelModeName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "app_labels"), uiPrefs.getLabelModeName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getLabelMode(), new Runnable() {
                 @Override
                 public void run() {
@@ -491,7 +492,7 @@ public class SettingsDrawer {
                     renderPage(8);
                 }
             }));
-            rows.add(new RowSpec(0, "Odak Rengi", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "focus_color"), null,
                     AccessoryType.SWATCHES, false, 4, uiPrefs.getAccentIndex(), new Runnable() {
                 @Override
                 public void run() {
@@ -500,7 +501,7 @@ public class SettingsDrawer {
                     renderPage(9);
                 }
             }));
-            rows.add(new RowSpec(0, "Ana Bölüm Başlığı", categoryManager.getPrimaryTitleModeName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "primary_title"), categoryManager.getPrimaryTitleModeName(),
                     AccessoryType.SEGMENTS, false, 3, categoryManager.getPrimaryTitleMode(), new Runnable() {
                 @Override
                 public void run() {
@@ -509,7 +510,7 @@ public class SettingsDrawer {
                     renderPage(10);
                 }
             }));
-            rows.add(new RowSpec(0, "2. Ana Ekran Bölümü", categoryManager.getSecondSectionModeName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "second_section"), categoryManager.getSecondSectionModeName(),
                     AccessoryType.SEGMENTS, false, 4, categoryManager.getSecondSectionMode(), new Runnable() {
                 @Override
                 public void run() {
@@ -520,8 +521,8 @@ public class SettingsDrawer {
             }));
             if (categoryManager.getSecondSectionMode() == CategoryManager.SECOND_SECTION_CUSTOM) {
                 int customCount = categoryManager.getCustomGroupPackages().size();
-                rows.add(new RowSpec(0, "Özel Grup Uygulamaları",
-                        customCount > 0 ? (customCount + " uygulama") : "Seç",
+                rows.add(new RowSpec(0, L10n.t(uiPrefs, "custom_group_apps"),
+                        customCount > 0 ? (customCount + " " + L10n.t(uiPrefs, "apps")) : L10n.t(uiPrefs, "select"),
                         AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                     @Override
                     public void run() {
@@ -540,11 +541,11 @@ public class SettingsDrawer {
                 }
             }));
         } else if (currentPage == PAGE_WALLPAPER) {
-            headerTitle.setText("Duvar Kağıdı");
-            headerSub.setText("Görsel seçin, karartma ve ortam ışığını ayarlayın");
+            headerTitle.setText(L10n.t(uiPrefs, "wallpaper"));
+            headerSub.setText(L10n.t(uiPrefs, "wallpaper_sub"));
 
             View backView = createControlRow(
-                    new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
+                    new RowSpec(R.drawable.ic_arrow_back, L10n.t(uiPrefs, "back_main"), null,
                             AccessoryType.BACK, false, 0, 0, new Runnable() {
                         @Override
                         public void run() {
@@ -557,14 +558,14 @@ public class SettingsDrawer {
             View targetThumb = addWallpaperGallery(listContainer, density, focusedWallpaperThumbIdx);
             final int controlsBaseIdx = listContainer.getChildCount();
 
-            rows.add(new RowSpec(0, "Cihazdan / Galeriden Seç", "Sistem",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "pick_gallery"), "SAF",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     WallpaperManagerHelper.openSystemImagePicker(activity);
                 }
             }));
-            rows.add(new RowSpec(0, "TV & USB Klasörleri", "Download / USB",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "tv_usb_folders"), "Download / USB",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -577,7 +578,7 @@ public class SettingsDrawer {
                     });
                 }
             }));
-            rows.add(new RowSpec(0, "Arka Plan Karartma", shortScrim,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "bg_scrim"), shortScrim,
                     AccessoryType.SEGMENTS, false, 4, uiPrefs.getScrimLevel(), new Runnable() {
                 @Override
                 public void run() {
@@ -586,7 +587,7 @@ public class SettingsDrawer {
                     renderPage(controlsBaseIdx + 2);
                 }
             }));
-            rows.add(new RowSpec(0, "Dinamik Ortam Işığı", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "ambient_aura"), null,
                     AccessoryType.SWITCH, uiPrefs.isAmbientAuraEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -595,7 +596,7 @@ public class SettingsDrawer {
                     renderPage(controlsBaseIdx + 3);
                 }
             }));
-            rows.add(new RowSpec(0, "Uygulamalar Bokeh", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "drawer_bokeh"), null,
                     AccessoryType.SWITCH, uiPrefs.isDrawerBlurEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -624,10 +625,10 @@ public class SettingsDrawer {
             }
             return;
         } else if (currentPage == PAGE_WIDGETS) {
-            headerTitle.setText("Widget Yönetimi");
-            headerSub.setText("Saat stili, 5 günlük hava durumu ve OTT şeridi");
+            headerTitle.setText(L10n.t(uiPrefs, "widgets"));
+            headerSub.setText(L10n.t(uiPrefs, "widgets_sub"));
 
-            rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
+            rows.add(new RowSpec(R.drawable.ic_arrow_back, L10n.t(uiPrefs, "back_main"), null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -635,7 +636,7 @@ public class SettingsDrawer {
                     renderPage(2);
                 }
             }));
-            rows.add(new RowSpec(0, "Saat Widget'ı", uiPrefs.getClockModeName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "clock_widget"), uiPrefs.getClockModeName(),
                     AccessoryType.SEGMENTS, false, 3, uiPrefs.getClockMode(), new Runnable() {
                 @Override
                 public void run() {
@@ -644,7 +645,7 @@ public class SettingsDrawer {
                     renderPage(1);
                 }
             }));
-            rows.add(new RowSpec(0, "Saat Stili", uiPrefs.getClockStyleName(),
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "clock_style"), uiPrefs.getClockStyleName(),
                     AccessoryType.SEGMENTS, false, 2, uiPrefs.getClockStyle(), new Runnable() {
                 @Override
                 public void run() {
@@ -654,7 +655,7 @@ public class SettingsDrawer {
                     renderPage(2);
                 }
             }));
-            rows.add(new RowSpec(0, "Hava Durumu (5 Günlük)", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "weather_5d"), null,
                     AccessoryType.SWITCH, uiPrefs.isWeatherEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -668,15 +669,15 @@ public class SettingsDrawer {
                 }
             }));
             String locVal = uiPrefs.getWeatherCity().isEmpty()
-                    ? "Otomatik" : uiPrefs.getWeatherCity();
-            rows.add(new RowSpec(0, "Hava Durumu Konumu", locVal,
+                    ? L10n.t(uiPrefs, "auto") : uiPrefs.getWeatherCity();
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "weather_location"), locVal,
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     WeatherWidgetHelper.showLocationPicker(activity, uiPrefs, weatherCallback);
                 }
             }));
-            rows.add(new RowSpec(0, "OTT & TV Kanalları", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "ott_channels"), null,
                     AccessoryType.SWITCH, repository.isOttWidgetEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -685,14 +686,14 @@ public class SettingsDrawer {
                     renderPage(5);
                 }
             }));
-            rows.add(new RowSpec(0, "OTT Kanallarını Düzenle", "Ekle / Çıkar",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "edit_ott"), "+ / -",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     callbacks.onOpenOttPicker();
                 }
             }));
-            rows.add(new RowSpec(0, "Sistem Bilgisi (RAM)", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "sys_info_ram"), null,
                     AccessoryType.SWITCH, repository.isSysInfoWidgetEnabled(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -704,8 +705,8 @@ public class SettingsDrawer {
             boolean hasAppWidget = repository.getSavedAppWidgetId() != -1;
             rows.add(new RowSpec(
                     0,
-                    hasAppWidget ? "Android Widget'ı Kaldır" : "Android Widget Ekle",
-                    hasAppWidget ? "Bağlı" : "Seç",
+                    hasAppWidget ? L10n.t(uiPrefs, "remove_android_widget") : L10n.t(uiPrefs, "add_android_widget"),
+                    hasAppWidget ? L10n.t(uiPrefs, "on") : L10n.t(uiPrefs, "select"),
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -757,7 +758,7 @@ public class SettingsDrawer {
             headerTitle.setText(L10n.t(uiPrefs, "apps_system"));
             headerSub.setText(L10n.t(uiPrefs, "apps_system_sub"));
 
-            rows.add(new RowSpec(R.drawable.ic_arrow_back, "Ana Menüye Dön", null,
+            rows.add(new RowSpec(R.drawable.ic_arrow_back, L10n.t(uiPrefs, "back_main"), null,
                     AccessoryType.BACK, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -765,7 +766,7 @@ public class SettingsDrawer {
                     renderPage(3);
                 }
             }));
-            rows.add(new RowSpec(0, "Gizli Uygulamaları Göster", null,
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "show_hidden"), null,
                     AccessoryType.SWITCH, uiPrefs.isShowHiddenApps(), 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -781,8 +782,8 @@ public class SettingsDrawer {
                     renderPage(1);
                 }
             }));
-            rows.add(new RowSpec(0, "Gizli Uygulama Listesi",
-                    hiddenCount > 0 ? (hiddenCount + " gizli") : "Yok",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "hidden_apps"),
+                    hiddenCount > 0 ? (hiddenCount + " gizli") : L10n.t(uiPrefs, "off"),
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -790,7 +791,7 @@ public class SettingsDrawer {
                 }
             }));
             long availRam = SystemStatusHelper.getAvailableRamMb(activity);
-            rows.add(new RowSpec(0, "Belleği Rahatlat (RAM Temizle)", "Boş: " + availRam + " MB",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "boost_ram"), "Boş: " + availRam + " MB",
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -799,29 +800,29 @@ public class SettingsDrawer {
                 }
             }));
             boolean isDefHome = SystemStatusHelper.isDefaultHomeLauncher(activity);
-            rows.add(new RowSpec(0, "Varsayılan Başlatıcı", isDefHome ? "Aktif" : "Seç",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "default_launcher"), isDefHome ? L10n.t(uiPrefs, "on") : L10n.t(uiPrefs, "select"),
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     SystemStatusHelper.openDefaultHomeSettings(activity);
                 }
             }));
-            rows.add(new RowSpec(0, "Ayarları Yedekle / Geri Yükle", "JSON",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "backup_restore"), "JSON",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     callbacks.onOpenBackupRestore();
                 }
             }));
-            rows.add(new RowSpec(0, "Ayar & Gizli Uygulama PIN Kilidi",
-                    uiPrefs.isPinEnabled() ? "Aktif (4 Hane)" : "Kapalı",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "pin_lock"),
+                    uiPrefs.isPinEnabled() ? "Aktif (4 Hane)" : L10n.t(uiPrefs, "off"),
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     callbacks.onConfigurePinLock();
                 }
             }));
-            rows.add(new RowSpec(0, "Sıralamayı Sıfırla", "A–Z",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "reset_order"), "A–Z",
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -830,7 +831,7 @@ public class SettingsDrawer {
                     Toast.makeText(activity, "Uygulama sıralaması sıfırlandı", Toast.LENGTH_SHORT).show();
                 }
             }));
-            rows.add(new RowSpec(0, "TV Sistem Ayarları", "Android",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "android_settings"), "Android",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -859,8 +860,9 @@ public class SettingsDrawer {
                 }
             }));
             String bootPkg = uiPrefs.getBootAutoApp();
+            String bootLabel = bootPkg.isEmpty() ? L10n.t(uiPrefs, "off") : callbacks.getAppDisplayLabel(bootPkg);
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "boot_app"),
-                    bootPkg.isEmpty() ? L10n.t(uiPrefs, "off") : bootPkg,
+                    bootLabel,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -1027,8 +1029,7 @@ public class SettingsDrawer {
             nameTv.setText((isSelected ? "✓  " : "") + shortLabels[i]);
             nameTv.setTextColor(isSelected ? 0xFFF8FAFC : 0xFFD0D8E6);
             nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.8f, 1.14f));
-            nameTv.setTypeface(Typeface.create(
-                    isSelected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            nameTv.setTypeface(isSelected ? UiFonts.MEDIUM : UiFonts.REGULAR);
             nameTv.setMaxLines(1);
             nameTv.setEllipsize(TextUtils.TruncateAt.END);
             thumbTile.addView(nameTv);

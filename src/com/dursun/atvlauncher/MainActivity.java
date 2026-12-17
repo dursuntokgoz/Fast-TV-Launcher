@@ -199,6 +199,10 @@ public class MainActivity extends Activity implements
                         repository.removePackageReferences(pkg);
                         categoryManager.removePackageFromCustomGroup(pkg);
                         tileCustomStore.resetCustomization(MainActivity.this, pkg);
+                        if (usageTracker != null) usageTracker.removePackage(pkg);
+                        if (folderManager != null) folderManager.removePackageFromAllFolders(pkg);
+                        if (profileManager != null) profileManager.removePackage(pkg);
+                        if (pkg.equals(uiPrefs.getBootAutoApp())) uiPrefs.setBootAutoApp("");
                     }
                 } else {
                     reloadAllAsync(false);
@@ -311,6 +315,11 @@ public class MainActivity extends Activity implements
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacks(idleScreensaverTask);
+        cancelPendingBootAutoLaunch();
+        if (screensaverOverlay != null) {
+            screensaverOverlay.dismiss();
+        }
         if (packageReceiverRegistered) {
             try { unregisterReceiver(packageReceiver); } catch (IllegalArgumentException ignored) {}
             packageReceiverRegistered = false;
@@ -366,6 +375,9 @@ public class MainActivity extends Activity implements
     @Override
     protected void onStop() {
         super.onStop();
+        if (screensaverOverlay != null && screensaverOverlay.isActive()) {
+            screensaverOverlay.dismiss();
+        }
         if (widgetContainer != null) widgetContainer.stopListening();
     }
 
@@ -414,6 +426,10 @@ public class MainActivity extends Activity implements
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (screensaverOverlay != null && screensaverOverlay.isActive()) {
+            screensaverOverlay.dismiss();
+            resetScreensaverIdleTimer();
+        }
 
         if (handleShowcaseExtras(intent)) {
             return;
@@ -638,6 +654,7 @@ public class MainActivity extends Activity implements
                 + "|" + uiPrefs.getFontSizeIndex() + "|" + uiPrefs.getLanguageMode()
                 + "|" + repository.isOttWidgetEnabled() + "|" + repository.isSysInfoWidgetEnabled()
                 + "|" + repository.getSavedAppWidgetId() + "|" + uiPrefs.getHomeLayout()
+                + "|" + (profileManager != null && profileManager.isKidsMode())
                 + "|" + (moveZone == MoveZone.OTT ? movingPkg : "");
     }
 
@@ -1845,6 +1862,10 @@ public class MainActivity extends Activity implements
                             ColorExtractor.removeCachedPackage(oldPkg);
                             repository.removePackageReferences(oldPkg);
                             categoryManager.removePackageFromCustomGroup(oldPkg);
+                            if (usageTracker != null) usageTracker.removePackage(oldPkg);
+                            if (folderManager != null) folderManager.removePackageFromAllFolders(oldPkg);
+                            if (profileManager != null) profileManager.removePackage(oldPkg);
+                            if (oldPkg.equals(uiPrefs.getBootAutoApp())) uiPrefs.setBootAutoApp("");
                             if (!isPackageInstalled(oldPkg)) {
                                 tileCustomStore.resetCustomization(MainActivity.this, oldPkg);
                             }
@@ -1919,6 +1940,9 @@ public class MainActivity extends Activity implements
 
         if (repository.isOttWidgetEnabled()) {
             List<AppItem> ottApps = repository.getOttChannelApps(cachedAppsMap);
+            if (profileManager != null && profileManager.isKidsMode()) {
+                ottApps = profileManager.filterForCurrentProfile(ottApps);
+            }
             List<TvChannelWidgetHelper.ChannelItem> liveCh = TvChannelWidgetHelper.loadOnlyLiveTvChannels(this, 8);
             String movingOtt = (moveZone == MoveZone.OTT) ? movingPkg : null;
             View ottWidget = OttWidgetFactory.buildOttWidget(
@@ -1966,6 +1990,9 @@ public class MainActivity extends Activity implements
         }
         List<AppItem> secondSectionApps = categoryManager.getSecondSectionApps(
                 cachedAppsMap, repository.getHiddenPackages());
+        if (profileManager != null && profileManager.isKidsMode()) {
+            secondSectionApps = profileManager.filterForCurrentProfile(secondSectionApps);
+        }
         String secondSectionTitle = categoryManager.getSecondSectionHeaderTitle();
         boolean hasSecondSection = (secondSectionTitle != null && !secondSectionApps.isEmpty());
 
@@ -2627,7 +2654,7 @@ public class MainActivity extends Activity implements
         final List<Runnable> actions = new ArrayList<>();
 
         if (isHidden) {
-            options.add("Uygulamanın Gizliliğini Kaldır");
+            options.add(L10n.t(uiPrefs, "opt_unhide"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
@@ -2639,7 +2666,7 @@ public class MainActivity extends Activity implements
             });
         } else {
             final MoveZone targetZone = isAllAppsOpen ? MoveZone.ALL_APPS : MoveZone.FAVORITES;
-            options.add("Konumu Değiştir (Taşı)");
+            options.add(L10n.t(uiPrefs, "opt_move"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
@@ -2648,7 +2675,7 @@ public class MainActivity extends Activity implements
             });
 
             if (item.isFavorite) {
-                options.add("Favorilerden Çıkar");
+                options.add(L10n.t(uiPrefs, "opt_fav_remove"));
                 actions.add(new Runnable() {
                     @Override
                     public void run() {
@@ -2658,7 +2685,7 @@ public class MainActivity extends Activity implements
                     }
                 });
             } else {
-                options.add("Favorilere Ekle");
+                options.add(L10n.t(uiPrefs, "opt_fav_add"));
                 actions.add(new Runnable() {
                     @Override
                     public void run() {
@@ -2669,7 +2696,7 @@ public class MainActivity extends Activity implements
                 });
             }
 
-            options.add("Uygulamayı Gizle");
+            options.add(L10n.t(uiPrefs, "opt_hide"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
@@ -2682,7 +2709,7 @@ public class MainActivity extends Activity implements
                 }
             });
 
-            options.add("Kartı Özelleştir");
+            options.add(L10n.t(uiPrefs, "opt_customize"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
@@ -2691,7 +2718,7 @@ public class MainActivity extends Activity implements
             });
         }
 
-        options.add("Uygulama Bilgisi");
+        options.add(L10n.t(uiPrefs, "opt_info"));
         actions.add(new Runnable() {
             @Override
             public void run() {
@@ -2705,7 +2732,7 @@ public class MainActivity extends Activity implements
             }
         });
 
-        options.add("Kaldır");
+        options.add(L10n.t(uiPrefs, "opt_uninstall"));
         actions.add(new Runnable() {
             @Override
             public void run() {
@@ -3187,13 +3214,18 @@ public class MainActivity extends Activity implements
                     public void onSelect(int index) {
                         if (index == 0) {
                             if (!currentlyKids) {
-                                profileManager.ensureDefaultKidsSeed(repository.getFavorites(cachedAppsMap));
+                                List<AppItem> seed = repository.getFavorites(cachedAppsMap);
+                                if (seed.isEmpty()) {
+                                    seed = repository.getOrderedVisibleApps(cachedAppsMap);
+                                }
+                                profileManager.ensureDefaultKidsSeed(seed);
                                 profileManager.setKidsMode(true);
                                 Toast.makeText(MainActivity.this, "Çocuk Modu aktif", Toast.LENGTH_SHORT).show();
                             } else {
                                 profileManager.setKidsMode(false);
                                 Toast.makeText(MainActivity.this, "Standart Profil aktif", Toast.LENGTH_SHORT).show();
                             }
+                            reloadWidgets();
                             reloadAppsGrid(false);
                             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                                 settingsDrawer.refreshCurrentPage();
@@ -3222,6 +3254,7 @@ public class MainActivity extends Activity implements
                     public void onSelect(int index) {
                         if (index >= 0 && index < all.size()) {
                             profileManager.toggleKidsPackage(all.get(index).packageName);
+                            reloadWidgets();
                             reloadAppsGrid(false);
                             showKidsAppPicker();
                         }
@@ -3263,9 +3296,13 @@ public class MainActivity extends Activity implements
         if (cachedAppsMap == null) {
             cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
-        final List<AppItem> recent = (usageTracker != null)
+        List<AppItem> recentList = (usageTracker != null)
                 ? usageTracker.getRecentApps(cachedAppsMap, 10)
                 : new ArrayList<AppItem>();
+        if (profileManager != null && profileManager.isKidsMode()) {
+            recentList = profileManager.filterForCurrentProfile(recentList);
+        }
+        final List<AppItem> recent = recentList;
         if (recent.isEmpty()) {
             Toast.makeText(this, L10n.t(uiPrefs, "sort_recent") + ": 0", Toast.LENGTH_SHORT).show();
             return;
@@ -3290,11 +3327,17 @@ public class MainActivity extends Activity implements
     }
 
     private void showFoldersManagerDialog() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
         final List<String> names = folderManager.getFolderNames();
         List<String> opts = new ArrayList<>();
         opts.add("+ Yeni Klasör Oluştur");
         for (String n : names) {
             List<AppItem> items = folderManager.getFolderAppItems(n, cachedAppsMap);
+            if (profileManager != null && profileManager.isKidsMode()) {
+                items = profileManager.filterForCurrentProfile(items);
+            }
             opts.add("📁 " + n + " (" + items.size() + ")");
         }
         TvDialogHelper.showListDialog(
@@ -3330,7 +3373,11 @@ public class MainActivity extends Activity implements
         if (cachedAppsMap == null) {
             cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
-        final List<AppItem> items = folderManager.getFolderAppItems(folderName, cachedAppsMap);
+        List<AppItem> rawItems = folderManager.getFolderAppItems(folderName, cachedAppsMap);
+        if (profileManager != null && profileManager.isKidsMode()) {
+            rawItems = profileManager.filterForCurrentProfile(rawItems);
+        }
+        final List<AppItem> items = rawItems;
         List<String> opts = new ArrayList<>();
         for (AppItem a : items) {
             opts.add("▶ " + a.getDisplayLabel());
@@ -3546,6 +3593,16 @@ public class MainActivity extends Activity implements
         } else {
             reloadAppsGrid(false);
         }
+    }
+
+    @Override
+    public String getAppDisplayLabel(String packageName) {
+        if (packageName == null || packageName.isEmpty()) return "";
+        if (cachedAppsMap != null) {
+            AppItem item = cachedAppsMap.get(packageName);
+            if (item != null) return item.getDisplayLabel();
+        }
+        return packageName;
     }
 
     @Override
