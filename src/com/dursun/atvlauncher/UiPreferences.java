@@ -53,6 +53,14 @@ public class UiPreferences {
     public static final int SORT_MOST_USED = 2;
     public static final int SORT_RECENT = 3;
 
+    public static final int KEY_ACTION_NONE = 0;
+    public static final int KEY_ACTION_SEARCH = 1;
+    public static final int KEY_ACTION_RAM_BOOST = 2;
+    public static final int KEY_ACTION_HDMI = 3;
+    public static final int KEY_ACTION_RECENT = 4;
+    public static final int KEY_ACTION_FOLDERS = 5;
+    public static final int KEY_ACTION_SCREENSAVER = 6;
+
     private static final String KEY_CORNER_STYLE = "ui_corner_style_v5";
     private static final String KEY_CARD_ASPECT = "ui_card_aspect";
     private static final String KEY_CARD_SURFACE = "ui_card_surface";
@@ -77,6 +85,11 @@ public class UiPreferences {
     private static final String KEY_PERF_MODE = "ui_perf_mode_v7";
     private static final String KEY_BOOT_AUTO_APP = "ui_boot_auto_app_v7";
     private static final String KEY_ALL_APPS_SORT = "ui_all_apps_sort_v7";
+
+    private static final String KEY_SHORTCUT_RED = "ui_shortcut_red_v8";
+    private static final String KEY_SHORTCUT_GREEN = "ui_shortcut_green_v8";
+    private static final String KEY_SHORTCUT_YELLOW = "ui_shortcut_yellow_v8";
+    private static final String KEY_SHORTCUT_BLUE = "ui_shortcut_blue_v8";
 
     private static final String KEY_CLOCK_MODE = "ui_clock_mode";
     private static final String KEY_WEATHER_ENABLED = "ui_weather_enabled";
@@ -613,6 +626,39 @@ public class UiPreferences {
             case SORT_RECENT: return L10n.t(this, "sort_recent");
             case SORT_CUSTOM:
             default: return L10n.t(this, "sort_custom");
+        }
+    }
+
+    // v8.0 Remote Color Key Shortcuts
+    public int getColorKeyAction(int slot) {
+        switch (slot) {
+            case 0: return prefs.getInt(KEY_SHORTCUT_RED, KEY_ACTION_RAM_BOOST);
+            case 1: return prefs.getInt(KEY_SHORTCUT_GREEN, KEY_ACTION_HDMI);
+            case 2: return prefs.getInt(KEY_SHORTCUT_YELLOW, KEY_ACTION_RECENT);
+            case 3:
+            default: return prefs.getInt(KEY_SHORTCUT_BLUE, KEY_ACTION_SEARCH);
+        }
+    }
+
+    public void setColorKeyAction(int slot, int action) {
+        int clamped = Math.max(0, Math.min(6, action));
+        String k = (slot == 0) ? KEY_SHORTCUT_RED
+                : (slot == 1 ? KEY_SHORTCUT_GREEN
+                : (slot == 2 ? KEY_SHORTCUT_YELLOW : KEY_SHORTCUT_BLUE));
+        prefs.edit().putInt(k, clamped).apply();
+    }
+
+    public String getKeyActionName(int action) {
+        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
+        switch (action) {
+            case KEY_ACTION_SEARCH: return en ? "App Search" : "Uygulama Arama";
+            case KEY_ACTION_RAM_BOOST: return en ? "Boost RAM" : "RAM Temizle";
+            case KEY_ACTION_HDMI: return en ? "HDMI Inputs" : "HDMI Girişleri";
+            case KEY_ACTION_RECENT: return en ? "Recent Apps" : "Son Açılanlar";
+            case KEY_ACTION_FOLDERS: return en ? "Custom Folders" : "Özel Klasörler";
+            case KEY_ACTION_SCREENSAVER: return en ? "Screensaver" : "Ekran Koruyucu";
+            case KEY_ACTION_NONE:
+            default: return L10n.t(this, "off");
         }
     }
 }

@@ -76,6 +76,7 @@ public class MainActivity extends Activity implements
     private TileCustomizationStore tileCustomStore;
     private CategoryManager categoryManager;
     private AppUsageTracker usageTracker;
+    private FolderManager folderManager;
     private AppWidgetContainer widgetContainer;
     private SettingsDrawer settingsDrawer;
     private String pendingBannerPkg = null;
@@ -226,6 +227,7 @@ public class MainActivity extends Activity implements
         tileCustomStore = new TileCustomizationStore(this);
         categoryManager = new CategoryManager(this);
         usageTracker = new AppUsageTracker(this);
+        folderManager = new FolderManager(this);
         widgetContainer = new AppWidgetContainer(this, repository);
 
         buildUi();
@@ -271,6 +273,7 @@ public class MainActivity extends Activity implements
         categoryManager.removePackageFromCustomGroup(pkg);
         tileCustomStore.resetCustomization(this, pkg);
         if (usageTracker != null) usageTracker.removePackage(pkg);
+        if (folderManager != null) folderManager.removePackageFromAllFolders(pkg);
         if (pkg.equals(uiPrefs.getBootAutoApp())) uiPrefs.setBootAutoApp("");
 
         if (cachedAppsMap != null) {
@@ -639,15 +642,25 @@ public class MainActivity extends Activity implements
             openSettingsWithOptionalPin();
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_PROG_RED
+                || keyCode == KeyEvent.KEYCODE_PROG_GREEN
+                || keyCode == KeyEvent.KEYCODE_PROG_YELLOW
+                || keyCode == KeyEvent.KEYCODE_PROG_BLUE) {
+            if (moveZone == MoveZone.NONE && (settingsDrawer == null || !settingsDrawer.isOpen())) {
+                int slot = (keyCode == KeyEvent.KEYCODE_PROG_RED) ? 0
+                        : (keyCode == KeyEvent.KEYCODE_PROG_GREEN ? 1
+                        : (keyCode == KeyEvent.KEYCODE_PROG_YELLOW ? 2 : 3));
+                int action = uiPrefs.getColorKeyAction(slot);
+                if (executeRemoteShortcutAction(action)) {
+                    return true;
+                }
+            }
+        }
         if (isAllAppsOpen
                 && moveZone == MoveZone.NONE
                 && (settingsDrawer == null || !settingsDrawer.isOpen())
                 && allAppsSearchInput != null
                 && !allAppsSearchInput.hasFocus()) {
-            if (keyCode == KeyEvent.KEYCODE_PROG_BLUE) {
-                allAppsSearchInput.requestFocus();
-                return true;
-            }
             if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
                 char ch = (char) ('a' + (keyCode - KeyEvent.KEYCODE_A));
                 allAppsSearchInput.requestFocus();
@@ -2614,6 +2627,16 @@ public class MainActivity extends Activity implements
             }
         });
 
+        if (!isHidden) {
+            options.add(L10n.t(uiPrefs, "opt_folder"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    showAssignAppToFolderDialog(item);
+                }
+            });
+        }
+
         TvDialogHelper.showListDialog(
                 this,
                 item.getDisplayLabel(),
@@ -2995,6 +3018,247 @@ public class MainActivity extends Activity implements
     @Override
     public void onOpenTvInputs() {
         TvInputHelper.showInputSwitcherDialog(this, uiPrefs);
+    }
+
+    @Override
+    public void onOpenFoldersManager() {
+        showFoldersManagerDialog();
+    }
+
+    @Override
+    public void onOpenRemoteShortcuts() {
+        showRemoteShortcutsDialog();
+    }
+
+    private boolean executeRemoteShortcutAction(int action) {
+        switch (action) {
+            case UiPreferences.KEY_ACTION_SEARCH:
+                if (!isAllAppsOpen) {
+                    setStage(true, true);
+                }
+                if (allAppsSearchInput != null) {
+                    allAppsSearchInput.requestFocus();
+                }
+                return true;
+            case UiPreferences.KEY_ACTION_RAM_BOOST:
+                onBoostMemory();
+                return true;
+            case UiPreferences.KEY_ACTION_HDMI:
+                onOpenTvInputs();
+                return true;
+            case UiPreferences.KEY_ACTION_RECENT:
+                showRecentAppsDialog();
+                return true;
+            case UiPreferences.KEY_ACTION_FOLDERS:
+                showFoldersManagerDialog();
+                return true;
+            case UiPreferences.KEY_ACTION_SCREENSAVER:
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private void showRecentAppsDialog() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
+        final List<AppItem> recent = (usageTracker != null)
+                ? usageTracker.getRecentApps(cachedAppsMap, 10)
+                : new ArrayList<AppItem>();
+        if (recent.isEmpty()) {
+            Toast.makeText(this, L10n.t(uiPrefs, "sort_recent") + ": 0", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        for (AppItem a : recent) {
+            labels.add(a.getDisplayLabel());
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "sort_recent"),
+                recent.size() + " " + L10n.t(uiPrefs, "apps"),
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index >= 0 && index < recent.size()) {
+                            onAppClick(recent.get(index));
+                        }
+                    }
+                });
+    }
+
+    private void showFoldersManagerDialog() {
+        final List<String> names = folderManager.getFolderNames();
+        List<String> opts = new ArrayList<>();
+        opts.add("+ Yeni Klasör Oluştur");
+        for (String n : names) {
+            List<AppItem> items = folderManager.getFolderAppItems(n, cachedAppsMap);
+            opts.add("📁 " + n + " (" + items.size() + ")");
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "manage_folders"),
+                names.size() + " " + L10n.t(uiPrefs, "folders"),
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == 0) {
+                            TvDialogHelper.showInputDialog(
+                                    MainActivity.this,
+                                    "Yeni Klasör",
+                                    "Örn: Sinema, Spor, IPTV...",
+                                    new TvDialogHelper.OnTextSubmitted() {
+                                        @Override
+                                        public void onSubmit(String text) {
+                                            if (folderManager.createFolder(text)) {
+                                                Toast.makeText(MainActivity.this, "Klasör oluşturuldu: " + text, Toast.LENGTH_SHORT).show();
+                                                showFoldersManagerDialog();
+                                            }
+                                        }
+                                    });
+                        } else if (index - 1 < names.size()) {
+                            showFolderDetailDialog(names.get(index - 1));
+                        }
+                    }
+                });
+    }
+
+    private void showFolderDetailDialog(final String folderName) {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
+        final List<AppItem> items = folderManager.getFolderAppItems(folderName, cachedAppsMap);
+        List<String> opts = new ArrayList<>();
+        for (AppItem a : items) {
+            opts.add("▶ " + a.getDisplayLabel());
+        }
+        opts.add("+ Uygulama Ekle / Çıkar");
+        opts.add("✕ Klasörü Sil");
+        TvDialogHelper.showListDialog(
+                this,
+                "📁 " + folderName,
+                items.size() + " " + L10n.t(uiPrefs, "apps"),
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index < items.size()) {
+                            onAppClick(items.get(index));
+                        } else if (index == items.size()) {
+                            showFolderAppPicker(folderName);
+                        } else {
+                            folderManager.deleteFolder(folderName);
+                            Toast.makeText(MainActivity.this, "Klasör silindi: " + folderName, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    private void showFolderAppPicker(final String folderName) {
+        final List<AppItem> all = repository.getOrderedVisibleApps(cachedAppsMap);
+        final List<AppItem> inFolder = folderManager.getFolderAppItems(folderName, cachedAppsMap);
+        List<String> labels = new ArrayList<>();
+        for (AppItem a : all) {
+            boolean has = false;
+            for (AppItem f : inFolder) {
+                if (f.packageName.equals(a.packageName)) {
+                    has = true;
+                    break;
+                }
+            }
+            labels.add((has ? "✓  " : "+  ") + a.getDisplayLabel());
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                "📁 " + folderName,
+                L10n.t(uiPrefs, "opt_folder"),
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index >= 0 && index < all.size()) {
+                            folderManager.togglePackageInFolder(folderName, all.get(index).packageName);
+                            showFolderDetailDialog(folderName);
+                        }
+                    }
+                });
+    }
+
+    private void showAssignAppToFolderDialog(final AppItem item) {
+        final List<String> names = folderManager.getFolderNames();
+        if (names.isEmpty()) {
+            TvDialogHelper.showInputDialog(
+                    this,
+                    "Yeni Klasör Oluştur",
+                    "Örn: Sinema, Spor, IPTV...",
+                    new TvDialogHelper.OnTextSubmitted() {
+                        @Override
+                        public void onSubmit(String text) {
+                            if (folderManager.createFolder(text)) {
+                                folderManager.togglePackageInFolder(text.trim(), item.packageName);
+                                Toast.makeText(MainActivity.this,
+                                        item.getDisplayLabel() + " → " + text.trim(), Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+            return;
+        }
+        List<String> opts = new ArrayList<>();
+        for (String n : names) {
+            List<AppItem> fItems = folderManager.getFolderAppItems(n, cachedAppsMap);
+            boolean has = false;
+            for (AppItem fi : fItems) {
+                if (fi.packageName.equals(item.packageName)) {
+                    has = true;
+                    break;
+                }
+            }
+            opts.add((has ? "✓  " : "+  ") + n);
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "opt_folder"),
+                item.getDisplayLabel(),
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index >= 0 && index < names.size()) {
+                            String fname = names.get(index);
+                            boolean added = folderManager.togglePackageInFolder(fname, item.packageName);
+                            Toast.makeText(MainActivity.this,
+                                    item.getDisplayLabel() + (added ? " eklendi: " : " çıkarıldı: ") + fname,
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    private void showRemoteShortcutsDialog() {
+        final String[] keyNames = {"Kırmızı Tuş (RED)", "Yeşil Tuş (GREEN)", "Sarı Tuş (YELLOW)", "Mavi Tuş (BLUE)"};
+        List<String> opts = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            opts.add(keyNames[i] + "  →  " + uiPrefs.getKeyActionName(uiPrefs.getColorKeyAction(i)));
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "remote_shortcuts"),
+                "Değiştirmek için bir tuş seçin",
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int slot) {
+                        int next = (uiPrefs.getColorKeyAction(slot) + 1) % 7;
+                        uiPrefs.setColorKeyAction(slot, next);
+                        Toast.makeText(MainActivity.this,
+                                keyNames[slot] + ": " + uiPrefs.getKeyActionName(next),
+                                Toast.LENGTH_SHORT).show();
+                        showRemoteShortcutsDialog();
+                    }
+                });
     }
 
     @Override

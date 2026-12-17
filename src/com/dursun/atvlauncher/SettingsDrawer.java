@@ -48,6 +48,8 @@ public class SettingsDrawer {
         void onLanguageChanged();
         void onOpenBootAppPicker();
         void onOpenTvInputs();
+        void onOpenFoldersManager();
+        void onOpenRemoteShortcuts();
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -840,6 +842,20 @@ public class SettingsDrawer {
                 @Override
                 public void run() {
                     callbacks.onOpenTvInputs();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "manage_folders"), L10n.t(uiPrefs, "folders"),
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenFoldersManager();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "remote_shortcuts"), "R · G · Y · B",
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenRemoteShortcuts();
                 }
             }));
         }
