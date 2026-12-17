@@ -264,7 +264,7 @@ public final class CompanionWebServer {
     private String buildStatusJson() throws Exception {
         JSONObject root = new JSONObject();
         root.put("ok", true);
-        root.put("app", "Android Tv Launcher");
+        root.put("app", "Fast TV Launcher");
         root.put("version", "11.0");
         root.put("freeRamMb", SystemStatusHelper.getAvailableRamMb(appCtx));
         root.put("totalRamMb", SystemStatusHelper.getTotalRamMb(appCtx));
@@ -412,7 +412,7 @@ public final class CompanionWebServer {
     private static String buildWebUiHtml() {
         return "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                + "<title>Android Tv Launcher v11 Web Studio</title>"
+                + "<title>Fast TV Launcher (FTL) — Web Studio</title>"
                 + "<style>body{font-family:system-ui,sans-serif;background:#0b111d;color:#f1f5f9;margin:0;padding:18px}"
                 + ".card{background:#151e2e;border:1px solid #26334a;border-radius:14px;padding:16px;margin-bottom:14px}"
                 + "h1{font-size:20px;margin:0 0 6px}button{background:#38bdf8;color:#08101c;border:0;border-radius:9px;"
@@ -420,7 +420,7 @@ public final class CompanionWebServer {
                 + "input{background:#0b111d;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px 10px}"
                 + ".row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;gap:8px}"
                 + "</style></head><body>"
-                + "<div class='card'><h1>Android Tv Launcher v11 — Web Studio</h1>"
+                + "<div class='card'><h1>Fast TV Launcher (FTL) — Web Studio</h1>"
                 + "<div id='meta'>TV ekranındaki 4 haneli PIN kodunu girin</div>"
                 + "<div style='margin-top:10px'><input id='pin' placeholder='4 Haneli PIN' maxlength='4' style='width:120px'>"
                 + " <button onclick='load()'>Bağlan</button></div></div>"

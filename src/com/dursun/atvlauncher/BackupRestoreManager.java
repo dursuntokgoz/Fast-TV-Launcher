@@ -41,7 +41,7 @@ public final class BackupRestoreManager {
                 .getSharedPreferences(MAIN_PREFS_NAME, Context.MODE_PRIVATE);
 
         JSONObject root = new JSONObject();
-        root.put("app", "Android Tv Launcher");
+        root.put("app", "Fast TV Launcher");
         root.put("version", 11);
         root.put("timestamp", System.currentTimeMillis());
 

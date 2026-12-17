@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET="${1:-192.168.2.119:5555}"
-ADB="${ADB:-/home/dursun/TV/adb}"
+TARGET="${1:-}"
+if [ -z "$TARGET" ]; then
+    echo "Usage: $0 <TV_IP>:5555"
+    exit 1
+fi
+ADB="${ADB:-adb}"
 APK="$(cd "$(dirname "$0")" && pwd)/build/atv-launcher.apk"
 
 if [ ! -f "$APK" ]; then
@@ -13,7 +17,7 @@ fi
 echo "Connecting to $TARGET..."
 "$ADB" connect "$TARGET" || true
 
-echo "Installing ATV Launcher..."
+echo "Installing Fast TV Launcher (FTL)..."
 "$ADB" -s "$TARGET" install -r "$APK"
 
 echo "Setting com.dursun.atvlauncher/.MainActivity as default HOME..."

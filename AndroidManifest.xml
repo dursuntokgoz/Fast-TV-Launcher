@@ -29,7 +29,7 @@
         android:allowBackup="true"
         android:banner="@drawable/app_banner"
         android:icon="@drawable/app_icon"
-        android:label="Android Tv Launcher"
+        android:label="Fast TV Launcher"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
 
         <activity

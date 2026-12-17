@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET="${1:-192.168.2.119:5555}"
-ADB="${ADB:-/home/dursun/TV/adb}"
+TARGET="${1:-}"
+if [ -z "$TARGET" ]; then
+    echo "Usage: $0 <TV_IP>:5555"
+    exit 1
+fi
+ADB="${ADB:-adb}"
 
 "$ADB" connect "$TARGET" || true
 
