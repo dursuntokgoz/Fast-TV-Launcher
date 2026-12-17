@@ -186,6 +186,44 @@ public final class L10n {
         put("select", "Seç", "Select", "Wählen");
         put("cancel_back", "İptal için GERİ", "Press BACK to cancel", "ZURÜCK zum Abbrechen");
         put("launching", "açılıyor...", "launching...", "wird gestartet...");
+
+        // v11.0 Premium keys & 100% secondary dialog coverage
+        put("apps_count_unit", "uygulama", "apps", "Apps");
+        put("now_playing", "Çalıyor", "Now Playing", "Wiedergabe");
+        put("media_bar", "Medya Kontrol Çubuğu", "Media Control Bar", "Mediensteuerung");
+        put("focus_sound", "Kumanda Odak Sesi", "Remote Focus Sound", "Fokus-Klickton");
+        put("dynamic_wp", "Dinamik Duvar Kağıdı", "Dynamic Wallpaper", "Dynamischer Hintergrund");
+        put("dyn_wp_static", "Sabit", "Static", "Statisch");
+        put("dyn_wp_bing", "Günlük Bing", "Daily Bing", "Bing Täglich");
+        put("dyn_wp_time", "Günün Saati", "Time of Day", "Tageszeit");
+        put("live_shader", "Canlı Duvar Kağıdı (GPU)", "Live Wallpaper (GPU)", "Live-Hintergrund (GPU)");
+        put("shader_bokeh", "Canlı Işık Buketi", "Live Bokeh", "Live-Bokeh");
+        put("shader_aurora", "Kuzey Işıkları", "Aurora Borealis", "Polarlichter");
+        put("shader_waves", "Akışkan Dalgalar", "Silk Waves", "Seidenwellen");
+        put("shader_nebula", "Kozmik Bulutsu", "Deep Nebula", "Kosmos-Nebel");
+        put("screensaver_style", "Ekran Koruyucu Stili", "Screensaver Style", "Schoner-Stil");
+        put("ss_oled", "OLED Minimal", "OLED Minimal", "OLED Minimal");
+        put("ss_cinema", "Sinema Bokeh", "Cinema Bokeh", "Kino-Bokeh");
+        put("ss_big_clock", "Büyük Duvar Saati", "Wall Clock", "Wanduhr");
+        put("web_studio", "Telefondan Yönet (Web)", "Phone Web Studio", "Web-Studio (Handy)");
+        put("web_studio_sub", "Aynı Wi-Fi'deki telefon tarayıcısından açın",
+                "Open from your phone browser on the same Wi-Fi",
+                "Im Smartphone-Browser im selben WLAN öffnen");
+        put("web_studio_pin", "Oturum PIN Kodu", "Session PIN Code", "Sitzungs-PIN");
+        put("web_studio_stop", "Sunucuyu Durdur ve Kapat", "Stop Server & Close", "Server stoppen & schließen");
+        put("web_studio_err", "Web sunucusu başlatılamadı", "Could not start Web Studio", "Web-Studio konnte nicht starten");
+        put("folder_create", "+ Yeni Klasör Oluştur", "+ Create New Folder", "+ Neuen Ordner erstellen");
+        put("folder_name_hint", "Klasör adı (örn. Sinema, Spor)...", "Folder name (e.g. Cinema, Sports)...", "Ordnername (z.B. Kino, Sport)...");
+        put("folder_empty", "Bu klasörde henüz uygulama yok", "No apps in this folder yet", "Noch keine Apps in diesem Ordner");
+        put("folder_manage_apps", "Uygulama Ekle / Çıkar", "Add / Remove Apps", "Apps hinzufügen / entfernen");
+        put("folder_delete", "Klasörü Sil", "Delete Folder", "Ordner löschen");
+        put("kids_mode_on", "Çocuk Modunu Aç", "Enable Kids Mode", "Kindermodus aktivieren");
+        put("kids_mode_off", "Çocuk Modunu Kapat (Standart)", "Disable Kids Mode (Standard)", "Kindermodus deaktivieren");
+        put("kids_edit_apps", "İzinli Uygulamaları Seç", "Choose Allowed Apps", "Erlaubte Apps wählen");
+        put("diag_cold_start", "Soğuk Açılış", "Cold Start", "Kaltstart");
+        put("diag_last_resume", "Son Dönüş", "Last Resume", "Letzte Rückkehr");
+        put("diag_rebuild_cache", "Önbelleği Yenile (Cache Rebuild)", "Rebuild App Cache", "App-Cache neu aufbauen");
+        put("cache_rebuilt", "Önbellek yenilendi", "Cache rebuilt", "Cache neu aufgebaut");
     }
 
     private static void put(String key, String tr, String en, String de) {

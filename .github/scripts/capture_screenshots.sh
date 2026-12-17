@@ -1119,11 +1119,12 @@ sleep 0.8
 adb shell input keyevent 23
 sleep 0.8
 dump_ui /tmp/ui_stage17_folder_1app.xml
-assert_ui_contains /tmp/ui_stage17_folder_1app.xml "1 Uygulamalar"
-# Delete folder (index 2: app0, +Ekle, xSil -> DOWN 2 -> OK)
+assert_ui_contains /tmp/ui_stage17_folder_1app.xml "1 uygulama"
+assert_ui_contains /tmp/ui_stage17_folder_1app.xml "Klasörü Sil"
+# In visual folder grid dialog: focus is on app0 -> DOWN to actionRow (Uygulama Ekle/Çıkar) -> RIGHT to Klasörü Sil -> OK
 adb shell input keyevent 20
 sleep 0.2
-adb shell input keyevent 20
+adb shell input keyevent 22
 sleep 0.2
 adb shell input keyevent 23
 sleep 0.8
@@ -1178,19 +1179,109 @@ assert_ui_contains /tmp/ui_stage18_wake.xml "Favoriler"
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_diagnostics true
 sleep 1.0
 dump_ui /tmp/ui_stage18_diag.xml
-assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v10.0"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v11.0"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Soğuk Açılış:"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Turbo Motor:"
 adb shell input keyevent 4
 sleep 0.5
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 18 stages
+echo "Stage 19: v11.0 Visual 2x2 Folder Tile & Frosted-Glass Folder Grid Dialog..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_visual_folder true --ez open_folder_dialog true
+sleep 1.4
+adb exec-out screencap -p > screenshots/stage19_visual_folder.png
+dump_ui /tmp/ui_stage19_folder.xml
+assert_ui_contains /tmp/ui_stage19_folder.xml "Sinema"
+assert_ui_contains /tmp/ui_stage19_folder.xml "4 uygulama"
+assert_ui_contains /tmp/ui_stage19_folder.xml "Klasörü Sil"
+# Clean up demo folder via Klasörü Sil button (DOWN past 2 rows -> RIGHT -> OK)
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 20
+sleep 0.2
+adb shell input keyevent 22
+sleep 0.2
+adb shell input keyevent 23
+sleep 0.8
+
+echo "Stage 20: v11.0 Companion Web Studio (On-Demand LAN HTTP + 4-Digit PIN + Cleanup)..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_web_studio true
+sleep 1.2
+adb exec-out screencap -p > screenshots/stage20_web_studio.png
+dump_ui /tmp/ui_stage20_web.xml
+assert_ui_contains /tmp/ui_stage20_web.xml "Telefondan Yönet (Web)"
+assert_ui_contains /tmp/ui_stage20_web.xml "Oturum PIN Kodu:"
+adb forward tcp:8787 tcp:8787
+python3 - /tmp/ui_stage20_web.xml <<'PYEOF'
+import json, re, sys, urllib.request, urllib.error, xml.etree.ElementTree as ET
+
+tree = ET.parse(sys.argv[1])
+pin = None
+for el in tree.getroot().iter('node'):
+    txt = el.attrib.get('text', '')
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    if m:
+        pin = m.group(1)
+        break
+assert pin, "Could not extract 4-digit Web Studio PIN from UI dump"
+print(f"WEB STUDIO PIN EXTRACTED: {pin}")
+
+# 1. Verify unauthorized request without PIN is rejected with 401
+try:
+    urllib.request.urlopen("http://127.0.0.1:8787/api/status", timeout=4)
+    print("ASSERT FAILED: /api/status succeeded without PIN!")
+    sys.exit(1)
+except urllib.error.HTTPError as e:
+    assert e.code == 401, f"Expected 401 without PIN, got {e.code}"
+    print("WEB STUDIO 401 GUARD OK")
+
+# 2. Verify /api/status with valid PIN
+req = urllib.request.Request("http://127.0.0.1:8787/api/status", headers={"X-Pin": pin})
+with urllib.request.urlopen(req, timeout=4) as resp:
+    data = json.loads(resp.read().decode("utf-8"))
+    assert data.get("ok") is True and data.get("version") == "11.0", f"Bad status payload: {data}"
+    assert len(data.get("apps", [])) > 0, "Empty apps list from Web Studio"
+    print(f"WEB STUDIO /api/status OK: version={data['version']} apps={len(data['apps'])}")
+
+# 3. Verify /api/backup returns v11 JSON
+req_b = urllib.request.Request("http://127.0.0.1:8787/api/backup", headers={"X-Pin": pin})
+with urllib.request.urlopen(req_b, timeout=4) as resp:
+    bdata = json.loads(resp.read().decode("utf-8"))
+    assert bdata.get("version") == 11 and "prefs" in bdata, "Invalid v11 backup JSON"
+    print("WEB STUDIO /api/backup OK (v11)")
+PYEOF
+# Dismiss Web Studio dialog -> socket MUST stop cleanly
+adb shell input keyevent 23
+sleep 0.8
+adb forward --remove tcp:8787 || true
+
+echo "Stage 21: v11.0 Cinema Bokeh Ambient Screensaver Style..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_cinema_ambient true
+sleep 1.2
+adb exec-out screencap -p > screenshots/stage21_cinema_ambient.png
+adb shell input keyevent 4
+sleep 0.8
+dump_ui /tmp/ui_stage21_wake.xml
+assert_ui_contains /tmp/ui_stage21_wake.xml "Favoriler"
+
+echo "Stage 22: v11.0 GPU-Native OpenGL ES 2.0 Live Shader Wallpapers..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ei demo_live_shader 1
+sleep 1.8
+adb exec-out screencap -p > screenshots/stage22_live_shader.png
+dump_ui /tmp/ui_stage22_shader.xml
+assert_ui_contains /tmp/ui_stage22_shader.xml "Favoriler"
+# Switch to Aurora (2) briefly then restore static wallpaper (0)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ei demo_live_shader 2
+sleep 1.0
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ei demo_live_shader 0
+sleep 0.8
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 22 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 18 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 22 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

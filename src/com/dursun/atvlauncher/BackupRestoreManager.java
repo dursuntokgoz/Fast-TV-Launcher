@@ -42,7 +42,7 @@ public final class BackupRestoreManager {
 
         JSONObject root = new JSONObject();
         root.put("app", "Android Tv Launcher");
-        root.put("version", 10);
+        root.put("version", 11);
         root.put("timestamp", System.currentTimeMillis());
 
         JSONObject prefsObj = new JSONObject();

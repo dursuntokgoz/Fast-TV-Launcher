@@ -199,6 +199,22 @@ public final class TileCustomizationStore {
         }
     }
 
+    public boolean saveCustomBannerFromBytes(String pkg, byte[] data) {
+        if (pkg == null || data == null || data.length == 0) return false;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
+            Bitmap raw = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+            return writeScaledBanner(appContext, pkg, raw);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean writeScaledBanner(Context ctx, String pkg, Bitmap raw) {
         if (raw == null) return false;
         Bitmap out = null;

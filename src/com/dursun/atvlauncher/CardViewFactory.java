@@ -6,6 +6,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -122,6 +123,9 @@ public final class CardViewFactory {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 if (hasFocus) {
+                    if (uiPrefs.isFocusSoundEnabled()) {
+                        v.playSoundEffect(SoundEffectConstants.CLICK);
+                    }
                     callbacks.onCardFocused(item, tile.getAmbientGlowColor());
                 }
                 if (isMoving) return;

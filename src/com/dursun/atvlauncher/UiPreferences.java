@@ -709,6 +709,103 @@ public class UiPreferences {
         }
     }
 
+    // v11.0 Premium features: Dynamic Wallpaper, Live GPU Shaders, Screensaver Style, Focus Sound & Media Bar
+    public static final int SCREENSAVER_STYLE_OLED = 0;
+    public static final int SCREENSAVER_STYLE_CINEMA = 1;
+    public static final int SCREENSAVER_STYLE_BIG_CLOCK = 2;
+
+    private static final String KEY_DYNAMIC_WP_MODE = "ui_dynamic_wp_mode_v11";
+    private static final String KEY_BING_TITLE = "ui_bing_wp_title_v11";
+    private static final String KEY_BING_FETCH_MS = "ui_bing_wp_fetch_ms_v11";
+    private static final String KEY_LIVE_SHADER_MODE = "ui_live_shader_mode_v11";
+    private static final String KEY_SCREENSAVER_STYLE = "ui_screensaver_style_v11";
+    private static final String KEY_FOCUS_SOUND = "ui_focus_sound_v11";
+    private static final String KEY_MEDIA_BAR = "ui_media_bar_v11";
+
+    public int getDynamicWallpaperMode() {
+        return prefs.getInt(KEY_DYNAMIC_WP_MODE, DynamicWallpaperEngine.MODE_STATIC);
+    }
+
+    public void setDynamicWallpaperMode(int mode) {
+        prefs.edit().putInt(KEY_DYNAMIC_WP_MODE, Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    public String getDynamicWallpaperModeName() {
+        switch (getDynamicWallpaperMode()) {
+            case DynamicWallpaperEngine.MODE_BING_DAILY: return L10n.t(this, "dyn_wp_bing");
+            case DynamicWallpaperEngine.MODE_TIME_OF_DAY: return L10n.t(this, "dyn_wp_time");
+            case DynamicWallpaperEngine.MODE_STATIC:
+            default: return L10n.t(this, "dyn_wp_static");
+        }
+    }
+
+    public String getBingWallpaperTitle() {
+        return prefs.getString(KEY_BING_TITLE, "");
+    }
+
+    public long getBingLastFetchMs() {
+        return prefs.getLong(KEY_BING_FETCH_MS, 0L);
+    }
+
+    public void setBingWallpaperMeta(String title, long fetchMs) {
+        prefs.edit()
+                .putString(KEY_BING_TITLE, title != null ? title : "")
+                .putLong(KEY_BING_FETCH_MS, fetchMs)
+                .apply();
+    }
+
+    public int getLiveShaderMode() {
+        return prefs.getInt(KEY_LIVE_SHADER_MODE, LiveShaderWallpaperView.SHADER_OFF);
+    }
+
+    public void setLiveShaderMode(int mode) {
+        prefs.edit().putInt(KEY_LIVE_SHADER_MODE, Math.max(0, Math.min(4, mode))).apply();
+    }
+
+    public String getLiveShaderModeName() {
+        switch (getLiveShaderMode()) {
+            case LiveShaderWallpaperView.SHADER_BOKEH: return L10n.t(this, "shader_bokeh");
+            case LiveShaderWallpaperView.SHADER_AURORA: return L10n.t(this, "shader_aurora");
+            case LiveShaderWallpaperView.SHADER_WAVES: return L10n.t(this, "shader_waves");
+            case LiveShaderWallpaperView.SHADER_NEBULA: return L10n.t(this, "shader_nebula");
+            case LiveShaderWallpaperView.SHADER_OFF:
+            default: return L10n.t(this, "off");
+        }
+    }
+
+    public int getScreensaverStyle() {
+        return prefs.getInt(KEY_SCREENSAVER_STYLE, SCREENSAVER_STYLE_OLED);
+    }
+
+    public void setScreensaverStyle(int style) {
+        prefs.edit().putInt(KEY_SCREENSAVER_STYLE, Math.max(0, Math.min(2, style))).apply();
+    }
+
+    public String getScreensaverStyleName() {
+        switch (getScreensaverStyle()) {
+            case SCREENSAVER_STYLE_CINEMA: return L10n.t(this, "ss_cinema");
+            case SCREENSAVER_STYLE_BIG_CLOCK: return L10n.t(this, "ss_big_clock");
+            case SCREENSAVER_STYLE_OLED:
+            default: return L10n.t(this, "ss_oled");
+        }
+    }
+
+    public boolean isFocusSoundEnabled() {
+        return prefs.getBoolean(KEY_FOCUS_SOUND, false);
+    }
+
+    public void setFocusSoundEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FOCUS_SOUND, enabled).apply();
+    }
+
+    public boolean isMediaBarEnabled() {
+        return prefs.getBoolean(KEY_MEDIA_BAR, true);
+    }
+
+    public void setMediaBarEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_MEDIA_BAR, enabled).apply();
+    }
+
     public String getScreensaverTimeoutName() {
         String unit = L10n.t(this, "min_suffix");
         switch (getScreensaverTimeoutMode()) {

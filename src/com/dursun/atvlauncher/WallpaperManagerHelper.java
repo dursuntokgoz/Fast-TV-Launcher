@@ -198,13 +198,28 @@ public final class WallpaperManagerHelper {
             }
         };
 
+        // 0. Dynamic Bing Daily Wallpaper (if selected and cached locally)
+        int dynMode = uiPrefs.getDynamicWallpaperMode();
+        if (dynMode == DynamicWallpaperEngine.MODE_BING_DAILY) {
+            File bingFile = DynamicWallpaperEngine.getDailyBingFile(rootFrame.getContext());
+            if (bingFile.exists() && bingFile.length() > 4096 && bingFile.canRead()) {
+                final String wpPath = bingFile.getAbsolutePath();
+                final String key = "bing:" + bingFile.lastModified();
+                bindImageAsync(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim,
+                        key, wpPath, 0, uiPrefs.isTurboActive(), blurCallback);
+                WallpaperBlurEngine.prepareFromFileAsync(wpPath, blurCallback);
+                return;
+            }
+        }
+
         // 1. User-picked wallpaper stored in private filesDir
         File savedUserWp = uiPrefs.getCustomWallpaperFile();
-        if (uiPrefs.isCustomWallpaperEnabled() && savedUserWp.exists() && savedUserWp.canRead()) {
+        if (dynMode == DynamicWallpaperEngine.MODE_STATIC
+                && uiPrefs.isCustomWallpaperEnabled() && savedUserWp.exists() && savedUserWp.canRead()) {
             final String wpPath = savedUserWp.getAbsolutePath();
             final String key = "file:" + wpPath + ":" + savedUserWp.lastModified();
             bindImageAsync(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim,
-                    key, wpPath, 0, blurCallback);
+                    key, wpPath, 0, uiPrefs.isTurboActive(), blurCallback);
             WallpaperBlurEngine.prepareFromFileAsync(wpPath, blurCallback);
             return;
         }
@@ -215,24 +230,27 @@ public final class WallpaperManagerHelper {
         File legacyJpg = new File(dlDir, "wallpaper.jpg");
         File legacyPng = new File(dlDir, "wallpaper.png");
         File legacy = legacyJpg.exists() ? legacyJpg : (legacyPng.exists() ? legacyPng : null);
-        if (uiPrefs.isCustomWallpaperEnabled() && legacy != null && legacy.canRead()) {
+        if (dynMode == DynamicWallpaperEngine.MODE_STATIC
+                && uiPrefs.isCustomWallpaperEnabled() && legacy != null && legacy.canRead()) {
             final String wpPath = legacy.getAbsolutePath();
             final String key = "file:" + wpPath + ":" + legacy.lastModified();
             bindImageAsync(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim,
-                    key, wpPath, 0, blurCallback);
+                    key, wpPath, 0, uiPrefs.isTurboActive(), blurCallback);
             WallpaperBlurEngine.prepareFromFileAsync(wpPath, blurCallback);
             return;
         }
 
-        // 3. Built-in 1080p wallpapers or solid themes
-        int idx = repository.getThemeIndex();
+        // 3. Built-in 1080p wallpapers (or Time-of-Day auto selection) or solid themes
+        int idx = (dynMode == DynamicWallpaperEngine.MODE_TIME_OF_DAY)
+                ? DynamicWallpaperEngine.resolveTimeOfDayThemeIndex()
+                : repository.getThemeIndex();
         if (idx < 0 || idx >= THEME_NAMES.length) idx = 0;
 
         if (WALLPAPER_RES[idx] != 0) {
             final int resId = WALLPAPER_RES[idx];
             final String key = "res:" + resId;
             bindImageAsync(rootFrame, wallpaperView, blurredWallpaperView, wallpaperScrim,
-                    key, null, resId, blurCallback);
+                    key, null, resId, uiPrefs.isTurboActive(), blurCallback);
             WallpaperBlurEngine.prepareFromResourceAsync(rootFrame.getContext(), resId, blurCallback);
         } else {
             WP_GENERATION.incrementAndGet();
@@ -261,6 +279,7 @@ public final class WallpaperManagerHelper {
             final String key,
             final String filePath,
             final int resId,
+            final boolean turboMode,
             final Runnable blurCallback) {
 
         wallpaperView.setVisibility(View.VISIBLE);
@@ -278,6 +297,7 @@ public final class WallpaperManagerHelper {
             return;
         }
 
+        final boolean hadPrevious = (cachedWpKey != null && !key.equals(cachedWpKey));
         final int gen = WP_GENERATION.incrementAndGet();
         final Context appCtx = rootFrame.getContext().getApplicationContext();
         DisplayMetrics dm = appCtx.getResources().getDisplayMetrics();
@@ -297,7 +317,15 @@ public final class WallpaperManagerHelper {
                         if (gen != WP_GENERATION.get()) return;
                         cachedWpKey = key;
                         cachedWpBitmap = decoded;
-                        wallpaperView.setImageBitmap(decoded);
+                        if (hadPrevious && !turboMode) {
+                            wallpaperView.animate().cancel();
+                            wallpaperView.setAlpha(0.35f);
+                            wallpaperView.setImageBitmap(decoded);
+                            wallpaperView.animate().alpha(1f).setDuration(380).start();
+                        } else {
+                            wallpaperView.setAlpha(1f);
+                            wallpaperView.setImageBitmap(decoded);
+                        }
                         if (blurredWallpaperView != null) {
                             Bitmap blurred = WallpaperBlurEngine.getBlurredBitmap();
                             if (blurred != null && !blurred.isRecycled()) {
@@ -511,6 +539,23 @@ public final class WallpaperManagerHelper {
     private static boolean saveFileAsWallpaper(File file, UiPreferences uiPrefs) {
         try {
             Bitmap bmp = decodeScaledFile(file.getAbsolutePath());
+            return writeWallpaperBitmap(bmp, uiPrefs);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean saveBytesAsWallpaper(byte[] data, UiPreferences uiPrefs) {
+        if (data == null || data.length == 0 || uiPrefs == null) return false;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, 1920, 1080);
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             return writeWallpaperBitmap(bmp, uiPrefs);
         } catch (Exception e) {
             return false;

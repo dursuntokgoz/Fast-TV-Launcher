@@ -53,6 +53,7 @@ public class SettingsDrawer {
         void onLaunchScreensaver();
         void onOpenKidsMode();
         void onOpenDiagnostics();
+        void onOpenWebStudio();
         String getAppDisplayLabel(String packageName);
         int getInstalledHiddenCount();
         void onDrawerOpened();
@@ -540,6 +541,16 @@ public class SettingsDrawer {
                     renderPage(dimmerRowIdx);
                 }
             }));
+            final int soundRowIdx = rows.size();
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "focus_sound"), null,
+                    AccessoryType.SWITCH, uiPrefs.isFocusSoundEnabled(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setFocusSoundEnabled(!uiPrefs.isFocusSoundEnabled());
+                    callbacks.onAppearanceChanged();
+                    renderPage(soundRowIdx);
+                }
+            }));
         } else if (currentPage == PAGE_WALLPAPER) {
             headerTitle.setText(L10n.t(uiPrefs, "wallpaper"));
             headerSub.setText(L10n.t(uiPrefs, "wallpaper_sub"));
@@ -558,10 +569,39 @@ public class SettingsDrawer {
             View targetThumb = addWallpaperGallery(listContainer, density, focusedWallpaperThumbIdx);
             final int controlsBaseIdx = listContainer.getChildCount();
 
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "live_shader"), uiPrefs.getLiveShaderModeName(),
+                    AccessoryType.SEGMENTS, false, 5, uiPrefs.getLiveShaderMode(), new Runnable() {
+                @Override
+                public void run() {
+                    int next = (uiPrefs.getLiveShaderMode() + 1) % 5;
+                    uiPrefs.setLiveShaderMode(next);
+                    if (next != LiveShaderWallpaperView.SHADER_OFF) {
+                        uiPrefs.setDynamicWallpaperMode(DynamicWallpaperEngine.MODE_STATIC);
+                    }
+                    callbacks.onBackgroundChanged();
+                    renderPage(controlsBaseIdx);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "dynamic_wp"), uiPrefs.getDynamicWallpaperModeName(),
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getDynamicWallpaperMode(), new Runnable() {
+                @Override
+                public void run() {
+                    int next = (uiPrefs.getDynamicWallpaperMode() + 1) % 3;
+                    uiPrefs.setDynamicWallpaperMode(next);
+                    if (next != DynamicWallpaperEngine.MODE_STATIC) {
+                        uiPrefs.setLiveShaderMode(LiveShaderWallpaperView.SHADER_OFF);
+                        uiPrefs.setCustomWallpaperEnabled(false);
+                    }
+                    callbacks.onBackgroundChanged();
+                    renderPage(controlsBaseIdx + 1);
+                }
+            }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "pick_gallery"), "SAF",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
+                    uiPrefs.setLiveShaderMode(LiveShaderWallpaperView.SHADER_OFF);
+                    uiPrefs.setDynamicWallpaperMode(DynamicWallpaperEngine.MODE_STATIC);
                     WallpaperManagerHelper.openSystemImagePicker(activity);
                 }
             }));
@@ -572,8 +612,10 @@ public class SettingsDrawer {
                     WallpaperManagerHelper.showLocalImageBrowser(activity, uiPrefs, new Runnable() {
                         @Override
                         public void run() {
+                            uiPrefs.setLiveShaderMode(LiveShaderWallpaperView.SHADER_OFF);
+                            uiPrefs.setDynamicWallpaperMode(DynamicWallpaperEngine.MODE_STATIC);
                             callbacks.onBackgroundChanged();
-                            renderPage(controlsBaseIdx + 1);
+                            renderPage(controlsBaseIdx + 3);
                         }
                     });
                 }
@@ -584,7 +626,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setScrimLevel((uiPrefs.getScrimLevel() + 1) % 4);
                     callbacks.onBackgroundChanged();
-                    renderPage(controlsBaseIdx + 2);
+                    renderPage(controlsBaseIdx + 4);
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "ambient_aura"), null,
@@ -593,7 +635,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setAmbientAuraEnabled(!uiPrefs.isAmbientAuraEnabled());
                     callbacks.onBackgroundChanged();
-                    renderPage(controlsBaseIdx + 3);
+                    renderPage(controlsBaseIdx + 5);
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "drawer_bokeh"), null,
@@ -602,7 +644,7 @@ public class SettingsDrawer {
                 public void run() {
                     uiPrefs.setDrawerBlurEnabled(!uiPrefs.isDrawerBlurEnabled());
                     callbacks.onBackgroundChanged();
-                    renderPage(controlsBaseIdx + 4);
+                    renderPage(controlsBaseIdx + 6);
                 }
             }));
 
@@ -746,12 +788,30 @@ public class SettingsDrawer {
                     renderPage(11);
                 }
             }));
-            rows.add(new RowSpec(0, L10n.t(uiPrefs, "launch_screensaver"), "OLED",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "screensaver_style"), uiPrefs.getScreensaverStyleName(),
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getScreensaverStyle(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setScreensaverStyle((uiPrefs.getScreensaverStyle() + 1) % 3);
+                    callbacks.onWidgetsChanged();
+                    renderPage(12);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "launch_screensaver"), uiPrefs.getScreensaverStyleName(),
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
                     close();
                     callbacks.onLaunchScreensaver();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "media_bar"), null,
+                    AccessoryType.SWITCH, uiPrefs.isMediaBarEnabled(), 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setMediaBarEnabled(!uiPrefs.isMediaBarEnabled());
+                    callbacks.onWidgetsChanged();
+                    renderPage(14);
                 }
             }));
         } else if (currentPage == PAGE_SYSTEM) {
@@ -898,7 +958,15 @@ public class SettingsDrawer {
                     callbacks.onOpenKidsMode();
                 }
             }));
-            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v10.0",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "web_studio"), "Wi-Fi :8787",
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    close();
+                    callbacks.onOpenWebStudio();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v11.0",
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -1069,6 +1137,8 @@ public class SettingsDrawer {
                 public void onClick(View v) {
                     focusedWallpaperThumbIdx = themeIdx;
                     uiPrefs.setCustomWallpaperEnabled(false);
+                    uiPrefs.setDynamicWallpaperMode(DynamicWallpaperEngine.MODE_STATIC);
+                    uiPrefs.setLiveShaderMode(LiveShaderWallpaperView.SHADER_OFF);
                     repository.setThemeIndex(themeIdx);
                     callbacks.onBackgroundChanged();
                     renderPage(1);

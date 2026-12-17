@@ -1,6 +1,7 @@
 package com.dursun.atvlauncher;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
@@ -30,6 +32,8 @@ public final class AmbientScreensaverOverlay {
 
     private final UiPreferences uiPrefs;
     private final FrameLayout overlay;
+    private final ImageView cinemaBgIv;
+    private final View cinemaScrim;
     private final LinearLayout clockGroup;
     private final TextClock clockTv;
     private final TextView dateTv;
@@ -74,6 +78,21 @@ public final class AmbientScreensaverOverlay {
                 dismiss();
             }
         });
+
+        cinemaBgIv = new ImageView(ctx);
+        cinemaBgIv.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cinemaBgIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cinemaBgIv.setAlpha(0.42f);
+        cinemaBgIv.setVisibility(View.GONE);
+        overlay.addView(cinemaBgIv);
+
+        cinemaScrim = new View(ctx);
+        cinemaScrim.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cinemaScrim.setBackgroundColor(0x9A04070D);
+        cinemaScrim.setVisibility(View.GONE);
+        overlay.addView(cinemaScrim);
 
         clockGroup = new LinearLayout(ctx);
         clockGroup.setOrientation(LinearLayout.VERTICAL);
@@ -140,6 +159,31 @@ public final class AmbientScreensaverOverlay {
     }
 
     private void refreshContent() {
+        int style = uiPrefs.getScreensaverStyle();
+        if (style == UiPreferences.SCREENSAVER_STYLE_CINEMA) {
+            Bitmap blurred = WallpaperBlurEngine.getBlurredBitmap();
+            if (blurred != null && !blurred.isRecycled()) {
+                cinemaBgIv.setImageBitmap(blurred);
+                cinemaBgIv.setVisibility(View.VISIBLE);
+                cinemaScrim.setVisibility(View.VISIBLE);
+            } else {
+                cinemaBgIv.setVisibility(View.GONE);
+                cinemaScrim.setVisibility(View.GONE);
+            }
+            clockTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 72f);
+            clockTv.setTextColor(0xFFF8FAFC);
+        } else if (style == UiPreferences.SCREENSAVER_STYLE_BIG_CLOCK) {
+            cinemaBgIv.setVisibility(View.GONE);
+            cinemaScrim.setVisibility(View.GONE);
+            clockTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 96f);
+            clockTv.setTextColor(0xF0F8FAFC);
+        } else {
+            cinemaBgIv.setVisibility(View.GONE);
+            cinemaScrim.setVisibility(View.GONE);
+            clockTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 64f);
+            clockTv.setTextColor(0xE8F8FAFC);
+        }
+
         String fmt = uiPrefs.getClockFormatPattern();
         clockTv.setFormat12Hour(fmt);
         clockTv.setFormat24Hour(fmt);
