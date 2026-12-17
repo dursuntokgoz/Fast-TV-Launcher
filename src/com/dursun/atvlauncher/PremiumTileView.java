@@ -151,13 +151,15 @@ public class PremiumTileView extends FrameLayout {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (isHiddenItem) bannerRow.setAlpha(0.55f);
 
+            int iconRightMargin = Math.min(Math.round(11 * density),
+                    Math.max(Math.round(5 * density), Math.round(tileW * 0.065f)));
             int iconSize = Math.min(Math.round(tileH * 0.56f), Math.round(tileW * 0.34f));
             Drawable displayIcon = (item.icon != null) ? item.icon : item.banner;
             boolean darkText = (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.lightSurface);
             if (displayIcon != null) {
                 FrameLayout iconHolder = new FrameLayout(ctx);
                 LinearLayout.LayoutParams ihp = new LinearLayout.LayoutParams(iconSize, iconSize);
-                ihp.rightMargin = Math.round(11 * density);
+                ihp.rightMargin = iconRightMargin;
                 iconHolder.setLayoutParams(ihp);
 
                 if (surfaceStyle == UiPreferences.SURFACE_AUTO_PALETTE && tileColor.needsIconPlate) {
@@ -182,7 +184,7 @@ public class PremiumTileView extends FrameLayout {
             } else {
                 View monogram = createMonogramBadge(ctx, item.getDisplayLabel(), iconSize, darkText, density);
                 LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(iconSize, iconSize);
-                mp.rightMargin = Math.round(11 * density);
+                mp.rightMargin = iconRightMargin;
                 monogram.setLayoutParams(mp);
                 bannerRow.addView(monogram);
                 createdParallax = monogram;

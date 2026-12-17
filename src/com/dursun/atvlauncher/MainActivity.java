@@ -3305,9 +3305,8 @@ public class MainActivity extends Activity implements
         if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
         updateCompactDateText();
         rebuildFilterChips(getResources().getDisplayMetrics().density, false);
-        cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         reloadWidgets();
-        reloadAppsGrid(false);
+        reloadAllAsync(false);
     }
 
     @Override

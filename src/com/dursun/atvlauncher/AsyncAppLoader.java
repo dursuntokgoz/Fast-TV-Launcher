@@ -72,14 +72,21 @@ public final class AsyncAppLoader {
         }
     }
 
+    public static void removeCachedBanner(String pkg) {
+        if (pkg == null) return;
+        DRAWABLE_CACHE.remove("b:" + pkg);
+    }
+
     public static void removeCachedPackage(String pkg) {
         if (pkg == null) return;
         DRAWABLE_CACHE.remove("b:" + pkg);
         DRAWABLE_CACHE.remove("i:" + pkg);
+        IconQualityInspector.removeCachedPackage(pkg);
     }
 
     public static void clearDrawableCache() {
         DRAWABLE_CACHE.evictAll();
+        IconQualityInspector.clearCache();
     }
 
     public static void trimMemory(int level) {
@@ -116,14 +123,22 @@ public final class AsyncAppLoader {
                 String[] parts = line.split("\t", -1);
                 if (parts.length < 9) continue;
                 String pkg = parts[0];
-                long cachedUpdateTime = Long.parseLong(parts[1]);
+                long cachedUpdateTime;
+                int topColor;
+                int botColor;
+                int glowColor;
+                try {
+                    cachedUpdateTime = Long.parseLong(parts[1]);
+                    topColor = Integer.parseInt(parts[3]);
+                    botColor = Integer.parseInt(parts[4]);
+                    glowColor = Integer.parseInt(parts[5]);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
                 long currentUpdateTime = getLastUpdateTime(pm, pkg);
                 if (currentUpdateTime <= 0 || currentUpdateTime != cachedUpdateTime) {
                     continue;
                 }
-                int topColor = Integer.parseInt(parts[3]);
-                int botColor = Integer.parseInt(parts[4]);
-                int glowColor = Integer.parseInt(parts[5]);
                 boolean lightSurface = "1".equals(parts[6]);
                 boolean needsPlate = "1".equals(parts[7]);
                 String iconFingerprint = parts[8];

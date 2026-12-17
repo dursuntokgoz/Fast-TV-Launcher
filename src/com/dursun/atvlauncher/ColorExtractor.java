@@ -111,7 +111,7 @@ public final class ColorExtractor {
         if (pkg != null) {
             if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
                 String cachedFp = STYLE_FINGERPRINTS.get(pkg);
-                if (cachedFp != null && !iconFingerprint.equals(cachedFp)) {
+                if (cachedFp == null || !iconFingerprint.equals(cachedFp)) {
                     TILE_STYLE_CACHE.remove(pkg);
                     PALETTE_CACHE.remove(pkg);
                     STYLE_FINGERPRINTS.remove(pkg);
@@ -252,7 +252,7 @@ public final class ColorExtractor {
                 botColor = 0xFF08575A;
             } else if (hue < 226f) {
                 // Crisp cobalt-azure blue (subtle deterministic distinction for blue system apps)
-                int variant = Math.abs((pkg != null ? pkg.hashCode() : 0)) % 3;
+                int variant = ((pkg != null ? pkg.hashCode() : 0) & 0x7FFFFFFF) % 3;
                 if (variant == 0 && !isLightMonochrome) {
                     // Clean luminous pearl-silver breaks up consecutive blue tiles nicely
                     return new TileColorStyle(PEARL_TOP, PEARL_BOT, 0xFF3B82F6, true, false);

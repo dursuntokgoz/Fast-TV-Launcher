@@ -7,9 +7,13 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Brand-agnostic icon quality inspector and semantic vector override engine.
@@ -62,11 +66,44 @@ public final class IconQualityInspector {
     };
 
     private static volatile int[] cachedDefaultRobotPixels = null;
+    private static volatile int[] cachedDefaultRobotFgPixels = null;
+    private static final Map<String, Boolean> QUALITY_CACHE = new ConcurrentHashMap<>();
 
     private IconQualityInspector() {}
 
     public static void clearCache() {
         cachedDefaultRobotPixels = null;
+        cachedDefaultRobotFgPixels = null;
+        QUALITY_CACHE.clear();
+    }
+
+    public static void removeCachedPackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        String prefix = pkg + ":";
+        for (String key : QUALITY_CACHE.keySet()) {
+            if (key.startsWith(prefix)) {
+                QUALITY_CACHE.remove(key);
+            }
+        }
+    }
+
+    public static boolean isGenericOrBrokenIconCached(
+            String pkg,
+            int iconResId,
+            PackageManager pm,
+            Drawable candidate,
+            Drawable defaultRobot) {
+        if (pkg == null || pkg.isEmpty()) {
+            return isGenericOrBrokenIcon(pm, candidate, defaultRobot);
+        }
+        String key = pkg + ":" + iconResId;
+        Boolean cached = QUALITY_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        boolean broken = isGenericOrBrokenIcon(pm, candidate, defaultRobot);
+        QUALITY_CACHE.put(key, broken);
+        return broken;
     }
 
     /**
@@ -106,6 +143,26 @@ public final class IconQualityInspector {
         int[] refPixels = getDefaultRobotPixels(pm, defaultRobot);
         if (refPixels != null && isVisuallySimilarToRobot(candPixels, refPixels)) {
             return true;
+        }
+
+        // Catch OEMs that wrap the default green Android robot inside an AdaptiveIconDrawable
+        // with a custom solid/tinted background (or leave foreground blank/flat).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && candidate instanceof AdaptiveIconDrawable) {
+            try {
+                Drawable fg = ((AdaptiveIconDrawable) candidate).getForeground();
+                if (fg == null) return true;
+                int[] fgPixels = rasterizeToSamplePixels(fg);
+                if (fgPixels == null || isBlankOrFlatSolid(fgPixels)) {
+                    return true;
+                }
+                int[] refFgPixels = getDefaultRobotForegroundPixels(pm, defaultRobot);
+                if (refFgPixels != null && isVisuallySimilarToRobot(fgPixels, refFgPixels)) {
+                    return true;
+                }
+                if (refPixels != null && isVisuallySimilarToRobot(fgPixels, refPixels)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
         }
 
         return false;
@@ -151,7 +208,7 @@ public final class IconQualityInspector {
         }
 
         // Any other broken / generic-robot icon -> clean typographic Monogram badge on curated dark slate
-        int idx = Math.abs(p.hashCode()) % MONOGRAM_STYLES.length;
+        int idx = (p.hashCode() & 0x7FFFFFFF) % MONOGRAM_STYLES.length;
         return new SemanticOverride("sem:monogram", null, MONOGRAM_STYLES[idx], true);
     }
 
@@ -221,6 +278,31 @@ public final class IconQualityInspector {
         return pixels;
     }
 
+    private static int[] getDefaultRobotForegroundPixels(PackageManager pm, Drawable defaultRobot) {
+        int[] cached = cachedDefaultRobotFgPixels;
+        if (cached != null) return cached;
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null;
+        Drawable ref = defaultRobot;
+        if (ref == null && pm != null) {
+            try {
+                ref = pm.getDefaultActivityIcon();
+            } catch (Exception ignored) {}
+        }
+        if (!(ref instanceof AdaptiveIconDrawable)) return null;
+        try {
+            Drawable fg = ((AdaptiveIconDrawable) ref).getForeground();
+            if (fg == null) return null;
+            int[] pixels = rasterizeToSamplePixels(fg);
+            if (pixels != null) {
+                cachedDefaultRobotFgPixels = pixels;
+            }
+            return pixels;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static int[] rasterizeToSamplePixels(Drawable d) {
         if (d == null) return null;
         Bitmap bmp = null;
@@ -281,6 +363,8 @@ public final class IconQualityInspector {
         double totalDiff = 0.0;
         double centerDiff = 0.0;
         int centerCount = 0;
+        double refOpaqueDiff = 0.0;
+        int refOpaqueCount = 0;
 
         for (int y = 0; y < SAMPLE_SIZE; y++) {
             for (int x = 0; x < SAMPLE_SIZE; x++) {
@@ -306,6 +390,10 @@ public final class IconQualityInspector {
                     centerDiff += pxDiff;
                     centerCount++;
                 }
+                if (ra >= 120) {
+                    refOpaqueDiff += pxDiff;
+                    refOpaqueCount++;
+                }
             }
         }
 
@@ -315,6 +403,11 @@ public final class IconQualityInspector {
         }
 
         double centerDiffRatio = centerDiff / Math.max(1, centerCount);
-        return centerDiffRatio < 0.10;
+        if (centerDiffRatio < 0.10) {
+            return true;
+        }
+
+        // Foreground silhouette match: catches legacy robot on a differently colored adaptive bg
+        return refOpaqueCount >= 40 && (refOpaqueDiff / refOpaqueCount) < 0.11;
     }
 }

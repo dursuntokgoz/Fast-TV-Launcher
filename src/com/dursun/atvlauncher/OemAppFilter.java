@@ -36,26 +36,7 @@ public final class OemAppFilter {
             "camera"
     };
 
-    private static final String[] OEM_WIZARD_OR_FACTORY_TOKENS = {
-            // Setup, OOBE & OEM registration wizards
-            "setupwizard",
-            "devicesetup",
-            "nettvregistration",
-            "setupwraith",
-            "initialsetup",
-            "firsttime",
-            "tvsetup",
-            "partner.setup",
-            "gtv.setup",
-            "provision",
-            ".oobe",
-            "oobe.",
-            ".ftu",
-            "retaildemo",
-            "shopdemo",
-            "storemode",
-            "demomode",
-            // Factory, engineering & chipset diagnostics (MediaTek, Realtek, Amlogic, MStar, Qualcomm)
+    private static final String[] HARD_FACTORY_OR_DIAG_TOKENS = {
             "factorytest",
             "factorymode",
             "factorymenu",
@@ -67,7 +48,6 @@ public final class OemAppFilter {
             "mtklog",
             "mtklogger",
             "mtk.em",
-            "mediatek.tvinput",
             "tvinputtest",
             "tunertest",
             "tuner_test",
@@ -82,9 +62,6 @@ public final class OemAppFilter {
             "qctest",
             "qc_test",
             "mmitest",
-            ".mmi",
-            ".cit",
-            "cit.",
             "bugreportsender",
             "bugreport",
             "snwriter",
@@ -93,21 +70,49 @@ public final class OemAppFilter {
             "hdcpkey"
     };
 
+    private static final String[] OEM_WIZARD_OR_FACTORY_TOKENS = {
+            // Setup, OOBE & OEM registration wizards
+            "setupwizard",
+            "devicesetup",
+            "nettvregistration",
+            "setupwraith",
+            "initialsetup",
+            "firsttime",
+            "tvsetup",
+            "partner.setup",
+            "gtv.setup",
+            ".setup.",
+            "provision",
+            ".oobe",
+            "oobe.",
+            "tvoobe",
+            ".ftu",
+            "retaildemo",
+            "shopdemo",
+            "storemode",
+            "demomode",
+            // Additional chipset diagnostics
+            "mediatek.tvinput",
+            ".mmi",
+            ".cit",
+            "cit."
+    };
+
     private static final String[] OEM_UTILITY_ACTIVITY_SUFFIXES = {
-            "TestActivity",
-            "SetupWizardActivity",
-            "LanguageSettingsActivity",
-            "EngineeringActivity",
-            "FactoryActivity",
-            "FactoryTestActivity",
-            "FactoryModeActivity",
-            "OobeActivity",
-            "ProvisionActivity",
-            "DemoModeActivity",
-            "AgingTestActivity",
-            "BurnInActivity",
-            "DiagActivity",
-            "CalibrationActivity"
+            "testactivity",
+            "setupwizardactivity",
+            "languagesettingsactivity",
+            "engineeringactivity",
+            "factoryactivity",
+            "factorytestactivity",
+            "factorymodeactivity",
+            "oobeactivity",
+            "provisionactivity",
+            "demomodeactivity",
+            "agingtestactivity",
+            "burninactivity",
+            "diagactivity",
+            "calibrationactivity"
     };
 
     private OemAppFilter() {}
@@ -132,10 +137,22 @@ public final class OemAppFilter {
         if (pkg == null) return false;
         String p = pkg.toLowerCase(Locale.US);
 
+        // Explicit factory/engineering/diagnostics packages take precedence even if they contain
+        // a hardware token like "camera" (e.g. com.mediatek.camera.factorytest).
+        for (String hard : HARD_FACTORY_OR_DIAG_TOKENS) {
+            if (p.contains(hard)) {
+                return true;
+            }
+        }
+
         for (String safe : PROTECTED_SYSTEM_TOKENS) {
             if (p.contains(safe)) {
                 return false;
             }
+        }
+
+        if (p.endsWith(".setup")) {
+            return true;
         }
 
         for (String token : OEM_WIZARD_OR_FACTORY_TOKENS) {
@@ -145,8 +162,9 @@ public final class OemAppFilter {
         }
 
         if (activityName != null && !activityName.isEmpty()) {
+            String actLower = activityName.toLowerCase(Locale.US);
             for (String suffix : OEM_UTILITY_ACTIVITY_SUFFIXES) {
-                if (activityName.endsWith(suffix)) {
+                if (actLower.endsWith(suffix)) {
                     return true;
                 }
             }

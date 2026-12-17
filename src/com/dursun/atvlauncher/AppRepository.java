@@ -453,7 +453,8 @@ public class AppRepository {
             } catch (Exception ignored) {}
 
             boolean genericOrBroken = (banner == null)
-                    && IconQualityInspector.isGenericOrBrokenIcon(pm, icon, defaultActivityIcon);
+                    && IconQualityInspector.isGenericOrBrokenIconCached(
+                            pkg, iconResId, pm, icon, defaultActivityIcon);
             IconQualityInspector.SemanticOverride semantic =
                     IconQualityInspector.resolveSemanticSystemOverride(
                             context, pkg, appInfo, genericOrBroken);
@@ -461,13 +462,12 @@ public class AppRepository {
             String semanticTag = "none";
             if (semantic != null) {
                 semanticTag = semantic.tag;
+                // Keep raw icon in DRAWABLE_CACHE ("i:" + pkg) untouched so subsequent
+                // reloads never lose semantic override tags or curated styles!
                 icon = semantic.icon;
                 if (semantic.clearBanner) {
                     banner = null;
-                    AsyncAppLoader.removeCachedPackage(pkg);
-                }
-                if (icon != null) {
-                    AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                    AsyncAppLoader.removeCachedBanner(pkg);
                 }
             }
 

@@ -95,6 +95,15 @@ public final class LabelNormalizer {
         int lang = L10n.resolveEffectiveLang(uiPrefs);
 
         String pkgLower = (pkg != null) ? pkg.toLowerCase(Locale.US) : "";
+
+        // Raw package-name cleanup (e.g. "com.vendor.mediacenter" or "org.droidtv.tv_guide")
+        if (looksLikeRawPackageName(trimmed, pkg)) {
+            int lastDot = trimmed.lastIndexOf('.');
+            if (lastDot >= 0 && lastDot < trimmed.length() - 1) {
+                trimmed = trimmed.substring(lastDot + 1);
+            }
+        }
+
         String compact = compactKey(trimmed);
 
         // Dedicated TV Settings packages whose raw label is just "Settings" -> "TV Ayarları" / "TV Settings" / "TV-Einstellungen"
@@ -119,17 +128,41 @@ public final class LabelNormalizer {
             return spaced;
         }
 
-        // Technical CamelCase splitting (e.g. "MediaBrowser" -> "Media Browser")
+        // Technical CamelCase splitting (e.g. "MediaBrowser" -> "Media Browser", "TVBrowser" -> "TV Browser")
         if (!trimmed.contains(" ") && shouldSplitCamelCase(trimmed, isSystemApp)) {
             return splitCamelCase(trimmed);
+        }
+
+        // If extracted from a raw lowercase package tail (e.g. "com.vendor.usbplayer" -> "usbplayer"), capitalize nicely
+        if (looksLikeRawPackageName(rawLabel.trim(), pkg) && !trimmed.isEmpty() && Character.isLowerCase(trimmed.charAt(0))) {
+            return Character.toUpperCase(trimmed.charAt(0)) + trimmed.substring(1);
         }
 
         return trimmed;
     }
 
+    private static boolean looksLikeRawPackageName(String s, String pkg) {
+        if (s == null || s.isEmpty() || s.contains(" ")) return false;
+        if (pkg != null && pkg.contains(".") && s.equalsIgnoreCase(pkg)) return true;
+        int dots = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == '.') dots++;
+        }
+        if (dots >= 2) return true;
+        if (dots == 1) {
+            String lower = s.toLowerCase(Locale.US);
+            return lower.startsWith("com.") || lower.startsWith("org.")
+                    || lower.startsWith("net.") || lower.startsWith("android.")
+                    || lower.startsWith("tv.") || lower.startsWith("io.")
+                    || lower.startsWith("app.");
+        }
+        return false;
+    }
+
     private static boolean isDedicatedTvSettingsPkg(String pkgLower) {
         return "org.droidtv.settings".equals(pkgLower)
                 || "com.android.tv.settings".equals(pkgLower)
+                || pkgLower.contains(".tv.settings")
                 || pkgLower.endsWith(".tvsettings")
                 || pkgLower.contains("oemsettings");
     }
@@ -149,14 +182,21 @@ public final class LabelNormalizer {
         String lower = word.toLowerCase(Locale.US);
         if (PRESERVE_BRANDS.contains(lower)) return false;
 
-        boolean hasLowerToUpper = false;
+        boolean hasCamelBoundary = false;
         for (int i = 1; i < word.length(); i++) {
-            if (Character.isUpperCase(word.charAt(i)) && Character.isLowerCase(word.charAt(i - 1))) {
-                hasLowerToUpper = true;
+            char curr = word.charAt(i);
+            char prev = word.charAt(i - 1);
+            if (Character.isUpperCase(curr) && Character.isLowerCase(prev)) {
+                hasCamelBoundary = true;
+                break;
+            }
+            if (Character.isUpperCase(curr) && Character.isUpperCase(prev)
+                    && (i + 1 < word.length()) && Character.isLowerCase(word.charAt(i + 1))) {
+                hasCamelBoundary = true;
                 break;
             }
         }
-        if (!hasLowerToUpper) return false;
+        if (!hasCamelBoundary) return false;
 
         for (String suffix : TECHNICAL_CAMEL_SUFFIXES) {
             if (word.endsWith(suffix) && word.length() > suffix.length()) {
