@@ -50,6 +50,8 @@ public class SettingsDrawer {
         void onOpenTvInputs();
         void onOpenFoldersManager();
         void onOpenRemoteShortcuts();
+        void onLaunchScreensaver();
+        void onOpenKidsMode();
         int getInstalledHiddenCount();
         void onDrawerOpened();
         void onDrawerClosed();
@@ -526,6 +528,16 @@ public class SettingsDrawer {
                     }
                 }));
             }
+            final int dimmerRowIdx = rows.size();
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "night_dimmer"), uiPrefs.getNightDimmerName(),
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getNightDimmerMode(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setNightDimmerMode((uiPrefs.getNightDimmerMode() + 1) % 3);
+                    callbacks.onAppearanceChanged();
+                    renderPage(dimmerRowIdx);
+                }
+            }));
         } else if (currentPage == PAGE_WALLPAPER) {
             headerTitle.setText("Duvar Kağıdı");
             headerSub.setText("Görsel seçin, karartma ve ortam ışığını ayarlayın");
@@ -723,6 +735,23 @@ public class SettingsDrawer {
                     renderPage(10);
                 }
             }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "screensaver"), uiPrefs.getScreensaverTimeoutName(),
+                    AccessoryType.SEGMENTS, false, 4, uiPrefs.getScreensaverTimeoutMode(), new Runnable() {
+                @Override
+                public void run() {
+                    uiPrefs.setScreensaverTimeoutMode((uiPrefs.getScreensaverTimeoutMode() + 1) % 4);
+                    callbacks.onWidgetsChanged();
+                    renderPage(11);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "launch_screensaver"), "OLED",
+                    AccessoryType.PILL, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    close();
+                    callbacks.onLaunchScreensaver();
+                }
+            }));
         } else if (currentPage == PAGE_SYSTEM) {
             headerTitle.setText(L10n.t(uiPrefs, "apps_system"));
             headerSub.setText(L10n.t(uiPrefs, "apps_system_sub"));
@@ -856,6 +885,14 @@ public class SettingsDrawer {
                 @Override
                 public void run() {
                     callbacks.onOpenRemoteShortcuts();
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "kids_mode"),
+                    new ProfileManager(activity).isKidsMode() ? L10n.t(uiPrefs, "on") : L10n.t(uiPrefs, "off"),
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenKidsMode();
                 }
             }));
         }

@@ -77,8 +77,20 @@ public class MainActivity extends Activity implements
     private CategoryManager categoryManager;
     private AppUsageTracker usageTracker;
     private FolderManager folderManager;
+    private ProfileManager profileManager;
     private AppWidgetContainer widgetContainer;
     private SettingsDrawer settingsDrawer;
+    private AmbientScreensaverOverlay screensaverOverlay;
+    private View nightDimmerOverlay;
+    private final Runnable idleScreensaverTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!isFinishing() && !isDestroyed() && screensaverOverlay != null
+                    && uiPrefs.getScreensaverTimeoutMs() > 0L) {
+                screensaverOverlay.show();
+            }
+        }
+    };
     private String pendingBannerPkg = null;
     private Intent pendingShowcaseIntent = null;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -228,11 +240,14 @@ public class MainActivity extends Activity implements
         categoryManager = new CategoryManager(this);
         usageTracker = new AppUsageTracker(this);
         folderManager = new FolderManager(this);
+        profileManager = new ProfileManager(this);
         widgetContainer = new AppWidgetContainer(this, repository);
 
         buildUi();
         settingsDrawer = new SettingsDrawer(
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
+        screensaverOverlay = new AmbientScreensaverOverlay(this, rootFrame, uiPrefs);
+        applyNightDimmer();
 
         pendingShowcaseIntent = getIntent();
         registerPackageReceiver();
@@ -274,6 +289,7 @@ public class MainActivity extends Activity implements
         tileCustomStore.resetCustomization(this, pkg);
         if (usageTracker != null) usageTracker.removePackage(pkg);
         if (folderManager != null) folderManager.removePackageFromAllFolders(pkg);
+        if (profileManager != null) profileManager.removePackage(pkg);
         if (pkg.equals(uiPrefs.getBootAutoApp())) uiPrefs.setBootAutoApp("");
 
         if (cachedAppsMap != null) {
@@ -580,6 +596,7 @@ public class MainActivity extends Activity implements
         mediaFilter.addAction(Intent.ACTION_MEDIA_EJECT);
         mediaFilter.addDataScheme("file");
         registerSystemReceiverCompat(mediaReceiver, mediaFilter);
+        resetScreensaverIdleTimer();
         lastResumeMs = SystemClock.elapsedRealtime() - t0;
     }
 
@@ -617,9 +634,52 @@ public class MainActivity extends Activity implements
 
     @Override
     protected void onPause() {
+        mainHandler.removeCallbacks(idleScreensaverTask);
         super.onPause();
         try { unregisterReceiver(timeTickReceiver); } catch (IllegalArgumentException ignored) {}
         try { unregisterReceiver(mediaReceiver); } catch (IllegalArgumentException ignored) {}
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        resetScreensaverIdleTimer();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (screensaverOverlay != null && screensaverOverlay.isActive()) {
+            if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+                screensaverOverlay.dismiss();
+                resetScreensaverIdleTimer();
+            }
+            return true;
+        }
+        resetScreensaverIdleTimer();
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void resetScreensaverIdleTimer() {
+        mainHandler.removeCallbacks(idleScreensaverTask);
+        if (uiPrefs == null) return;
+        long timeoutMs = uiPrefs.getScreensaverTimeoutMs();
+        if (timeoutMs > 0L) {
+            mainHandler.postDelayed(idleScreensaverTask, timeoutMs);
+        }
+    }
+
+    private void applyNightDimmer() {
+        if (nightDimmerOverlay == null) return;
+        int mode = uiPrefs.getNightDimmerMode();
+        if (mode == UiPreferences.DIMMER_NIGHT) {
+            nightDimmerOverlay.setBackgroundColor(0x28140902);
+            nightDimmerOverlay.setVisibility(View.VISIBLE);
+        } else if (mode == UiPreferences.DIMMER_CINEMA) {
+            nightDimmerOverlay.setBackgroundColor(0x4C04060A);
+            nightDimmerOverlay.setVisibility(View.VISIBLE);
+        } else {
+            nightDimmerOverlay.setVisibility(View.GONE);
+        }
     }
 
     @Override
@@ -1221,6 +1281,16 @@ public class MainActivity extends Activity implements
         bootAutoBannerText.setTypeface(UiFonts.MEDIUM);
         bootAutoBanner.addView(bootAutoBannerText);
         rootFrame.addView(bootAutoBanner);
+
+        // Zero-cost Night / Cinema Eye-Comfort Dimmer overlay (non-focusable)
+        nightDimmerOverlay = new View(this);
+        nightDimmerOverlay.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        nightDimmerOverlay.setClickable(false);
+        nightDimmerOverlay.setFocusable(false);
+        nightDimmerOverlay.setVisibility(View.GONE);
+        nightDimmerOverlay.setElevation(Math.round(35 * density));
+        rootFrame.addView(nightDimmerOverlay);
 
         setContentView(rootFrame);
 
@@ -1875,6 +1945,9 @@ public class MainActivity extends Activity implements
             cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
         }
         List<AppItem> favorites = repository.getFavorites(cachedAppsMap);
+        if (profileManager != null && profileManager.isKidsMode()) {
+            favorites = profileManager.filterForCurrentProfile(favorites);
+        }
         List<AppItem> secondSectionApps = categoryManager.getSecondSectionApps(
                 cachedAppsMap, repository.getHiddenPackages());
         String secondSectionTitle = categoryManager.getSecondSectionHeaderTitle();
@@ -2091,6 +2164,9 @@ public class MainActivity extends Activity implements
         }
         boolean showHidden = uiPrefs.isShowHiddenApps();
         List<AppItem> drawerApps = repository.getOrderedAppsForDrawer(cachedAppsMap, showHidden);
+        if (profileManager != null && profileManager.isKidsMode()) {
+            drawerApps = profileManager.filterForCurrentProfile(drawerApps);
+        }
         List<AppItem> displayApps = filterAllApps(drawerApps);
         applyAllAppsSorting(displayApps);
         if (allAppsSortChip != null) {
@@ -2876,6 +2952,7 @@ public class MainActivity extends Activity implements
     public void onAppearanceChanged() {
         updateMoveDotColor();
         updateTopBarTypography();
+        applyNightDimmer();
         reloadWidgets();
         reloadAppsGrid(false);
     }
@@ -2888,6 +2965,7 @@ public class MainActivity extends Activity implements
     @Override
     public void onWidgetsChanged() {
         updateTopClockVisibility();
+        resetScreensaverIdleTimer();
         reloadWidgets();
         reloadAppsGrid(false);
     }
@@ -3030,6 +3108,74 @@ public class MainActivity extends Activity implements
         showRemoteShortcutsDialog();
     }
 
+    @Override
+    public void onLaunchScreensaver() {
+        if (screensaverOverlay != null) {
+            screensaverOverlay.show();
+        }
+    }
+
+    @Override
+    public void onOpenKidsMode() {
+        if (cachedAppsMap == null) {
+            cachedAppsMap = repository.loadAllAppsMap(tileCustomStore);
+        }
+        final boolean currentlyKids = profileManager.isKidsMode();
+        List<String> opts = new ArrayList<>();
+        opts.add(currentlyKids ? "Çocuk Modunu Kapat (Standart Profil)" : "Çocuk Modunu Aç");
+        opts.add("Çocuk Modu Uygulamalarını Seç");
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "kids_mode"),
+                profileManager.getStatusLabel(uiPrefs, cachedAppsMap),
+                opts,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == 0) {
+                            if (!currentlyKids) {
+                                profileManager.ensureDefaultKidsSeed(repository.getFavorites(cachedAppsMap));
+                                profileManager.setKidsMode(true);
+                                Toast.makeText(MainActivity.this, "Çocuk Modu aktif", Toast.LENGTH_SHORT).show();
+                            } else {
+                                profileManager.setKidsMode(false);
+                                Toast.makeText(MainActivity.this, "Standart Profil aktif", Toast.LENGTH_SHORT).show();
+                            }
+                            reloadAppsGrid(false);
+                            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                                settingsDrawer.refreshCurrentPage();
+                            }
+                        } else {
+                            showKidsAppPicker();
+                        }
+                    }
+                });
+    }
+
+    private void showKidsAppPicker() {
+        final List<AppItem> all = repository.getOrderedVisibleApps(cachedAppsMap);
+        final java.util.Set<String> allowed = profileManager.getAllowedKidsPackages();
+        List<String> labels = new ArrayList<>();
+        for (AppItem a : all) {
+            labels.add((allowed.contains(a.packageName) ? "✓  " : "+  ") + a.getDisplayLabel());
+        }
+        TvDialogHelper.showListDialog(
+                this,
+                "Çocuk Modu Uygulamaları",
+                allowed.size() + " " + L10n.t(uiPrefs, "apps"),
+                labels,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index >= 0 && index < all.size()) {
+                            profileManager.toggleKidsPackage(all.get(index).packageName);
+                            reloadAppsGrid(false);
+                            showKidsAppPicker();
+                        }
+                    }
+                });
+    }
+
     private boolean executeRemoteShortcutAction(int action) {
         switch (action) {
             case UiPreferences.KEY_ACTION_SEARCH:
@@ -3053,7 +3199,8 @@ public class MainActivity extends Activity implements
                 showFoldersManagerDialog();
                 return true;
             case UiPreferences.KEY_ACTION_SCREENSAVER:
-                return false;
+                onLaunchScreensaver();
+                return true;
             default:
                 return false;
         }

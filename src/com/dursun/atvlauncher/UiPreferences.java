@@ -61,6 +61,15 @@ public class UiPreferences {
     public static final int KEY_ACTION_FOLDERS = 5;
     public static final int KEY_ACTION_SCREENSAVER = 6;
 
+    public static final int DIMMER_OFF = 0;
+    public static final int DIMMER_NIGHT = 1;
+    public static final int DIMMER_CINEMA = 2;
+
+    public static final int SCREENSAVER_OFF = 0;
+    public static final int SCREENSAVER_2M = 1;
+    public static final int SCREENSAVER_5M = 2;
+    public static final int SCREENSAVER_10M = 3;
+
     private static final String KEY_CORNER_STYLE = "ui_corner_style_v5";
     private static final String KEY_CARD_ASPECT = "ui_card_aspect";
     private static final String KEY_CARD_SURFACE = "ui_card_surface";
@@ -90,6 +99,9 @@ public class UiPreferences {
     private static final String KEY_SHORTCUT_GREEN = "ui_shortcut_green_v8";
     private static final String KEY_SHORTCUT_YELLOW = "ui_shortcut_yellow_v8";
     private static final String KEY_SHORTCUT_BLUE = "ui_shortcut_blue_v8";
+
+    private static final String KEY_NIGHT_DIMMER = "ui_night_dimmer_v9";
+    private static final String KEY_SCREENSAVER_TIMEOUT = "ui_screensaver_timeout_v9";
 
     private static final String KEY_CLOCK_MODE = "ui_clock_mode";
     private static final String KEY_WEATHER_ENABLED = "ui_weather_enabled";
@@ -658,6 +670,54 @@ public class UiPreferences {
             case KEY_ACTION_FOLDERS: return en ? "Custom Folders" : "Özel Klasörler";
             case KEY_ACTION_SCREENSAVER: return en ? "Screensaver" : "Ekran Koruyucu";
             case KEY_ACTION_NONE:
+            default: return L10n.t(this, "off");
+        }
+    }
+
+    // v9.0 Night / Cinema Dimmer & OLED Ambient Screensaver
+    public int getNightDimmerMode() {
+        return prefs.getInt(KEY_NIGHT_DIMMER, DIMMER_OFF);
+    }
+
+    public void setNightDimmerMode(int mode) {
+        prefs.edit().putInt(KEY_NIGHT_DIMMER, Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    public String getNightDimmerName() {
+        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
+        switch (getNightDimmerMode()) {
+            case DIMMER_NIGHT: return en ? "Warm Night" : "Hafif Gece";
+            case DIMMER_CINEMA: return en ? "Cinema Dark" : "Sinema";
+            case DIMMER_OFF:
+            default: return L10n.t(this, "off");
+        }
+    }
+
+    public int getScreensaverTimeoutMode() {
+        return prefs.getInt(KEY_SCREENSAVER_TIMEOUT, SCREENSAVER_OFF);
+    }
+
+    public void setScreensaverTimeoutMode(int mode) {
+        prefs.edit().putInt(KEY_SCREENSAVER_TIMEOUT, Math.max(0, Math.min(3, mode))).apply();
+    }
+
+    public long getScreensaverTimeoutMs() {
+        switch (getScreensaverTimeoutMode()) {
+            case SCREENSAVER_2M: return 2L * 60L * 1000L;
+            case SCREENSAVER_5M: return 5L * 60L * 1000L;
+            case SCREENSAVER_10M: return 10L * 60L * 1000L;
+            case SCREENSAVER_OFF:
+            default: return 0L;
+        }
+    }
+
+    public String getScreensaverTimeoutName() {
+        boolean en = (L10n.resolveEffectiveLang(this) == L10n.LANG_EN);
+        switch (getScreensaverTimeoutMode()) {
+            case SCREENSAVER_2M: return en ? "2 min" : "2 dk";
+            case SCREENSAVER_5M: return en ? "5 min" : "5 dk";
+            case SCREENSAVER_10M: return en ? "10 min" : "10 dk";
+            case SCREENSAVER_OFF:
             default: return L10n.t(this, "off");
         }
     }
