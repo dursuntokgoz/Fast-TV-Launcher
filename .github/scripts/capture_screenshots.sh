@@ -1282,7 +1282,7 @@ sleep 2.5
 # 23A: Verify Settings -> Uygulama & Sistem exposes 'Sistem Sihirbazlarını Göster' toggle (Row 18)
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
 sleep 1.2
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
     adb shell input keyevent 20
     sleep 0.14
 done

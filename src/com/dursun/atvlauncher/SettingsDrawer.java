@@ -988,6 +988,7 @@ public class SettingsDrawer {
             View rowView = (currentPage == PAGE_ROOT)
                     ? createRootCategoryRow(rows.get(i), density)
                     : createControlRow(rows.get(i), density);
+            rowView.setTag(Integer.valueOf(i));
             listContainer.addView(rowView);
             if (i == focusIndex || (targetFocus == null && i == 0)) {
                 targetFocus = rowView;
@@ -1263,6 +1264,9 @@ public class SettingsDrawer {
         row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus && v.getTag() instanceof Integer) {
+                    lastFocusIndex = (Integer) v.getTag();
+                }
                 row.setBackground(hasFocus ? focusBg : normalBg);
                 titleTv.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFF1F5F9);
                 if (subTv != null) subTv.setTextColor(hasFocus ? 0xFF475569 : 0xFF9BAAC0);
@@ -1515,6 +1519,9 @@ public class SettingsDrawer {
         row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus && v.getTag() instanceof Integer) {
+                    lastFocusIndex = (Integer) v.getTag();
+                }
                 row.setBackground(hasFocus ? focusBg : normalBg);
                 titleTv.setTextColor(hasFocus
                         ? 0xFF0B0E14
