@@ -177,15 +177,16 @@ public final class OttWidgetFactory {
             }
         });
 
+        final boolean turbo = uiPrefs.isTurboActive();
         final WallpaperBlurEngine.FrostedGlassDrawable glassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
                 pill, 0x6A0F1522, 0x82090C14, radius, density, true);
         if (isMoving) {
             glassBg.setFocusBorder(moveColor, 2.4f);
             pill.setScaleX(1.07f);
             pill.setScaleY(1.07f);
-            pill.setElevation(Math.round(16 * density));
+            pill.setElevation(turbo ? 0f : Math.round(14 * density));
         } else {
-            pill.setElevation(Math.round(4 * density));
+            pill.setElevation(0f);
         }
         pill.setBackground(glassBg);
 
@@ -271,15 +272,17 @@ public final class OttWidgetFactory {
                 }
                 if (isMoving) return;
                 glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
-                pill.setElevation(Math.round((hasFocus ? 16 : 4) * density));
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    pill.setOutlineSpotShadowColor(hasFocus ? ColorExtractor.withAlpha(glowColor, 180) : 0x70000000);
+                pill.setElevation((hasFocus && !turbo) ? Math.round(14 * density) : 0f);
+                if (hasFocus && !turbo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pill.setOutlineSpotShadowColor(ColorExtractor.withAlpha(glowColor, 180));
                 }
+                pill.animate().cancel();
                 pill.animate()
                         .scaleX(hasFocus ? 1.06f : 1f)
                         .scaleY(hasFocus ? 1.06f : 1f)
-                        .setDuration(150)
+                        .setDuration(turbo ? 70 : 140)
                         .setInterpolator(FOCUS_SPRING)
+                        .withLayer()
                         .start();
                 titleTv.setTextColor(hasFocus ? Color.WHITE : 0xFFEAF0FA);
                 subTv.setTextColor(hasFocus ? 0xFFCBD5E1 : 0xFF9BAAC0);
@@ -706,19 +709,22 @@ public final class OttWidgetFactory {
         wrapper.setClickable(true);
         wrapper.setDefaultFocusHighlightEnabled(false);
 
+        final boolean turbo = uiPrefs.isTurboActive();
         final LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setLayoutParams(new LinearLayout.LayoutParams(tileW, tileH));
         tile.setPadding(Math.round(14 * density), Math.round(10 * density),
                 Math.round(14 * density), Math.round(10 * density));
-        tile.setElevation(Math.round(4 * density));
-        tile.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-            }
-        });
+        tile.setElevation(0f);
+        if (!turbo) {
+            tile.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+        }
 
         final GradientDrawable normalBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -785,9 +791,10 @@ public final class OttWidgetFactory {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 tile.setBackground(hasFocus ? focusBg : normalBg);
-                tile.setElevation(Math.round((hasFocus ? 20 : 4) * density));
+                tile.setElevation((hasFocus && !turbo) ? Math.round(14 * density) : 0f);
+                tile.animate().cancel();
                 tile.animate().scaleX(hasFocus ? 1.07f : 1f).scaleY(hasFocus ? 1.07f : 1f)
-                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                        .setDuration(turbo ? 70 : 140).setInterpolator(FOCUS_SPRING).withLayer().start();
                 subLabel.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
                 if (hasFocus) centerInScrollView(hsv, v);
             }
@@ -834,7 +841,7 @@ public final class OttWidgetFactory {
 
         final FrameLayout tile = new FrameLayout(ctx);
         tile.setLayoutParams(new LinearLayout.LayoutParams(tileW, tileH));
-        tile.setElevation(Math.round(3 * density));
+        tile.setElevation(0f);
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(0x18FFFFFF);

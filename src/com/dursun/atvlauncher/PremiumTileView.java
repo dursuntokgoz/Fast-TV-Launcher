@@ -42,6 +42,7 @@ import android.widget.TextView;
 public class PremiumTileView extends FrameLayout {
 
     private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(0.9f);
+    private static final DecelerateInterpolator TURBO_DECEL = new DecelerateInterpolator(1.5f);
     public static final int MOVE_RING_DEFAULT = 0xFF7DD3FC;
 
     private final float density;
@@ -100,12 +101,14 @@ public class PremiumTileView extends FrameLayout {
 
         setClipChildren(false);
         setClipToPadding(false);
-        setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
-            }
-        });
+        if (!turboMode) {
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+                }
+            });
+        }
 
         Drawable effectiveBanner = (item.customBanner != null) ? item.customBanner : item.banner;
         boolean showNativeBanner = (effectiveBanner != null && aspect == UiPreferences.ASPECT_RECT);
@@ -113,13 +116,15 @@ public class PremiumTileView extends FrameLayout {
         FrameLayout surface = new FrameLayout(ctx);
         surface.setLayoutParams(new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        surface.setClipToOutline(true);
-        surface.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
-            }
-        });
+        if (showNativeBanner) {
+            surface.setClipToOutline(true);
+            surface.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+                }
+            });
+        }
 
         this.surfaceDrawable = new TileSurfaceDrawable(
                 surfaceStyle,
@@ -169,7 +174,6 @@ public class PremiumTileView extends FrameLayout {
                     iconHolder.setBackground(plate);
                     int p = Math.round(3.5f * density);
                     iconHolder.setPadding(p, p, p, p);
-                    iconHolder.setElevation(Math.round(3 * density));
                 }
 
                 ImageView iconView = new ImageView(ctx);
@@ -203,7 +207,7 @@ public class PremiumTileView extends FrameLayout {
                 titleTv.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
                 titleTv.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
             }
-            if (!darkText) {
+            if (!darkText && !turboMode) {
                 titleTv.setShadowLayer(3f, 0f, 1f, 0x55000000);
             }
             bannerRow.addView(titleTv);
@@ -348,8 +352,9 @@ public class PremiumTileView extends FrameLayout {
         animate()
                 .scaleX(targetScale)
                 .scaleY(targetScale)
-                .setDuration(turboMode ? 65 : 155)
-                .setInterpolator(FOCUS_SPRING)
+                .setDuration(turboMode ? 70 : 145)
+                .setInterpolator(turboMode ? TURBO_DECEL : FOCUS_SPRING)
+                .withLayer()
                 .start();
 
         if (iconParallaxRef != null && !turboMode) {
@@ -357,8 +362,9 @@ public class PremiumTileView extends FrameLayout {
             iconParallaxRef.animate()
                     .scaleX(focused ? 1.05f : 1.0f)
                     .scaleY(focused ? 1.05f : 1.0f)
-                    .setDuration(165)
+                    .setDuration(155)
                     .setInterpolator(FOCUS_SPRING)
+                    .withLayer()
                     .start();
         }
 
@@ -368,11 +374,13 @@ public class PremiumTileView extends FrameLayout {
     }
 
     private void applyElevation(boolean lifted) {
-        float elev = lifted ? (20f * density) : (6f * density);
+        // Unfocused tiles always stay at 0dp so Skia never computes dozens of idle hardware shadows per frame.
+        // In Turbo Mode (low-RAM TVs), focused tiles rely on crisp focus ring + scale for locked 60fps.
+        float elev = (lifted && !turboMode) ? (14f * density) : 0f;
         setElevation(elev);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            setOutlineSpotShadowColor(lifted ? 0xD8000000 : 0xA8000000);
-            setOutlineAmbientShadowColor(lifted ? 0x70000000 : 0x52000000);
+        if (elev > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            setOutlineSpotShadowColor(0xD8000000);
+            setOutlineAmbientShadowColor(0x68000000);
         }
     }
 
@@ -412,9 +420,10 @@ public class PremiumTileView extends FrameLayout {
         private final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rectF = new RectF();
+        private Shader normalShader;
+        private Shader focusedShader;
         private int cachedW = -1;
         private int cachedH = -1;
-        private boolean cachedFocus = false;
 
         TileSurfaceDrawable(
                 int surfaceStyle,
@@ -432,44 +441,56 @@ public class PremiumTileView extends FrameLayout {
         void setFocused(boolean focused) {
             if (this.focused != focused) {
                 this.focused = focused;
-                this.cachedW = -1;
+                applyCurrentFocusPaint();
                 invalidateSelf();
+            }
+        }
+
+        private void applyCurrentFocusPaint() {
+            if (isBanner) {
+                basePaint.setShader(null);
+                basePaint.setColor(0xFF141922);
+            } else if (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) {
+                basePaint.setShader(null);
+                basePaint.setColor(focused ? 0x38FFFFFF : 0x20FFFFFF);
+            } else {
+                basePaint.setShader(focused ? focusedShader : normalShader);
             }
         }
 
         private void rebuildShaders(int w, int h) {
             cachedW = w;
             cachedH = h;
-            cachedFocus = focused;
             rectF.set(0f, 0f, w, h);
 
-            if (isBanner) {
-                basePaint.setShader(null);
-                basePaint.setColor(0xFF141922);
+            if (isBanner || surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) {
+                normalShader = null;
+                focusedShader = null;
                 sheenPaint.setShader(null);
+                applyCurrentFocusPaint();
                 return;
             }
 
-            if (surfaceStyle == UiPreferences.SURFACE_TRANSPARENT) {
-                basePaint.setShader(null);
-                basePaint.setColor(focused ? 0x38FFFFFF : 0x20FFFFFF);
-                sheenPaint.setShader(null);
-            } else if (surfaceStyle == UiPreferences.SURFACE_FROSTED_GLASS) {
-                int topCol = focused ? 0xD41D283A : 0xBA141C2A;
-                int botCol = focused ? 0xCA121A28 : 0xB00D131E;
-                basePaint.setShader(new LinearGradient(
-                        0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP));
+            if (surfaceStyle == UiPreferences.SURFACE_FROSTED_GLASS) {
+                normalShader = new LinearGradient(
+                        0f, 0f, 0f, h, 0xBA141C2A, 0xB00D131E, Shader.TileMode.CLAMP);
+                focusedShader = new LinearGradient(
+                        0f, 0f, 0f, h, 0xD41D283A, 0xCA121A28, Shader.TileMode.CLAMP);
                 sheenPaint.setShader(new LinearGradient(
                         0f, 0f, w * 0.65f, h * 0.85f,
                         0x1CFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
             } else {
                 // Canlı Kart: bright architectural brand gradient or crisp pearl-silver
-                int topCol = focused && !colorStyle.lightSurface
+                int normTop = colorStyle.topColor;
+                int focTop = !colorStyle.lightSurface
                         ? ColorExtractor.scaleColor(colorStyle.topColor, 1.08f)
                         : colorStyle.topColor;
                 int botCol = colorStyle.bottomColor;
-                basePaint.setShader(new LinearGradient(
-                        0f, 0f, 0f, h, topCol, botCol, Shader.TileMode.CLAMP));
+                normalShader = new LinearGradient(
+                        0f, 0f, 0f, h, normTop, botCol, Shader.TileMode.CLAMP);
+                focusedShader = (focTop == normTop)
+                        ? normalShader
+                        : new LinearGradient(0f, 0f, 0f, h, focTop, botCol, Shader.TileMode.CLAMP);
                 // Subtle architectural top-left daylight gloss
                 sheenPaint.setShader(new LinearGradient(
                         0f, 0f, w * 0.55f, h * 0.90f,
@@ -477,6 +498,7 @@ public class PremiumTileView extends FrameLayout {
                         0x00FFFFFF,
                         Shader.TileMode.CLAMP));
             }
+            applyCurrentFocusPaint();
         }
 
         @Override
@@ -485,7 +507,7 @@ public class PremiumTileView extends FrameLayout {
             int w = b.width();
             int h = b.height();
             if (w <= 0 || h <= 0) return;
-            if (w != cachedW || h != cachedH || focused != cachedFocus) {
+            if (w != cachedW || h != cachedH) {
                 rebuildShaders(w, h);
             }
             canvas.drawRoundRect(rectF, radius, radius, basePaint);

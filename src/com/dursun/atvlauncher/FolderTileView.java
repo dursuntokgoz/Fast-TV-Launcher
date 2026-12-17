@@ -64,8 +64,8 @@ public final class FolderTileView {
         card.setDefaultFocusHighlightEnabled(false);
         card.setClipChildren(false);
         card.setClipToPadding(false);
-        card.setElevation(Math.round(6 * density));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        card.setElevation(0f);
+        if (!turbo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             card.setOutlineSpotShadowColor(0xA8000000);
             card.setOutlineAmbientShadowColor(0x52000000);
         }
@@ -181,7 +181,9 @@ public final class FolderTileView {
         nameTv.setTypeface(UiFonts.MEDIUM);
         nameTv.setMaxLines(2);
         nameTv.setEllipsize(TextUtils.TruncateAt.END);
-        nameTv.setShadowLayer(3f, 0f, 1f, 0x66000000);
+        if (!turbo) {
+            nameTv.setShadowLayer(3f, 0f, 1f, 0x66000000);
+        }
         textCol.addView(nameTv);
 
         int count = (appsInFolder != null) ? appsInFolder.size() : 0;
@@ -212,8 +214,9 @@ public final class FolderTileView {
                         .scaleY(hasFocus ? 1.06f : 1f)
                         .setDuration(turbo ? 70 : 145)
                         .setInterpolator(FOCUS_SPRING)
+                        .withLayer()
                         .start();
-                card.setElevation(Math.round((hasFocus ? 18 : 6) * density));
+                card.setElevation((hasFocus && !turbo) ? Math.round(14 * density) : 0f);
             }
         });
 

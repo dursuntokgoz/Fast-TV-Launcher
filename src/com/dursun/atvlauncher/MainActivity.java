@@ -1085,15 +1085,18 @@ public class MainActivity extends Activity implements
         wallpaperScrim = new View(this);
         wallpaperScrim.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wallpaperScrim.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         wallpaperScrim.setVisibility(View.GONE);
         rootFrame.addView(wallpaperScrim);
 
+        boolean auraActive = uiPrefs.isAmbientAuraEnabled() && !uiPrefs.isTurboActive();
         ambientAuraDrawable = new WallpaperManagerHelper.AmbientAuraDrawable();
-        ambientAuraDrawable.setEnabled(uiPrefs.isAmbientAuraEnabled());
+        ambientAuraDrawable.setEnabled(auraActive);
         ambientAuraView = new View(this);
         ambientAuraView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ambientAuraView.setBackground(ambientAuraDrawable);
+        ambientAuraView.setVisibility(auraActive ? View.VISIBLE : View.GONE);
         rootFrame.addView(ambientAuraView);
 
         foregroundLayout = new LinearLayout(this);
@@ -1353,6 +1356,7 @@ public class MainActivity extends Activity implements
         heroWidgetContainer.setPadding(padH, 0, padH, 0);
         heroWidgetContainer.setClipChildren(false);
         heroWidgetContainer.setClipToPadding(false);
+        heroWidgetContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         foregroundLayout.addView(heroWidgetContainer);
 
         homeSpacer = new View(this);
@@ -1877,7 +1881,11 @@ public class MainActivity extends Activity implements
             });
         }
         if (ambientAuraDrawable != null) {
-            ambientAuraDrawable.setEnabled(uiPrefs.isAmbientAuraEnabled());
+            boolean auraActive = uiPrefs.isAmbientAuraEnabled() && !uiPrefs.isTurboActive();
+            ambientAuraDrawable.setEnabled(auraActive);
+            if (ambientAuraView != null) {
+                ambientAuraView.setVisibility(auraActive ? View.VISIBLE : View.GONE);
+            }
         }
         updateStageBackdropBlur(false);
         if (homeDockContainer != null) homeDockContainer.invalidate();
@@ -2783,7 +2791,7 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onCardFocused(AppItem item, int glowColor) {
-        if (ambientAuraDrawable != null && uiPrefs.isAmbientAuraEnabled()) {
+        if (ambientAuraDrawable != null && uiPrefs.isAmbientAuraEnabled() && !uiPrefs.isTurboActive()) {
             ambientAuraDrawable.animateToColor(glowColor);
         }
     }
@@ -3151,7 +3159,7 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onOttCardFocused(AppItem item, int glowColor) {
-        if (ambientAuraDrawable != null && uiPrefs.isAmbientAuraEnabled()) {
+        if (ambientAuraDrawable != null && uiPrefs.isAmbientAuraEnabled() && !uiPrefs.isTurboActive()) {
             ambientAuraDrawable.animateToColor(glowColor);
         }
     }
