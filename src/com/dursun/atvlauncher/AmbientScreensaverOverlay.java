@@ -101,6 +101,10 @@ public final class AmbientScreensaverOverlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         clockTv = new TextClock(ctx);
+        clockTv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        clockTv.setSingleLine(true);
+        clockTv.setGravity(Gravity.CENTER);
         clockTv.setTextColor(0xE8F8FAFC);
         clockTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 64f);
         clockTv.setTypeface(UiFonts.LIGHT);
@@ -187,6 +191,8 @@ public final class AmbientScreensaverOverlay {
         String fmt = uiPrefs.getClockFormatPattern();
         clockTv.setFormat12Hour(fmt);
         clockTv.setFormat24Hour(fmt);
+        clockTv.requestLayout();
+        clockGroup.requestLayout();
         dateTv.setText(WeatherWidgetHelper.formatLocalizedDate(uiPrefs, false));
         if (uiPrefs.isWeatherEnabled() && uiPrefs.hasAnyWeatherCache()) {
             String city = uiPrefs.getWeatherCity();

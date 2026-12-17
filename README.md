@@ -1,12 +1,25 @@
-# Android Tv Launcher (v10.0)
+# Android Tv Launcher (v11.0)
 
-Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları için geliştirilmiş; ferah ışık buketi (bokeh) duvar kağıdı, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **v10.0 Zero-Lag & Turbo performans motoru** (`RGB_565` asenkron duvar kağıdı, tembel Stage 2 yüklemesi, `<12 ms` hızlı dönüş, sıfır bellek tahsisli efektler ve önbellekli yazı tipleri), **çoklu dil (`Türkçe / English / Deutsch / Auto`) + `°C/°F` + `24h/12h`**, **HDMI / TV Girişleri hızlı geçişi**, **açılışta otomatik uygulama başlatma**, **akıllı sıralama**, **özel uygulama klasörleri**, **kumanda renkli tuş kısayolları**, **OLED yanma korumalı Ambient ekran koruyucu**, **gece/sinema göz konforu filtresi**, **Çocuk Modu (profil)** ve **Sesli Asistan (Google Assistant)** koruma özelliklerine sahip modern 2 aşamalı televizyon başlatıcısı.
+Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları için geliştirilmiş; ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **Zero-Lag & Turbo performans motoru**, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 18 aşamalı arayüz/fonksiyonel doğrulamalar ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 22 aşamalı arayüz/fonksiyonel doğrulamalar ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
+
+### v11.0 GPU-Yerel Canlı Hareketli Duvar Kağıdı (OpenGL ES 2.0 / GLSL — `~2 MB RAM`, Sıfır WebView)
+![GPU Canlı Duvar Kağıdı](screenshots/stage22_live_shader.png)
+
+### v11.0 Görsel 2×2 Klasör Kartları & Buzlu Cam Klasör Penceresi
+![Görsel Klasör Penceresi](screenshots/stage19_visual_folder.png)
+
+### v11.0 Telefondan Yönetim — Yerel Wi-Fi Web Stüdyosu (`:8787` + 4 Haneli PIN)
+![Telefondan Web Stüdyosu](screenshots/stage20_web_studio.png)
+
+### v11.0 Sinema Bokeh & OLED Ambient Ekran Koruyucu Stilleri
+![Sinema Bokeh Ekran Koruyucu](screenshots/stage21_cinema_ambient.png)
+![OLED Ambient Ekran Koruyucu](screenshots/stage18_ambient.png)
 
 ### 2. Aşama — Tüm Uygulamalar (Canlı Arama + Akıllı Sıralama `↕ Özel/A–Z/Sık Kullanılan/Son Açılan` + Kategori Filtreleri)
 ![Tüm Uygulamalar](screenshots/stage2_allapps.png)
@@ -45,7 +58,14 @@ Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları iç
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v10.0)
+## Sürüm Geçmişi (v7.0 → v11.0)
+
+### v11.0 — "Flagship Premium" (Canlı GPU Shader, Görsel Klasörler, Telefon Web Stüdyosu & Dinamik Duvar Kağıdı)
+- **GPU-Yerel Canlı Hareketli Duvar Kağıtları (`LiveShaderWallpaperView` — OpenGL ES 2.0 / GLSL):** `WebView + Three.js` yükü olmadan yalnızca `~2 MB RAM`, `<15 ms` açılış, `0.5×` donanım ölçekleme (`-%75` GPU yükü) ve `30 fps` akıllı sınırlama ile 4 canlı sahne: *Canlı Işık Buketi*, *Kuzey Işıkları*, *Akışkan İpek Dalgalar*, *Kozmik Bulutsu*. Kapalıyken `0 KB RAM`, arka planda `%0 CPU/GPU`.
+- **Dinamik Duvar Kağıdı Motoru (`DynamicWallpaperEngine`):** Günde 1 kez arka planda `RGB_565` olarak önbelleklenen **Günlük Bing 1080p** duvar kağıdı, **Günün Saatine Göre** otomatik tema geçişi ve `380 ms` yumuşak crossfade.
+- **Görsel 2×2 Klasör Kartları (`FolderTileView`):** *Tüm Uygulamalar* üstünde 4 mini ikonlu buzlu cam klasör kartları ve tıklandığında açılan gerçek kart grid'li görsel klasör penceresi.
+- **Telefondan Yönetim — Yerel Wi-Fi Web Stüdyosu (`CompanionWebServer`):** Yalnızca açıldığında `:8787` portunda çalışan, her oturumda rastgele 4 haneli PIN üreten yerel web arayüzüyle telefon tarayıcısından duvar kağıdı / 16:9 banner yükleme, yeniden adlandırma, favori/gizleme, RAM temizleme ve JSON yedek indirme.
+- **Yüzen Medya Kontrol Çubuğu (`MediaControlBarHelper`) & 3 Stilli Ekran Koruyucu:** Arka planda medya çalarken izinsiz `⏮ · ⏯ · ⏭` kontrolü; *OLED Minimal / Sinema Bokeh / Büyük Duvar Saati* ekran koruyucu stilleri ve isteğe bağlı kumanda odak sesi.
 
 ### v10.0 — Zero-Lag Engine, Performans Tanılama & v10 Yedekleme
 - **Önbellekli Yazı Tipi Motoru (`UiFonts`):** Kart oluşturma ve D-Pad odak değişimlerinde tekrarlanan yerel `Typeface.create()` çağrıları kaldırılarak GC baskısı ve odak gecikmesi azaltıldı.
@@ -82,4 +102,4 @@ Hem **Android TV (Android 12)** hem de **Google TV (Android 14)** cihazları iç
 chmod +x build.sh
 ./build.sh
 ```
-> APK derlemesi, 18 aşamalı otomatik arayüz/fonksiyonel doğrulamalar ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır.
+> APK derlemesi, 22 aşamalı otomatik arayüz/fonksiyonel doğrulamalar ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır.
