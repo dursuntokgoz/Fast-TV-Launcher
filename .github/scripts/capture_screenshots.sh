@@ -1068,8 +1068,8 @@ adb shell input keyevent 23
 sleep 0.4
 
 echo "Stage 17: v8-v10 System Controls (HDMI, Folders, Shortcuts, Kids Mode & Diagnostics)..."
-# Scroll down to the bottom of System page so all v7-v10 controls are visible
-for _ in 1 2 3 4 5 6; do
+# Scroll down to the bottom of System page so all v7-v11 controls are visible
+for _ in 1 2 3 4 5 6 7; do
     adb shell input keyevent 20
     sleep 0.18
 done
@@ -1081,16 +1081,16 @@ assert_ui_contains /tmp/ui_stage17_system.xml "HDMI / TV Girişleri"
 assert_ui_contains /tmp/ui_stage17_system.xml "Özel Klasörler"
 assert_ui_contains /tmp/ui_stage17_system.xml "Kumanda Kısayol Tuşları"
 assert_ui_contains /tmp/ui_stage17_system.xml "Çocuk Modu (Profil)"
+assert_ui_contains /tmp/ui_stage17_system.xml "Telefondan Yönet (Web)"
 assert_ui_contains /tmp/ui_stage17_system.xml "Performans &amp; Tanılama"
 
 # 17B: Interactive Custom Folder create -> add app -> verify -> delete
-# Focus is currently on Row 16 (Performans & Tanılama); UP 3 -> Row 13 (Özel Klasörler)
-adb shell input keyevent 19
-sleep 0.2
-adb shell input keyevent 19
-sleep 0.2
-adb shell input keyevent 19
-sleep 0.3
+# Focus is currently on Row 17 (Performans & Tanılama); UP 4 -> Row 13 (Özel Klasörler)
+for _ in 1 2 3 4; do
+    adb shell input keyevent 19
+    sleep 0.2
+done
+sleep 0.1
 adb shell input keyevent 23
 sleep 0.8
 dump_ui /tmp/ui_stage17_folders_empty.xml
@@ -1112,7 +1112,7 @@ sleep 0.2
 adb shell input keyevent 23
 sleep 0.8
 dump_ui /tmp/ui_stage17_folder_detail.xml
-assert_ui_contains /tmp/ui_stage17_folder_detail.xml "+ Uygulama Ekle / Çıkar"
+assert_ui_contains /tmp/ui_stage17_folder_detail.xml "Uygulama Ekle / Çıkar"
 # Add first app (index 0 -> OK -> index 0 -> OK)
 adb shell input keyevent 23
 sleep 0.8
