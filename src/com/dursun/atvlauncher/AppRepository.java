@@ -427,6 +427,21 @@ public class AppRepository {
                 }
             }
 
+            if ("org.droidtv.settings".equals(pkg)) {
+                if ("Settings".equalsIgnoreCase(label)
+                        && "tr".equalsIgnoreCase(Locale.getDefault().getLanguage())) {
+                    label = "TV Ayarları";
+                }
+                Drawable gearIcon = context.getDrawable(R.drawable.ic_settings);
+                if (gearIcon != null) {
+                    gearIcon = gearIcon.mutate();
+                    gearIcon.setTint(0xFFFFFFFF);
+                    icon = gearIcon;
+                    banner = null;
+                    AsyncAppLoader.putCachedDrawable("i:" + pkg, icon);
+                }
+            }
+
             String customLabel = (customStore != null) ? customStore.getCustomLabel(pkg) : null;
             Drawable customBanner = (customStore != null) ? customStore.loadCustomBanner(context, pkg) : null;
             int customColorPreset = (customStore != null) ? customStore.getCustomColorPreset(pkg) : -1;
