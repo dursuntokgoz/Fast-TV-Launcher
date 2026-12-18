@@ -1217,12 +1217,11 @@ public class MainActivity extends Activity implements
         leftTopCluster.setLayoutParams(clp);
 
         ImageView brandMark = new ImageView(this);
-        int markSz = Math.round(22 * density);
+        int markSz = Math.round(26 * density);
         LinearLayout.LayoutParams bmp = new LinearLayout.LayoutParams(markSz, markSz);
         bmp.rightMargin = Math.round(14 * density);
         brandMark.setLayoutParams(bmp);
         brandMark.setImageResource(R.drawable.ic_launcher_mark);
-        brandMark.setColorFilter(0xF0FFFFFF);
         brandMark.setFocusable(false);
         brandMark.setFocusableInTouchMode(false);
         brandMark.setClickable(false);
