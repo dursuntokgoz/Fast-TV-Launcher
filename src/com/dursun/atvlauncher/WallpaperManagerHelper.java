@@ -1,6 +1,5 @@
 package com.dursun.atvlauncher;
 
-import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
@@ -13,6 +12,8 @@ import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
@@ -435,45 +436,100 @@ public final class WallpaperManagerHelper {
 
         private static final DecelerateInterpolator AURA_INTERP = new DecelerateInterpolator(1.5f);
 
+        private int fromColor = 0xFF4A74B8;
         private int currentColor = 0xFF4A74B8;
         private int targetColor = 0xFF4A74B8;
+        private float blendProgress = 1f;
         private boolean enabled = false;
         private ValueAnimator colorAnim;
 
-        private final Paint bottomWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint topEchoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bottomFromPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topFromPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bottomToPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint topToPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int cachedW = -1;
         private int cachedH = -1;
-        private int cachedColor = 0;
+
+        public AmbientAuraDrawable() {
+            applyFromFilter(fromColor);
+            applyToFilter(targetColor);
+        }
 
         public void setEnabled(boolean enabled) {
             if (this.enabled != enabled) {
                 this.enabled = enabled;
+                if (!enabled) {
+                    cancel();
+                }
                 invalidateSelf();
             }
         }
 
+        public void cancel() {
+            if (colorAnim != null) {
+                colorAnim.cancel();
+                colorAnim = null;
+            }
+        }
+
+        private void applyToFilter(int color) {
+            ColorFilter cf = (color == 0)
+                    ? null
+                    : new PorterDuffColorFilter(0xFF000000 | (color & 0x00FFFFFF), PorterDuff.Mode.SRC_IN);
+            bottomToPaint.setColorFilter(cf);
+            topToPaint.setColorFilter(cf);
+        }
+
+        private void applyFromFilter(int color) {
+            ColorFilter cf = (color == 0)
+                    ? null
+                    : new PorterDuffColorFilter(0xFF000000 | (color & 0x00FFFFFF), PorterDuff.Mode.SRC_IN);
+            bottomFromPaint.setColorFilter(cf);
+            topFromPaint.setColorFilter(cf);
+        }
+
+        private static int blendRgb(int c1, int c2, float f) {
+            int r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
+            int r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
+            int r = Math.round(r1 + (r2 - r1) * f);
+            int g = Math.round(g1 + (g2 - g1) * f);
+            int b = Math.round(b1 + (b2 - b1) * f);
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+
         public void setColorImmediate(int color) {
-            if (colorAnim != null) colorAnim.cancel();
+            cancel();
+            fromColor = color;
             currentColor = color;
             targetColor = color;
-            cachedColor = 0;
+            blendProgress = 1f;
+            applyFromFilter(color);
+            applyToFilter(color);
             invalidateSelf();
         }
 
         public void animateToColor(int newColor) {
             if (!enabled || newColor == 0 || newColor == targetColor) return;
+            cancel();
+            fromColor = (currentColor != 0) ? currentColor : newColor;
             targetColor = newColor;
-            if (colorAnim != null) colorAnim.cancel();
-            final int start = currentColor;
-            colorAnim = ValueAnimator.ofObject(new ArgbEvaluator(), start, newColor);
+            applyFromFilter(fromColor);
+            applyToFilter(targetColor);
+            if (fromColor == targetColor) {
+                currentColor = targetColor;
+                blendProgress = 1f;
+                invalidateSelf();
+                return;
+            }
+            blendProgress = 0f;
+            colorAnim = ValueAnimator.ofFloat(0f, 1f);
             colorAnim.setDuration(340);
             colorAnim.setInterpolator(AURA_INTERP);
             colorAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator animation) {
-                    currentColor = (Integer) animation.getAnimatedValue();
-                    cachedColor = 0;
+                    blendProgress = animation.getAnimatedFraction();
+                    currentColor = blendRgb(fromColor, targetColor, blendProgress);
                     invalidateSelf();
                 }
             });
@@ -482,32 +538,54 @@ public final class WallpaperManagerHelper {
 
         @Override
         public void draw(Canvas canvas) {
-            if (!enabled || currentColor == 0) return;
+            if (!enabled || (targetColor == 0 && fromColor == 0)) return;
             Rect b = getBounds();
             int w = b.width();
             int h = b.height();
             if (w <= 0 || h <= 0) return;
 
-            if (w != cachedW || h != cachedH || currentColor != cachedColor) {
+            if (w != cachedW || h != cachedH) {
                 cachedW = w;
                 cachedH = h;
-                cachedColor = currentColor;
-                int rgb = currentColor & 0x00FFFFFF;
-                bottomWashPaint.setShader(new RadialGradient(
+                RadialGradient bottomShader = new RadialGradient(
                         w * 0.50f, h * 0.94f, Math.max(40f, w * 0.65f),
-                        new int[]{0x32000000 | rgb, 0x10000000 | rgb, Color.TRANSPARENT},
+                        new int[]{0x32FFFFFF, 0x10FFFFFF, Color.TRANSPARENT},
                         new float[]{0f, 0.55f, 1f},
-                        Shader.TileMode.CLAMP));
-
-                topEchoPaint.setShader(new RadialGradient(
+                        Shader.TileMode.CLAMP);
+                RadialGradient topShader = new RadialGradient(
                         w * 0.16f, h * 0.16f, Math.max(30f, w * 0.42f),
-                        new int[]{0x14000000 | rgb, Color.TRANSPARENT},
+                        new int[]{0x14FFFFFF, Color.TRANSPARENT},
                         new float[]{0f, 1f},
-                        Shader.TileMode.CLAMP));
+                        Shader.TileMode.CLAMP);
+                bottomFromPaint.setShader(bottomShader);
+                bottomToPaint.setShader(bottomShader);
+                topFromPaint.setShader(topShader);
+                topToPaint.setShader(topShader);
             }
 
-            canvas.drawRect(b, bottomWashPaint);
-            canvas.drawRect(b, topEchoPaint);
+            if (blendProgress >= 0.999f) {
+                if (targetColor != 0) {
+                    bottomToPaint.setAlpha(255);
+                    topToPaint.setAlpha(255);
+                    canvas.drawRect(b, bottomToPaint);
+                    canvas.drawRect(b, topToPaint);
+                }
+            } else {
+                int toAlpha = Math.round(255f * blendProgress);
+                int fromAlpha = 255 - toAlpha;
+                if (fromAlpha > 0 && fromColor != 0) {
+                    bottomFromPaint.setAlpha(fromAlpha);
+                    topFromPaint.setAlpha(fromAlpha);
+                    canvas.drawRect(b, bottomFromPaint);
+                    canvas.drawRect(b, topFromPaint);
+                }
+                if (toAlpha > 0 && targetColor != 0) {
+                    bottomToPaint.setAlpha(toAlpha);
+                    topToPaint.setAlpha(toAlpha);
+                    canvas.drawRect(b, bottomToPaint);
+                    canvas.drawRect(b, topToPaint);
+                }
+            }
         }
 
         @Override public void setAlpha(int alpha) {}

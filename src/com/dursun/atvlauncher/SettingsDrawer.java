@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.SparseArray;
@@ -1226,7 +1225,7 @@ public class SettingsDrawer {
         titleTv.setText(spec.title);
         titleTv.setTextColor(0xFFF1F5F9);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14.5f, 1.15f));
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(titleTv);
@@ -1330,7 +1329,7 @@ public class SettingsDrawer {
         titleTv.setText(spec.title);
         titleTv.setTextColor(spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFEAF0FA);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.2f, 1.14f));
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1465,7 +1464,7 @@ public class SettingsDrawer {
             pill.setText(spec.subtitleOrValue);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.2f, 1.14f));
             pill.setTextColor(0xFFEAF0FA);
-            pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            pill.setTypeface(UiFonts.MEDIUM);
             pill.setPadding(Math.round(9 * density), Math.round(3 * density),
                     Math.round(9 * density), Math.round(3 * density));
             pill.setMaxLines(1);

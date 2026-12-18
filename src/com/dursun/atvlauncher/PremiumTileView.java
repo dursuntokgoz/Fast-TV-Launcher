@@ -548,7 +548,6 @@ public class PremiumTileView extends FrameLayout {
 
         private int cachedW = -1;
         private int cachedH = -1;
-        private boolean cachedFocus = false;
         private float sheenProgress = -1f;
         private ValueAnimator sheenAnim;
 
@@ -614,10 +613,9 @@ public class PremiumTileView extends FrameLayout {
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            if (w != cachedW || h != cachedH || focused != cachedFocus) {
+            if (w != cachedW || h != cachedH) {
                 cachedW = w;
                 cachedH = h;
-                cachedFocus = focused;
                 bevelPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, h,
                         0x30FFFFFF, 0x0A000000, Shader.TileMode.CLAMP));

@@ -3,7 +3,6 @@ package com.dursun.atvlauncher;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -231,7 +230,7 @@ public final class OttWidgetFactory {
             mono.setText((dl != null && !dl.isEmpty()) ? String.valueOf(Character.toUpperCase(dl.charAt(0))) : "?");
             mono.setTextColor(Color.WHITE);
             mono.setTextSize(TypedValue.COMPLEX_UNIT_PX, iconBoxSize * 0.44f);
-            mono.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            mono.setTypeface(UiFonts.MEDIUM_BOLD);
             iconHolder.addView(mono);
         }
         pill.addView(iconHolder);
@@ -570,8 +569,7 @@ public final class OttWidgetFactory {
         titleView.setText(isMoving ? "‹  " + displayLabel + "  ›" : displayLabel);
         titleView.setTextColor(isMoving ? moveTextColor : 0xFFC8D2E1);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.8f));
-        titleView.setTypeface(Typeface.create(
-                isMoving ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        titleView.setTypeface(isMoving ? UiFonts.MEDIUM : UiFonts.REGULAR);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
@@ -757,7 +755,7 @@ public final class OttWidgetFactory {
         numTv.setText("CH " + ch.number);
         numTv.setTextColor(0xFF34D399);
         numTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
-        numTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        numTv.setTypeface(UiFonts.MEDIUM);
         topRow.addView(numTv);
         tile.addView(topRow);
 
@@ -765,7 +763,7 @@ public final class OttWidgetFactory {
         nameInside.setText(ch.name);
         nameInside.setTextColor(0xFFF8FAFC);
         nameInside.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(14f));
-        nameInside.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        nameInside.setTypeface(UiFonts.MEDIUM);
         nameInside.setMaxLines(2);
         nameInside.setGravity(Gravity.CENTER);
         nameInside.setEllipsize(TextUtils.TruncateAt.END);
@@ -858,7 +856,7 @@ public final class OttWidgetFactory {
         plus.setText("+");
         plus.setTextColor(0xFFD0D8E6);
         plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        plus.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        plus.setTypeface(UiFonts.LIGHT);
         plus.setGravity(Gravity.CENTER);
         tile.addView(plus);
         wrapper.addView(tile);

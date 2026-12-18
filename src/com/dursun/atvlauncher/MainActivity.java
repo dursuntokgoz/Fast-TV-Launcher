@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -1451,7 +1450,7 @@ public class MainActivity extends Activity implements
         allAppsTitleTv.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         allAppsTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(15f));
-        allAppsTitleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        allAppsTitleTv.setTypeface(UiFonts.MEDIUM);
         allAppsTitleTv.setLetterSpacing(0.02f);
         allAppsTitleTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
         allAppsHeaderBar.addView(allAppsTitleTv);
@@ -1464,7 +1463,7 @@ public class MainActivity extends Activity implements
         hiddenModeBadgeTv.setText("Gizliler Açık");
         hiddenModeBadgeTv.setTextColor(0xFFFDE68A);
         hiddenModeBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
-        hiddenModeBadgeTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        hiddenModeBadgeTv.setTypeface(UiFonts.MEDIUM);
         hiddenModeBadgeTv.setPadding(Math.round(9 * density), Math.round(3 * density),
                 Math.round(9 * density), Math.round(3 * density));
         GradientDrawable hBadgeBg = new GradientDrawable();
@@ -1754,7 +1753,7 @@ public class MainActivity extends Activity implements
         lbl.setText(labelText);
         lbl.setTextColor(0xFF0B0E14);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.14f));
-        lbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        lbl.setTypeface(UiFonts.MEDIUM);
         lbl.setVisibility(View.GONE);
         btn.addView(lbl);
         topCapsuleLabels.add(lbl);
@@ -2435,7 +2434,7 @@ public class MainActivity extends Activity implements
                     : "\"" + searchQuery + L10n.t(uiPrefs, "empty_search_suffix"));
             msg.setTextColor(0xFFE2E8F0);
             msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(15f));
-            msg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            msg.setTypeface(UiFonts.MEDIUM);
             msg.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
             emptyBox.addView(msg);
 
@@ -2449,7 +2448,7 @@ public class MainActivity extends Activity implements
                         ? L10n.t(uiPrefs, "show_all_apps") : L10n.t(uiPrefs, "clear_search"));
                 resetBtn.setTextColor(0xFFEAF0FA);
                 resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.5f, 1.14f));
-                resetBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                resetBtn.setTypeface(UiFonts.MEDIUM);
                 resetBtn.setPadding(Math.round(18 * density), Math.round(9 * density),
                         Math.round(18 * density), Math.round(9 * density));
                 final GradientDrawable normalBg = new GradientDrawable();
@@ -2611,7 +2610,7 @@ public class MainActivity extends Activity implements
         }
 
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(14.5f));
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setTypeface(UiFonts.MEDIUM);
         tv.setLetterSpacing(0.02f);
         tv.setShadowLayer(6f, 0f, 1.5f, 0x99000000);
         parent.addView(tv);
@@ -2630,8 +2629,7 @@ public class MainActivity extends Activity implements
         chip.setLayoutParams(cp);
         chip.setText(label);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
-        chip.setTypeface(Typeface.create(
-                active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        chip.setTypeface(active ? UiFonts.MEDIUM : UiFonts.REGULAR);
         chip.setTextColor(active ? 0xFFFFFFFF : 0xCCDCE6F2);
         chip.setPadding(Math.round(12 * density), Math.round(5 * density),
                 Math.round(12 * density), Math.round(5 * density));

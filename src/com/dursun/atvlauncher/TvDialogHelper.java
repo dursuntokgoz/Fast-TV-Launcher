@@ -3,7 +3,6 @@ package com.dursun.atvlauncher;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -66,7 +65,7 @@ public final class TvDialogHelper {
         titleView.setText(title);
         titleView.setTextColor(0xFFF8FAFC);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18.5f, 1.15f));
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleView.setTypeface(UiFonts.MEDIUM);
         container.addView(titleView);
 
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -130,9 +129,7 @@ public final class TvDialogHelper {
                 public void onFocusChange(View v, boolean hasFocus) {
                     row.setBackground(hasFocus ? focusBg : normalBg);
                     row.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFD0D8E6);
-                    row.setTypeface(hasFocus
-                            ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                            : Typeface.create("sans-serif", Typeface.NORMAL));
+                    row.setTypeface(hasFocus ? UiFonts.MEDIUM : UiFonts.REGULAR);
                 }
             });
 
@@ -207,7 +204,7 @@ public final class TvDialogHelper {
         titleView.setText(title);
         titleView.setTextColor(0xFFF8FAFC);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18.5f, 1.15f));
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleView.setTypeface(UiFonts.MEDIUM);
         container.addView(titleView);
 
         final EditText input = new EditText(ctx);
@@ -251,7 +248,7 @@ public final class TvDialogHelper {
         okBtn.setGravity(Gravity.CENTER);
         okBtn.setTextColor(0xFFEAF0FA);
         okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
-        okBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        okBtn.setTypeface(UiFonts.MEDIUM);
         okBtn.setPadding(Math.round(16 * density), Math.round(11 * density),
                 Math.round(16 * density), Math.round(11 * density));
         final GradientDrawable okNormalBg = new GradientDrawable();
@@ -352,7 +349,7 @@ public final class TvDialogHelper {
         titleView.setText(title);
         titleView.setTextColor(0xFFF8FAFC);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18f, 1.15f));
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleView.setTypeface(UiFonts.MEDIUM);
         container.addView(titleView);
 
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -424,7 +421,7 @@ public final class TvDialogHelper {
                 btn.setGravity(Gravity.CENTER);
                 btn.setTextColor(0xFFEAF0FA);
                 btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, key.length() == 1 ? 16f : 12.5f);
-                btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                btn.setTypeface(UiFonts.MEDIUM);
                 btn.setFocusable(true);
                 btn.setFocusableInTouchMode(false);
                 btn.setClickable(true);

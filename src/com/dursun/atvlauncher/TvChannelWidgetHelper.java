@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.tv.TvContract;
 import android.net.Uri;
@@ -196,7 +195,7 @@ public final class TvChannelWidgetHelper {
         title.setText("TV Kanalları");
         title.setTextColor(0xFFE4E4E7);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTypeface(UiFonts.MEDIUM);
         title.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
         header.addView(title);
 
@@ -262,14 +261,14 @@ public final class TvChannelWidgetHelper {
             numTv.setText(ch.number);
             numTv.setTextColor(0xFFA1A1AA);
             numTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            numTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            numTv.setTypeface(UiFonts.MEDIUM);
             card.addView(numTv);
 
             final TextView nameTv = new TextView(ctx);
             nameTv.setText(ch.name);
             nameTv.setTextColor(0xFFE4E4E7);
             nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            nameTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            nameTv.setTypeface(UiFonts.MEDIUM);
             nameTv.setMaxLines(1);
             nameTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(

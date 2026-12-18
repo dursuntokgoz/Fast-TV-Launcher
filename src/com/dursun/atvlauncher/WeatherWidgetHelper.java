@@ -9,7 +9,6 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -704,7 +703,7 @@ public final class WeatherWidgetHelper {
                 dayTv.setText(df.dayShort);
                 dayTv.setTextColor(0xF2FFFFFF);
                 dayTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.12f));
-                dayTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                dayTv.setTypeface(UiFonts.MEDIUM);
                 dayTv.setShadowLayer(4f, 0f, 1f, 0x80000000);
                 col.addView(dayTv);
 
