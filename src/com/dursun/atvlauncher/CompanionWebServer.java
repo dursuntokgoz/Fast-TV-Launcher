@@ -1,8 +1,11 @@
 package com.dursun.atvlauncher;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -17,20 +20,24 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
 /**
  * On-demand, zero-dependency local LAN Web Studio server.
  * Starts ONLY when the user opens "Telefondan Yönet (Web)" and shuts down completely
- * when the dialog closes (0 KB RAM / 0% CPU when not in use).
- * Protected by a fresh per-session 4-digit PIN displayed on the TV screen.
+ * when the dialog closes or after 15 minutes of inactivity (0 KB RAM / 0% CPU when off).
+ * Protected by a cryptographically random per-session 4-digit PIN (X-Pin header only),
+ * per-IP brute-force lockout, RFC1918/loopback IP + Host validation, and upload/input guards.
  */
 public final class CompanionWebServer {
 
@@ -38,10 +45,27 @@ public final class CompanionWebServer {
         Map<String, AppItem> getAppsSnapshot();
         void onDataMutatedFromWeb();
         void onWallpaperMutatedFromWeb();
+        void onIdleTimeoutFromWeb();
     }
 
     private static final int BASE_PORT = 8787;
-    private static final int MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB safety cap
+    static final int MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB safety cap
+    private static final int MAX_HEADER_COUNT = 32;
+    private static final int MAX_HEADER_BYTES = 8192;
+    private static final int MAX_IMAGE_DIM = 4096;
+    private static final int MAX_FAILED_PIN_ATTEMPTS = 5;
+    private static final long PIN_LOCKOUT_MS = 60L * 1000L;
+    private static final long IDLE_TIMEOUT_MS = 15L * 60L * 1000L;
+    private static final int MAX_TRACKED_IPS = 64;
+    private static final Pattern PKG_PATTERN =
+            Pattern.compile("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$");
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private static final class PinAttemptState {
+        int failedCount;
+        long lockedUntilMs;
+    }
 
     private final Context appCtx;
     private final AppRepository repository;
@@ -49,12 +73,25 @@ public final class CompanionWebServer {
     private final TileCustomizationStore customStore;
     private final WebCallbacks callbacks;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ConcurrentHashMap<String, PinAttemptState> pinAttempts = new ConcurrentHashMap<>();
 
     private ServerSocket serverSocket;
-    private ExecutorService executor;
+    private ExecutorService acceptExecutor;
+    private ExecutorService workerExecutor;
     private volatile boolean running = false;
     private int boundPort = BASE_PORT;
     private String sessionPin = "0000";
+
+    private final Runnable idleShutdownTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            stop();
+            if (callbacks != null) {
+                callbacks.onIdleTimeoutFromWeb();
+            }
+        }
+    };
 
     public CompanionWebServer(
             Context ctx,
@@ -71,7 +108,8 @@ public final class CompanionWebServer {
 
     public String startAndGetUrl() {
         stop();
-        sessionPin = String.format(Locale.US, "%04d", 1000 + new Random().nextInt(9000));
+        pinAttempts.clear();
+        sessionPin = String.format(Locale.US, "%04d", 1000 + SECURE_RANDOM.nextInt(9000));
         for (int p = BASE_PORT; p < BASE_PORT + 10; p++) {
             try {
                 serverSocket = new ServerSocket(p);
@@ -84,21 +122,37 @@ public final class CompanionWebServer {
         if (serverSocket == null) return null;
 
         running = true;
-        executor = Executors.newSingleThreadExecutor();
-        executor.execute(new Runnable() {
+        resetIdleTimer();
+        workerExecutor = Executors.newFixedThreadPool(3);
+        acceptExecutor = Executors.newSingleThreadExecutor();
+        acceptExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 while (running && serverSocket != null && !serverSocket.isClosed()) {
-                    Socket client = null;
                     try {
-                        client = serverSocket.accept();
-                        client.setSoTimeout(8000);
-                        handleClient(client);
-                    } catch (Exception ignored) {
-                    } finally {
-                        if (client != null) {
+                        final Socket client = serverSocket.accept();
+                        if (!isAllowedClientAddress(client.getInetAddress())) {
                             try { client.close(); } catch (Exception ignored) {}
+                            continue;
                         }
+                        ExecutorService workers = workerExecutor;
+                        if (workers == null || workers.isShutdown()) {
+                            try { client.close(); } catch (Exception ignored) {}
+                            continue;
+                        }
+                        workers.execute(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    client.setSoTimeout(8000);
+                                    handleClient(client);
+                                } catch (Exception ignored) {
+                                } finally {
+                                    try { client.close(); } catch (Exception ignored) {}
+                                }
+                            }
+                        });
+                    } catch (Exception ignored) {
                     }
                 }
             }
@@ -106,6 +160,13 @@ public final class CompanionWebServer {
 
         String ip = resolveLocalIpv4();
         return "http://" + ip + ":" + boundPort;
+    }
+
+    private void resetIdleTimer() {
+        mainHandler.removeCallbacks(idleShutdownTask);
+        if (running) {
+            mainHandler.postDelayed(idleShutdownTask, IDLE_TIMEOUT_MS);
+        }
     }
 
     public String getSessionPin() {
@@ -122,19 +183,27 @@ public final class CompanionWebServer {
 
     public void stop() {
         running = false;
+        mainHandler.removeCallbacks(idleShutdownTask);
         if (serverSocket != null) {
             try { serverSocket.close(); } catch (Exception ignored) {}
             serverSocket = null;
         }
-        if (executor != null) {
-            try { executor.shutdownNow(); } catch (Exception ignored) {}
-            executor = null;
+        if (acceptExecutor != null) {
+            try { acceptExecutor.shutdownNow(); } catch (Exception ignored) {}
+            acceptExecutor = null;
         }
+        if (workerExecutor != null) {
+            try { workerExecutor.shutdownNow(); } catch (Exception ignored) {}
+            workerExecutor = null;
+        }
+        pinAttempts.clear();
     }
 
     private void handleClient(Socket socket) throws Exception {
         BufferedInputStream in = new BufferedInputStream(socket.getInputStream());
         OutputStream out = socket.getOutputStream();
+        String clientIp = (socket.getInetAddress() != null)
+                ? socket.getInetAddress().getHostAddress() : "unknown";
 
         String requestLine = readLine(in);
         if (requestLine == null || requestLine.isEmpty()) return;
@@ -153,37 +222,81 @@ public final class CompanionWebServer {
 
         Map<String, String> headers = new HashMap<>();
         int contentLength = 0;
+        boolean invalidContentLength = false;
+        int headerCount = 0;
+        int totalHeaderBytes = requestLine.length();
         String line;
         while ((line = readLine(in)) != null && !line.isEmpty()) {
+            headerCount++;
+            totalHeaderBytes += line.length() + 2;
+            if (headerCount > MAX_HEADER_COUNT || totalHeaderBytes > MAX_HEADER_BYTES) {
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Headers too large\"}");
+                return;
+            }
             int colon = line.indexOf(':');
             if (colon > 0) {
                 String k = line.substring(0, colon).trim().toLowerCase(Locale.US);
                 String v = line.substring(colon + 1).trim();
                 headers.put(k, v);
                 if ("content-length".equals(k)) {
-                    try { contentLength = Integer.parseInt(v); } catch (Exception ignored) {}
+                    try {
+                        long cl = Long.parseLong(v);
+                        if (cl < 0) {
+                            invalidContentLength = true;
+                        } else if (cl > MAX_UPLOAD_BYTES) {
+                            sendJson(out, 413, "{\"ok\":false,\"error\":\"Payload too large\"}");
+                            return;
+                        } else {
+                            contentLength = (int) cl;
+                        }
+                    } catch (Exception e) {
+                        invalidContentLength = true;
+                    }
                 }
             }
         }
-
-        byte[] bodyBytes = new byte[0];
-        if (contentLength > 0 && contentLength <= MAX_UPLOAD_BYTES) {
-            bodyBytes = readExactBytes(in, contentLength);
+        if (invalidContentLength) {
+            sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid Content-Length\"}");
+            return;
         }
+
+        // Prevent DNS rebinding by validating Host header against loopback / local IP
+        String hostHeader = headers.get("host");
+        if (hostHeader != null && !isAllowedHostHeader(hostHeader)) {
+            sendJson(out, 403, "{\"ok\":false,\"error\":\"Forbidden host\"}");
+            return;
+        }
+
+        resetIdleTimer();
 
         if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
             sendResponse(out, 200, "text/html; charset=utf-8", buildWebUiHtml().getBytes("UTF-8"), null);
             return;
         }
 
-        // All /api/* endpoints require session PIN via X-Pin header or ?pin= query param
-        String suppliedPin = headers.get("x-pin");
-        if (suppliedPin == null || suppliedPin.isEmpty()) {
-            suppliedPin = query.get("pin");
-        }
-        if (!sessionPin.equals(suppliedPin)) {
-            sendJson(out, 401, "{\"ok\":false,\"error\":\"Invalid PIN\"}");
+        // Enforce per-IP brute-force lockout before checking PIN
+        long nowMs = SystemClock.elapsedRealtime();
+        if (isIpLockedOut(clientIp, nowMs)) {
+            sendJson(out, 429, "{\"ok\":false,\"error\":\"Too many failed PIN attempts\"}");
             return;
+        }
+
+        // All /api/* endpoints require session PIN strictly via X-Pin header (never URL ?pin=)
+        String suppliedPin = headers.get("x-pin");
+        if (!constantTimeEquals(sessionPin, suppliedPin)) {
+            boolean lockedNow = recordFailedPin(clientIp, nowMs);
+            if (lockedNow) {
+                sendJson(out, 429, "{\"ok\":false,\"error\":\"Too many failed PIN attempts\"}");
+            } else {
+                sendJson(out, 401, "{\"ok\":false,\"error\":\"Invalid PIN\"}");
+            }
+            return;
+        }
+        clearFailedPin(clientIp);
+
+        byte[] bodyBytes = new byte[0];
+        if (contentLength > 0) {
+            bodyBytes = readExactBytes(in, contentLength);
         }
 
         if ("GET".equals(method) && "/api/status".equals(path)) {
@@ -209,25 +322,28 @@ public final class CompanionWebServer {
                     label = b.optString("label", "");
                 }
             }
-            if (pkg != null && !pkg.isEmpty()) {
+            if (isKnownInstalledPackage(pkg)) {
+                if (label != null && label.length() > 80) {
+                    label = label.substring(0, 80);
+                }
                 customStore.setCustomLabel(pkg, label);
                 notifyDataMutated();
                 sendJson(out, 200, "{\"ok\":true}");
             } else {
-                sendJson(out, 400, "{\"ok\":false,\"error\":\"Missing pkg\"}");
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid pkg\"}");
             }
         } else if ("POST".equals(method) && "/api/app/favorite".equals(path)) {
             String pkg = query.get("pkg");
-            if (pkg != null && !pkg.isEmpty()) {
+            if (isKnownInstalledPackage(pkg)) {
                 repository.toggleFavorite(pkg);
                 notifyDataMutated();
                 sendJson(out, 200, "{\"ok\":true}");
             } else {
-                sendJson(out, 400, "{\"ok\":false,\"error\":\"Missing pkg\"}");
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid pkg\"}");
             }
         } else if ("POST".equals(method) && "/api/app/hide".equals(path)) {
             String pkg = query.get("pkg");
-            if (pkg != null && !pkg.isEmpty()) {
+            if (isKnownInstalledPackage(pkg)) {
                 if (repository.isHidden(pkg)) {
                     repository.unhidePackage(pkg);
                 } else {
@@ -236,10 +352,10 @@ public final class CompanionWebServer {
                 notifyDataMutated();
                 sendJson(out, 200, "{\"ok\":true}");
             } else {
-                sendJson(out, 400, "{\"ok\":false,\"error\":\"Missing pkg\"}");
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid pkg\"}");
             }
         } else if ("POST".equals(method) && "/api/upload/wallpaper".equals(path)) {
-            if (bodyBytes.length > 0 && WallpaperManagerHelper.saveBytesAsWallpaper(bodyBytes, uiPrefs)) {
+            if (isValidImageBytes(bodyBytes) && WallpaperManagerHelper.saveBytesAsWallpaper(bodyBytes, uiPrefs)) {
                 uiPrefs.setDynamicWallpaperMode(DynamicWallpaperEngine.MODE_STATIC);
                 uiPrefs.setLiveShaderMode(LiveShaderWallpaperView.SHADER_OFF);
                 notifyWallpaperMutated();
@@ -249,7 +365,7 @@ public final class CompanionWebServer {
             }
         } else if ("POST".equals(method) && "/api/upload/banner".equals(path)) {
             String pkg = query.get("pkg");
-            if (pkg != null && !pkg.isEmpty() && bodyBytes.length > 0
+            if (isKnownInstalledPackage(pkg) && isValidImageBytes(bodyBytes)
                     && customStore.saveCustomBannerFromBytes(pkg, bodyBytes)) {
                 notifyDataMutated();
                 sendJson(out, 200, "{\"ok\":true}");
@@ -261,11 +377,161 @@ public final class CompanionWebServer {
         }
     }
 
+    private boolean isIpLockedOut(String ip, long nowMs) {
+        PinAttemptState st = pinAttempts.get(ip);
+        if (st == null) return false;
+        synchronized (st) {
+            if (st.lockedUntilMs > nowMs) return true;
+            if (st.lockedUntilMs > 0L && nowMs >= st.lockedUntilMs) {
+                st.lockedUntilMs = 0L;
+                st.failedCount = 0;
+            }
+            return false;
+        }
+    }
+
+    private boolean recordFailedPin(String ip, long nowMs) {
+        if (pinAttempts.size() >= MAX_TRACKED_IPS && !pinAttempts.containsKey(ip)) {
+            pinAttempts.clear();
+        }
+        PinAttemptState st = pinAttempts.get(ip);
+        if (st == null) {
+            PinAttemptState created = new PinAttemptState();
+            PinAttemptState prev = pinAttempts.putIfAbsent(ip, created);
+            st = (prev != null) ? prev : created;
+        }
+        synchronized (st) {
+            st.failedCount++;
+            if (st.failedCount >= MAX_FAILED_PIN_ATTEMPTS) {
+                st.lockedUntilMs = nowMs + PIN_LOCKOUT_MS;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private void clearFailedPin(String ip) {
+        pinAttempts.remove(ip);
+    }
+
+    private boolean isKnownInstalledPackage(String pkg) {
+        if (!isValidPackageName(pkg)) return false;
+        Map<String, AppItem> map = (callbacks != null) ? callbacks.getAppsSnapshot() : null;
+        return map != null && map.containsKey(pkg);
+    }
+
+    static boolean isValidPackageName(String pkg) {
+        if (pkg == null || pkg.isEmpty() || pkg.length() > 255) return false;
+        if (pkg.contains("..") || pkg.contains(",") || pkg.contains("/") || pkg.contains("\\")) {
+            return false;
+        }
+        return PKG_PATTERN.matcher(pkg).matches();
+    }
+
+    static boolean constantTimeEquals(String expected, String supplied) {
+        if (expected == null || supplied == null) return false;
+        try {
+            byte[] a = expected.getBytes("UTF-8");
+            byte[] b = supplied.getBytes("UTF-8");
+            return MessageDigest.isEqual(a, b);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static boolean isValidImageMagic(byte[] data) {
+        if (data == null || data.length < 12) return false;
+        // JPEG: FF D8 FF
+        if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
+            return true;
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if ((data[0] & 0xFF) == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47
+                && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) {
+            return true;
+        }
+        // WebP: RIFF....WEBP
+        if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isValidImageBytes(byte[] data) {
+        if (!isValidImageMagic(data)) return false;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+            return bounds.outWidth > 0 && bounds.outHeight > 0
+                    && bounds.outWidth <= MAX_IMAGE_DIM && bounds.outHeight <= MAX_IMAGE_DIM;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static boolean isAllowedClientAddress(InetAddress addr) {
+        if (addr == null) return false;
+        if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()) {
+            return true;
+        }
+        return false;
+    }
+
+    static boolean isAllowedHostHeader(String hostHeader) {
+        if (hostHeader == null) return false;
+        String h = hostHeader.trim().toLowerCase(Locale.US);
+        if (h.isEmpty()) return false;
+        // Strip port for IPv4/hostname or bracketed IPv6
+        if (h.startsWith("[")) {
+            int close = h.indexOf(']');
+            if (close <= 1) return false;
+            h = h.substring(1, close);
+        } else {
+            int colon = h.indexOf(':');
+            if (colon > 0) {
+                h = h.substring(0, colon);
+            }
+        }
+        if ("localhost".equals(h) || "127.0.0.1".equals(h) || "::1".equals(h)) {
+            return true;
+        }
+        // Only numeric RFC1918 / link-local IPv4 literals allowed (blocks DNS rebinding domains)
+        String[] octets = h.split("\\.");
+        if (octets.length != 4) return false;
+        int[] n = new int[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                n[i] = Integer.parseInt(octets[i]);
+                if (n[i] < 0 || n[i] > 255) return false;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        if (n[0] == 10) return true;
+        if (n[0] == 127) return true;
+        if (n[0] == 172 && n[1] >= 16 && n[1] <= 31) return true;
+        if (n[0] == 192 && n[1] == 168) return true;
+        if (n[0] == 169 && n[1] == 254) return true;
+        return false;
+    }
+
+    private String resolveAppVersionName() {
+        try {
+            PackageInfo pi = appCtx.getPackageManager().getPackageInfo(appCtx.getPackageName(), 0);
+            if (pi != null && pi.versionName != null && !pi.versionName.isEmpty()) {
+                return pi.versionName;
+            }
+        } catch (Exception ignored) {}
+        return "12.2";
+    }
+
     private String buildStatusJson() throws Exception {
         JSONObject root = new JSONObject();
         root.put("ok", true);
         root.put("app", "Fast TV Launcher");
-        root.put("version", "11.0");
+        root.put("version", resolveAppVersionName());
         root.put("freeRamMb", SystemStatusHelper.getAvailableRamMb(appCtx));
         root.put("totalRamMb", SystemStatusHelper.getTotalRamMb(appCtx));
 
@@ -369,19 +635,34 @@ public final class CompanionWebServer {
         sendResponse(out, code, "application/json; charset=utf-8", json.getBytes("UTF-8"), null);
     }
 
+    private static String statusTextFor(int code) {
+        switch (code) {
+            case 200: return "OK";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 413: return "Payload Too Large";
+            case 429: return "Too Many Requests";
+            default: return "Error";
+        }
+    }
+
     private static void sendResponse(
             OutputStream out,
             int code,
             String contentType,
             byte[] body,
             String contentDisposition) throws Exception {
-        String statusText = (code == 200) ? "OK"
-                : (code == 401 ? "Unauthorized" : (code == 400 ? "Bad Request" : "Not Found"));
         StringBuilder sb = new StringBuilder();
-        sb.append("HTTP/1.1 ").append(code).append(" ").append(statusText).append("\r\n");
+        sb.append("HTTP/1.1 ").append(code).append(" ").append(statusTextFor(code)).append("\r\n");
         sb.append("Content-Type: ").append(contentType).append("\r\n");
         sb.append("Content-Length: ").append(body.length).append("\r\n");
         sb.append("Cache-Control: no-store\r\n");
+        sb.append("X-Content-Type-Options: nosniff\r\n");
+        if (code == 429) {
+            sb.append("Retry-After: 60\r\n");
+        }
         if (contentDisposition != null) {
             sb.append("Content-Disposition: ").append(contentDisposition).append("\r\n");
         }
@@ -409,7 +690,7 @@ public final class CompanionWebServer {
         return "127.0.0.1";
     }
 
-    private static String buildWebUiHtml() {
+    static String buildWebUiHtml() {
         return "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<title>Fast TV Launcher (FTL) — Web Studio</title>"
@@ -419,31 +700,43 @@ public final class CompanionWebServer {
                 + "padding:9px 14px;font-weight:600;cursor:pointer;margin:4px 4px 0 0}button.sec{background:#26334a;color:#e2e8f0}"
                 + "input{background:#0b111d;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px 10px}"
                 + ".row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;gap:8px}"
-                + "</style></head><body>"
+                + ".pkg{font-size:11px;color:#94a3b8}</style></head><body>"
                 + "<div class='card'><h1>Fast TV Launcher (FTL) — Web Studio</h1>"
                 + "<div id='meta'>TV ekranındaki 4 haneli PIN kodunu girin</div>"
                 + "<div style='margin-top:10px'><input id='pin' placeholder='4 Haneli PIN' maxlength='4' style='width:120px'>"
-                + " <button onclick='load()'>Bağlan</button></div></div>"
+                + " <button id='btnConnect'>Bağlan</button></div></div>"
                 + "<div id='panel' style='display:none'>"
                 + "<div class='card'><b>Hızlı İşlemler</b><div style='margin-top:8px'>"
-                + "<button onclick='boost()'>RAM Temizle</button>"
-                + "<button class='sec' onclick='dlBackup()'>JSON Yedek İndir</button>"
-                + "</div><div style='margin-top:10px'>Duvar Kağıdı Yükle: <input type='file' accept='image/*' onchange='upWp(this)'></div></div>"
+                + "<button id='btnBoost'>RAM Temizle</button>"
+                + "<button class='sec' id='btnBackup'>JSON Yedek İndir</button>"
+                + "</div><div style='margin-top:10px'>Duvar Kağıdı Yükle: <input id='wpFile' type='file' accept='image/*'></div></div>"
                 + "<div class='card'><b>Uygulamalar</b><div id='apps'></div></div></div>"
                 + "<script>let P='';async function req(u,o){o=o||{};o.headers=Object.assign({'X-Pin':P},o.headers||{});return fetch(u,o);}"
+                + "function mkBtn(txt,cls,fn){let b=document.createElement('button');b.className=cls;b.textContent=txt;b.addEventListener('click',fn);return b;}"
                 + "async function load(){P=document.getElementById('pin').value.trim();let r=await req('/api/status');"
+                + "if(r.status===429){alert('Çok fazla hatalı PIN. 60 saniye bekleyin.');return;}"
                 + "if(!r.ok){alert('Hatalı PIN');return;}let d=await r.json();document.getElementById('panel').style.display='block';"
                 + "document.getElementById('meta').textContent='v'+d.version+' · Boş RAM: '+d.freeRamMb+'/'+d.totalRamMb+' MB · Favori: '+d.favoritesCount;"
-                + "let h='';for(let a of d.apps){h+=\"<div class='row'><div><b>\"+a.label+\"</b><div style='font-size:11px;color:#94a3b8'>\"+a.pkg+\"</div></div><div>\""
-                + "+\"<button class='sec' onclick=\\\"ren('\"+a.pkg+\"','\"+a.label.replace(/'/g,'')+\"')\\\">Ad</button>\""
-                + "+\"<button class='sec' onclick=\\\"act('/api/app/favorite?pkg=\"+encodeURIComponent(a.pkg)+\"')\\\">\"+(a.favorite?'★':'☆')+\"</button>\""
-                + "+\"<button class='sec' onclick=\\\"act('/api/app/hide?pkg=\"+encodeURIComponent(a.pkg)+\"')\\\">\"+(a.hidden?'Göster':'Gizle')+\"</button></div></div>\";}"
-                + "document.getElementById('apps').innerHTML=h;}"
+                + "let wrap=document.getElementById('apps');while(wrap.firstChild)wrap.removeChild(wrap.firstChild);"
+                + "for(let a of d.apps){let row=document.createElement('div');row.className='row';"
+                + "let left=document.createElement('div');let title=document.createElement('b');title.textContent=a.label;"
+                + "let sub=document.createElement('div');sub.className='pkg';sub.textContent=a.pkg;"
+                + "left.appendChild(title);left.appendChild(sub);"
+                + "let right=document.createElement('div');"
+                + "right.appendChild(mkBtn('Ad','sec',()=>ren(a.pkg,a.label)));"
+                + "right.appendChild(mkBtn(a.favorite?'★':'☆','sec',()=>act('/api/app/favorite?pkg='+encodeURIComponent(a.pkg))));"
+                + "right.appendChild(mkBtn(a.hidden?'Göster':'Gizle','sec',()=>act('/api/app/hide?pkg='+encodeURIComponent(a.pkg))));"
+                + "row.appendChild(left);row.appendChild(right);wrap.appendChild(row);}}"
                 + "async function act(u){await req(u,{method:'POST'});load();}"
                 + "async function ren(p,cur){let n=prompt('Yeni ad:',cur);if(n!==null){await req('/api/app/rename?pkg='+encodeURIComponent(p)+'&label='+encodeURIComponent(n),{method:'POST'});load();}}"
-                + "async function boost(){let r=await req('/api/ram-boost',{method:'POST'});let d=await r.json();alert('Boş RAM: '+d.availAfterMb+' MB (+'+d.freedMb+' MB)');load();}"
-                + "function dlBackup(){window.location='/api/backup?pin='+encodeURIComponent(P);}"
-                + "async function upWp(el){if(!el.files[0])return;let r=await req('/api/upload/wallpaper',{method:'POST',body:el.files[0]});if(r.ok)alert('Duvar kağıdı güncellendi!');}"
+                + "async function boost(){let r=await req('/api/ram-boost',{method:'POST'});if(!r.ok)return;let d=await r.json();alert('Boş RAM: '+d.availAfterMb+' MB (+'+d.freedMb+' MB)');load();}"
+                + "async function dlBackup(){let r=await req('/api/backup');if(!r.ok)return;let b=await r.blob();let u=URL.createObjectURL(b);"
+                + "let a=document.createElement('a');a.href=u;a.download='fast_tv_launcher_backup.json';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);}"
+                + "async function upWp(el){if(!el.files[0])return;let r=await req('/api/upload/wallpaper',{method:'POST',body:el.files[0]});if(r.ok)alert('Duvar kağıdı güncellendi!');else alert('Geçersiz görsel');}"
+                + "document.getElementById('btnConnect').addEventListener('click',load);"
+                + "document.getElementById('btnBoost').addEventListener('click',boost);"
+                + "document.getElementById('btnBackup').addEventListener('click',dlBackup);"
+                + "document.getElementById('wpFile').addEventListener('change',function(){upWp(this);});"
                 + "</script></body></html>";
     }
 }

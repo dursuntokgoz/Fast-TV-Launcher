@@ -228,6 +228,11 @@ public final class L10n {
         // v12.0 Universal TV Compatibility
         put("show_oem_utilities", "Sistem Sihirbazlarını Göster", "Show OEM Wizards", "OEM-Assistenten zeigen");
         put("settings_open_failed", "Sistem ayarları açılamadı", "Could not open system settings", "Systemeinstellungen konnten nicht geöffnet werden");
+
+        // v12.2 Security & Hardening
+        put("web_studio_timeout", "Web Studio hareketsizlik nedeniyle otomatik kapatıldı",
+                "Web Studio closed automatically due to inactivity",
+                "Web Studio wurde wegen Inaktivität automatisch geschlossen");
     }
 
     private static void put(String key, String tr, String en, String de) {

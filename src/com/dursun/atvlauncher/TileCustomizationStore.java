@@ -141,7 +141,17 @@ public final class TileCustomizationStore {
         Context c = (ctx != null) ? ctx.getApplicationContext() : appContext;
         File dir = new File(c.getFilesDir(), "custom_banners");
         String safe = sanitizePkg(pkg);
-        return new File(dir, safe + ".jpg");
+        File candidate = new File(dir, safe + ".jpg");
+        try {
+            String dirCanon = dir.getCanonicalPath();
+            String candCanon = candidate.getCanonicalPath();
+            if (!candCanon.startsWith(dirCanon + File.separator)) {
+                return new File(dir, "unknown.jpg");
+            }
+        } catch (Exception ignored) {
+            return new File(dir, "unknown.jpg");
+        }
+        return candidate;
     }
 
     public Drawable loadCustomBanner(Context ctx, String pkg) {
@@ -337,9 +347,16 @@ public final class TileCustomizationStore {
         ed.commit();
     }
 
-    private static String sanitizePkg(String pkg) {
-        if (pkg == null) return "unknown";
-        return pkg.replaceAll("[^a-zA-Z0-9._-]", "_");
+    static String sanitizePkg(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return "unknown";
+        String s = pkg.replaceAll("[^a-zA-Z0-9._-]", "_");
+        while (s.contains("..")) {
+            s = s.replace("..", "_");
+        }
+        while (s.startsWith(".")) {
+            s = "_" + s.substring(1);
+        }
+        return s.isEmpty() ? "unknown" : s;
     }
 
     private static int computeSampleSize(int w, int h, int reqW, int reqH) {

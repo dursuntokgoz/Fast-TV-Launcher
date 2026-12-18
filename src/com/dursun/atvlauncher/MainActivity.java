@@ -3813,6 +3813,15 @@ public class MainActivity extends Activity implements
                     public void onWallpaperMutatedFromWeb() {
                         applyBackground();
                     }
+
+                    @Override
+                    public void onIdleTimeoutFromWeb() {
+                        stopCompanionWebServer();
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "web_studio_timeout"), Toast.LENGTH_LONG).show();
+                        }
+                    }
                 });
         String url = companionWebServer.startAndGetUrl();
         if (url == null) {

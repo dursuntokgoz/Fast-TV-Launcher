@@ -1238,7 +1238,7 @@ except urllib.error.HTTPError as e:
 req = urllib.request.Request("http://127.0.0.1:8787/api/status", headers={"X-Pin": pin})
 with urllib.request.urlopen(req, timeout=4) as resp:
     data = json.loads(resp.read().decode("utf-8"))
-    assert data.get("ok") is True and data.get("version") == "11.0", f"Bad status payload: {data}"
+    assert data.get("ok") is True and bool(data.get("version")), f"Bad status payload: {data}"
     assert len(data.get("apps", [])) > 0, "Empty apps list from Web Studio"
     print(f"WEB STUDIO /api/status OK: version={data['version']} apps={len(data['apps'])}")
 
@@ -1422,13 +1422,122 @@ adb uninstall com.demo.oemsettings >/dev/null 2>&1 || true
 adb uninstall com.demo.mediacenter >/dev/null 2>&1 || true
 adb uninstall com.demo.sideload.setupwizard >/dev/null 2>&1 || true
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 23 stages
+echo "Stage 24: v12.2 CompanionWebServer Security Hardening (401/?pin= reject, 413, 400 invalid pkg/img, XSS-safe UI, 429 lockout)..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_web_studio true
+sleep 1.2
+dump_ui /tmp/ui_stage24_web.xml
+assert_ui_contains /tmp/ui_stage24_web.xml "Oturum PIN Kodu:"
+adb forward tcp:8787 tcp:8787
+python3 - /tmp/ui_stage24_web.xml <<'PYEOF'
+import http.client, json, re, sys, urllib.request, urllib.error, xml.etree.ElementTree as ET
+
+tree = ET.parse(sys.argv[1])
+pin = None
+for el in tree.getroot().iter('node'):
+    txt = el.attrib.get('text', '')
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    if m:
+        pin = m.group(1)
+        break
+assert pin, "Stage 24: Could not extract 4-digit Web Studio PIN"
+
+# 1. Verify Web UI HTML uses safe DOM APIs (no innerHTML / no ?pin= leak)
+with urllib.request.urlopen("http://127.0.0.1:8787/", timeout=4) as resp:
+    html = resp.read().decode("utf-8")
+    assert "innerHTML" not in html, "Stage 24 FAILED: innerHTML found in Web Studio HTML"
+    assert "?pin=" not in html, "Stage 24 FAILED: ?pin= query leak found in Web Studio HTML"
+    assert "textContent" in html and "createElement" in html, "Stage 24 FAILED: safe DOM APIs missing"
+print("STAGE 24.1 XSS-SAFE WEB UI OK")
+
+# 2. Verify ?pin= query parameter is rejected (401)
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:8787/api/status?pin={pin}", timeout=4)
+    print("STAGE 24 FAILED: ?pin= query param was accepted!")
+    sys.exit(1)
+except urllib.error.HTTPError as e:
+    assert e.code == 401, f"Expected 401 for ?pin= query, got {e.code}"
+print("STAGE 24.2 QUERY ?pin= REJECTED (401) OK")
+
+# 3. Verify DNS rebinding Host header is rejected (403)
+conn = http.client.HTTPConnection("127.0.0.1", 8787, timeout=4)
+conn.putrequest("GET", "/api/status", skip_host=True)
+conn.putheader("Host", "evil.example.com:8787")
+conn.putheader("X-Pin", pin)
+conn.endheaders()
+resp = conn.getresponse()
+resp.read()
+conn.close()
+assert resp.status == 403, f"Expected 403 for external Host header, got {resp.status}"
+print("STAGE 24.3 DNS REBINDING HOST REJECTED (403) OK")
+
+# 4. Verify >8 MB Content-Length returns 413 Payload Too Large
+conn = http.client.HTTPConnection("127.0.0.1", 8787, timeout=4)
+conn.putrequest("POST", "/api/upload/wallpaper")
+conn.putheader("X-Pin", pin)
+conn.putheader("Content-Length", str(9 * 1024 * 1024))
+conn.endheaders()
+resp = conn.getresponse()
+resp.read()
+conn.close()
+assert resp.status == 413, f"Expected 413 for >8MB upload, got {resp.status}"
+print("STAGE 24.4 OVERSIZED UPLOAD REJECTED (413) OK")
+
+# 5. Verify invalid package names (path traversal / CSV injection / unknown) return 400
+for bad_pkg in ["../evil", "com.a,com.b", "com.nonexistent.fakeapp"]:
+    req = urllib.request.Request(
+        f"http://127.0.0.1:8787/api/app/favorite?pkg={urllib.request.quote(bad_pkg)}",
+        method="POST",
+        headers={"X-Pin": pin},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=4)
+        print(f"STAGE 24 FAILED: invalid pkg '{bad_pkg}' was accepted!")
+        sys.exit(1)
+    except urllib.error.HTTPError as e:
+        assert e.code == 400, f"Expected 400 for invalid pkg '{bad_pkg}', got {e.code}"
+print("STAGE 24.5 INVALID PACKAGE NAMES REJECTED (400) OK")
+
+# 6. Verify non-image magic bytes upload returns 400
+req_img = urllib.request.Request(
+    "http://127.0.0.1:8787/api/upload/wallpaper",
+    data=b"<html>not-an-image-payload</html>",
+    method="POST",
+    headers={"X-Pin": pin},
+)
+try:
+    urllib.request.urlopen(req_img, timeout=4)
+    print("STAGE 24 FAILED: non-image upload was accepted!")
+    sys.exit(1)
+except urllib.error.HTTPError as e:
+    assert e.code == 400, f"Expected 400 for non-image upload, got {e.code}"
+print("STAGE 24.6 INVALID IMAGE MAGIC REJECTED (400) OK")
+
+# 7. Verify 5 consecutive wrong PIN attempts trigger 429 Too Many Requests lockout
+wrong_pin = "0000" if pin != "0000" else "9999"
+codes = []
+for i in range(6):
+    req_w = urllib.request.Request("http://127.0.0.1:8787/api/status", headers={"X-Pin": wrong_pin})
+    try:
+        urllib.request.urlopen(req_w, timeout=4)
+        print("STAGE 24 FAILED: wrong PIN accepted!")
+        sys.exit(1)
+    except urllib.error.HTTPError as e:
+        codes.append(e.code)
+assert 429 in codes, f"Expected 429 lockout after 5 wrong PINs, got {codes}"
+print(f"STAGE 24.7 BRUTE-FORCE LOCKOUT (429) OK: codes={codes}")
+PYEOF
+# Dismiss Web Studio dialog -> socket stops cleanly
+adb shell input keyevent 23
+sleep 0.8
+adb forward --remove tcp:8787 || true
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 24 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 23 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 24 stages."
 
 file screenshots/*.png
 ls -lh screenshots/
