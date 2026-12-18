@@ -86,6 +86,9 @@ public class MainActivity extends Activity implements
         public void run() {
             if (!isFinishing() && !isDestroyed() && screensaverOverlay != null
                     && uiPrefs.getScreensaverTimeoutMs() > 0L) {
+                if (liveShaderView != null) {
+                    liveShaderView.onPause();
+                }
                 screensaverOverlay.show();
             }
         }
@@ -437,6 +440,9 @@ public class MainActivity extends Activity implements
         setIntent(intent);
         if (screensaverOverlay != null && screensaverOverlay.isActive()) {
             screensaverOverlay.dismiss();
+            if (liveShaderView != null) {
+                liveShaderView.onResume();
+            }
             resetScreensaverIdleTimer();
         }
 
@@ -3365,6 +3371,9 @@ public class MainActivity extends Activity implements
     @Override
     public void onLaunchScreensaver() {
         if (screensaverOverlay != null) {
+            if (liveShaderView != null) {
+                liveShaderView.onPause();
+            }
             screensaverOverlay.show();
         }
     }

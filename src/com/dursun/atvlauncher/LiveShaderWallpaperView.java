@@ -5,6 +5,7 @@ import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 
 import java.nio.ByteBuffer;
@@ -36,6 +37,7 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
     private final ShaderRenderer renderer;
     private final Handler frameHandler = new Handler(Looper.getMainLooper());
     private boolean tickerRunning = false;
+    private boolean glResumed = false;
 
     private final Runnable frameTicker = new Runnable() {
         @Override
@@ -83,7 +85,10 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
 
     @Override
     public void onResume() {
-        super.onResume();
+        if (!glResumed) {
+            super.onResume();
+            glResumed = true;
+        }
         if (!tickerRunning) {
             tickerRunning = true;
             frameHandler.removeCallbacks(frameTicker);
@@ -95,13 +100,17 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
     public void onPause() {
         tickerRunning = false;
         frameHandler.removeCallbacks(frameTicker);
-        super.onPause();
+        if (glResumed) {
+            glResumed = false;
+            super.onPause();
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         tickerRunning = false;
         frameHandler.removeCallbacks(frameTicker);
+        glResumed = false;
         super.onDetachedFromWindow();
     }
 
@@ -214,6 +223,7 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
         private final FloatBuffer quadBuf;
         private volatile int mode;
         private int activeProgramMode = -1;
+        private int failedProgramMode = -1;
         private int program = 0;
         private int posHandle = -1;
         private int timeHandle = -1;
@@ -224,7 +234,7 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
 
         ShaderRenderer(int initialMode) {
             this.mode = initialMode;
-            this.startMs = System.currentTimeMillis();
+            this.startMs = SystemClock.elapsedRealtime();
             float[] verts = {
                     -1f, -1f,
                      1f, -1f,
@@ -249,7 +259,10 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
         @Override
         public void onSurfaceCreated(GL10 gl, EGLConfig config) {
             GLES20.glClearColor(0.04f, 0.08f, 0.12f, 1f);
+            // Old program IDs belong to the destroyed EGL context and must never be glDeleteProgram'd here.
+            program = 0;
             activeProgramMode = -1;
+            failedProgramMode = -1;
             ensureProgram();
         }
 
@@ -262,15 +275,15 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
 
         @Override
         public void onDrawFrame(GL10 gl) {
-            if (activeProgramMode != mode) {
+            if (activeProgramMode != mode && failedProgramMode != mode) {
                 ensureProgram();
             }
-            if (program == 0) {
+            if (program == 0 || mode == SHADER_OFF) {
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
                 return;
             }
             GLES20.glUseProgram(program);
-            float elapsedSec = ((System.currentTimeMillis() - startMs) % 3600000L) / 1000f;
+            float elapsedSec = ((SystemClock.elapsedRealtime() - startMs) % 86400000L) / 1000f;
             if (timeHandle >= 0) GLES20.glUniform1f(timeHandle, elapsedSec);
             if (resHandle >= 0) GLES20.glUniform2f(resHandle, surfaceW, surfaceH);
 
@@ -287,9 +300,14 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
                 GLES20.glDeleteProgram(program);
                 program = 0;
             }
-            activeProgramMode = mode;
+            int targetMode = mode;
+            if (targetMode == SHADER_OFF) {
+                activeProgramMode = SHADER_OFF;
+                failedProgramMode = -1;
+                return;
+            }
             String frag;
-            switch (mode) {
+            switch (targetMode) {
                 case SHADER_AURORA: frag = FRAG_AURORA; break;
                 case SHADER_WAVES: frag = FRAG_WAVES; break;
                 case SHADER_NEBULA: frag = FRAG_NEBULA; break;
@@ -298,9 +316,20 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
             }
             int vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
             int fs = compileShader(GLES20.GL_FRAGMENT_SHADER, frag);
-            if (vs == 0 || fs == 0) return;
+            if (vs == 0 || fs == 0) {
+                if (vs != 0) GLES20.glDeleteShader(vs);
+                if (fs != 0) GLES20.glDeleteShader(fs);
+                failedProgramMode = targetMode;
+                return;
+            }
 
             int prog = GLES20.glCreateProgram();
+            if (prog == 0) {
+                GLES20.glDeleteShader(vs);
+                GLES20.glDeleteShader(fs);
+                failedProgramMode = targetMode;
+                return;
+            }
             GLES20.glAttachShader(prog, vs);
             GLES20.glAttachShader(prog, fs);
             GLES20.glLinkProgram(prog);
@@ -308,11 +337,14 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
             GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linked, 0);
             GLES20.glDeleteShader(vs);
             GLES20.glDeleteShader(fs);
-            if (linked[0] == 0) {
+            if (linked[0] != GLES20.GL_TRUE) {
                 GLES20.glDeleteProgram(prog);
+                failedProgramMode = targetMode;
                 return;
             }
             program = prog;
+            activeProgramMode = targetMode;
+            failedProgramMode = -1;
             posHandle = GLES20.glGetAttribLocation(program, "aPos");
             timeHandle = GLES20.glGetUniformLocation(program, "uTime");
             resHandle = GLES20.glGetUniformLocation(program, "uRes");
