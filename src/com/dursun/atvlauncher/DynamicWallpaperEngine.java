@@ -9,14 +9,14 @@ import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Calendar;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,7 +32,10 @@ public final class DynamicWallpaperEngine {
     public static final int MODE_TIME_OF_DAY = 2;
 
     private static final String BING_FILE_NAME = "daily_bing_wp.jpg";
+    private static final String USER_AGENT = "FastTvLauncher/12.2";
     private static final long BING_REFRESH_MS = 12L * 60L * 60L * 1000L; // 12 hours
+    private static final int MAX_JSON_BYTES = 256 * 1024; // 256 KB
+    private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static volatile boolean fetchInFlight = false;
@@ -41,6 +44,26 @@ public final class DynamicWallpaperEngine {
 
     public static File getDailyBingFile(Context ctx) {
         return new File(ctx.getApplicationContext().getFilesDir(), BING_FILE_NAME);
+    }
+
+    /**
+     * Strictly allows only HTTPS URLs pointing to bing.com or its subdomains (e.g. www.bing.com, th.bing.com).
+     */
+    static boolean isAllowedBingUrl(String urlStr) {
+        if (urlStr == null || urlStr.isEmpty()) return false;
+        try {
+            URL u = new URL(urlStr);
+            if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+            if (u.getUserInfo() != null) return false;
+            int port = u.getPort();
+            if (port != -1 && port != 443) return false;
+            String host = u.getHost();
+            if (host == null || host.isEmpty()) return false;
+            String lower = host.toLowerCase(Locale.US);
+            return "bing.com".equals(lower) || lower.endsWith(".bing.com");
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /**
@@ -91,10 +114,11 @@ public final class DynamicWallpaperEngine {
                             String relUrl = first.optString("url", "");
                             String title = first.optString("title", "");
                             if (!relUrl.isEmpty()) {
-                                String imgUrl = relUrl.startsWith("http")
-                                        ? relUrl
-                                        : ("https://www.bing.com" + relUrl);
-                                if (downloadAndSaveRgb565(imgUrl, getDailyBingFile(appCtx))) {
+                                String imgUrl = relUrl.startsWith("/")
+                                        ? ("https://www.bing.com" + relUrl)
+                                        : relUrl;
+                                if (isAllowedBingUrl(imgUrl)
+                                        && downloadAndSaveRgb565(imgUrl, getDailyBingFile(appCtx))) {
                                     uiPrefs.setBingWallpaperMeta(title, System.currentTimeMillis());
                                     updated = true;
                                 }
@@ -113,27 +137,41 @@ public final class DynamicWallpaperEngine {
         });
     }
 
+    private static byte[] readBounded(InputStream in, int maxBytes) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                return null;
+            }
+            baos.write(buf, 0, n);
+        }
+        return baos.toByteArray();
+    }
+
     private static String httpGetString(String urlStr, int timeoutMs) {
+        if (!isAllowedBingUrl(urlStr)) return null;
         HttpURLConnection conn = null;
-        BufferedReader br = null;
+        InputStream in = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/11.0");
+            conn.setRequestProperty("User-Agent", USER_AGENT);
             if (conn.getResponseCode() != 200) return null;
-            br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line);
-            }
-            return sb.toString();
+            in = conn.getInputStream();
+            byte[] data = readBounded(in, MAX_JSON_BYTES);
+            if (data == null) return null;
+            return new String(data, "UTF-8");
         } catch (Exception ignored) {
             return null;
         } finally {
-            if (br != null) {
-                try { br.close(); } catch (Exception ignored) {}
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) {}
             }
             if (conn != null) {
                 conn.disconnect();
@@ -142,39 +180,55 @@ public final class DynamicWallpaperEngine {
     }
 
     private static boolean downloadAndSaveRgb565(String urlStr, File outFile) {
+        if (!isAllowedBingUrl(urlStr)) return false;
         HttpURLConnection conn = null;
         InputStream in = null;
         FileOutputStream fos = null;
+        Bitmap bmp = null;
+        Bitmap scaled = null;
         File tmpFile = new File(outFile.getParentFile(), outFile.getName() + ".tmp");
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(8000);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/11.0");
+            conn.setRequestProperty("User-Agent", USER_AGENT);
             if (conn.getResponseCode() != 200) return false;
 
             in = conn.getInputStream();
+            byte[] rawBytes = readBounded(in, MAX_IMAGE_BYTES);
+            if (rawBytes == null || rawBytes.length == 0) return false;
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false;
+
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            Bitmap bmp = BitmapFactory.decodeStream(in, null, opts);
+            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, 1920, 1080);
+            bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
             if (bmp == null) return false;
 
             // Clamp to 1920x1080 max for low-RAM TV efficiency
-            Bitmap scaled = bmp;
+            scaled = bmp;
             if (bmp.getWidth() > 1920 || bmp.getHeight() > 1080) {
                 float scale = Math.min(1920f / bmp.getWidth(), 1080f / bmp.getHeight());
                 int nw = Math.max(1, Math.round(bmp.getWidth() * scale));
                 int nh = Math.max(1, Math.round(bmp.getHeight() * scale));
                 scaled = Bitmap.createScaledBitmap(bmp, nw, nh, true);
-                if (scaled != bmp) bmp.recycle();
+                if (scaled != bmp) {
+                    bmp.recycle();
+                    bmp = null;
+                }
             }
 
             fos = new FileOutputStream(tmpFile);
             scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos);
             fos.flush();
+            try { fos.getFD().sync(); } catch (Exception ignored) {}
             fos.close();
             fos = null;
-            scaled.recycle();
 
             if (outFile.exists()) outFile.delete();
             return tmpFile.renameTo(outFile);
@@ -182,6 +236,12 @@ public final class DynamicWallpaperEngine {
             if (tmpFile.exists()) tmpFile.delete();
             return false;
         } finally {
+            if (scaled != null && !scaled.isRecycled()) {
+                scaled.recycle();
+            }
+            if (bmp != null && bmp != scaled && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
             if (in != null) {
                 try { in.close(); } catch (Exception ignored) {}
             }
@@ -192,5 +252,17 @@ public final class DynamicWallpaperEngine {
                 conn.disconnect();
             }
         }
+    }
+
+    private static int computeSampleSize(int w, int h, int reqW, int reqH) {
+        int inSample = 1;
+        if (h > reqH || w > reqW) {
+            int halfH = h / 2;
+            int halfW = w / 2;
+            while ((halfH / inSample) >= reqH && (halfW / inSample) >= reqW) {
+                inSample *= 2;
+            }
+        }
+        return inSample;
     }
 }

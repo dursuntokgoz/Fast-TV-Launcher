@@ -489,6 +489,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_reset_hidden", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             repository.clearHidden();
             uiPrefs.setShowHiddenApps(false);
             clearSearchQueryQuietly();
@@ -585,6 +588,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_web_studio", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -620,33 +626,53 @@ public class MainActivity extends Activity implements
         if (intent.getBooleanExtra("open_system", false)) {
             exitMoveMode();
             setStage(false, false);
-            if (settingsDrawer != null) {
-                settingsDrawer.openSystem(false);
-            }
+            openSettingsWithOptionalPin(new Runnable() {
+                @Override
+                public void run() {
+                    if (settingsDrawer != null) {
+                        settingsDrawer.openSystem(false);
+                    }
+                }
+            });
             return true;
         }
         if (intent.getBooleanExtra("open_wallpaper", false)) {
             exitMoveMode();
             setStage(false, false);
-            if (settingsDrawer != null) {
-                settingsDrawer.openWallpaper(false);
-            }
+            openSettingsWithOptionalPin(new Runnable() {
+                @Override
+                public void run() {
+                    if (settingsDrawer != null) {
+                        settingsDrawer.openWallpaper(false);
+                    }
+                }
+            });
             return true;
         }
         if (intent.getBooleanExtra("open_appearance", false)) {
             exitMoveMode();
             setStage(false, false);
-            if (settingsDrawer != null) {
-                settingsDrawer.openAppearance(false);
-            }
+            openSettingsWithOptionalPin(new Runnable() {
+                @Override
+                public void run() {
+                    if (settingsDrawer != null) {
+                        settingsDrawer.openAppearance(false);
+                    }
+                }
+            });
             return true;
         }
         if (intent.getBooleanExtra("open_settings", false)) {
             exitMoveMode();
             setStage(false, false);
-            if (settingsDrawer != null) {
-                settingsDrawer.open(false);
-            }
+            openSettingsWithOptionalPin(new Runnable() {
+                @Override
+                public void run() {
+                    if (settingsDrawer != null) {
+                        settingsDrawer.open(false);
+                    }
+                }
+            });
             return true;
         }
         if (intent.getBooleanExtra("demo_move_mode", false)) {
@@ -4067,9 +4093,20 @@ public class MainActivity extends Activity implements
     }
 
     private void openSettingsWithOptionalPin() {
-        if (settingsDrawer == null) return;
+        openSettingsWithOptionalPin(new Runnable() {
+            @Override
+            public void run() {
+                if (settingsDrawer != null) {
+                    settingsDrawer.open(true);
+                }
+            }
+        });
+    }
+
+    private void openSettingsWithOptionalPin(final Runnable openAction) {
+        if (settingsDrawer == null || openAction == null) return;
         if (!uiPrefs.isPinEnabled()) {
-            settingsDrawer.open(true);
+            openAction.run();
             return;
         }
         TvDialogHelper.showPinDialog(
@@ -4080,7 +4117,7 @@ public class MainActivity extends Activity implements
                     @Override
                     public void onSubmit(String entered) {
                         if (entered.equals(uiPrefs.getPinCode())) {
-                            settingsDrawer.open(true);
+                            openAction.run();
                         } else {
                             Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();
                         }

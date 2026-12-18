@@ -673,8 +673,12 @@ dump_ui /tmp/ui_stage13_pin_toggle_close.xml
 assert_ui_not_contains /tmp/ui_stage13_pin_toggle_close.xml "PIN Kilidi"
 assert_ui_not_contains /tmp/ui_stage13_pin_toggle_close.xml "Görünüm ve Grid"
 
-# Disable PIN (1234)
+# Verify exported open_system intent cannot bypass PIN lock, then unlock and disable PIN (1234)
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+dump_ui /tmp/ui_stage13_intent_pin_guard.xml
+assert_ui_contains /tmp/ui_stage13_intent_pin_guard.xml "PIN Kilidi"
+adb shell input keyevent 8 9 10 11
 sleep 1.2
 for _ in 1 2 3 4 5; do
     adb shell input keyevent 20
