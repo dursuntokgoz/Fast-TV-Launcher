@@ -3476,7 +3476,7 @@ public class MainActivity extends Activity implements
         int appCount = (cachedAppsMap != null) ? cachedAppsMap.size() : 0;
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
         List<String> lines = new ArrayList<>();
-        lines.add("Sürüm: Fast TV Launcher (FTL) v12.1");
+        lines.add("Sürüm: Fast TV Launcher (FTL) v12.2");
         lines.add(L10n.t(uiPrefs, "diag_cold_start") + ": " + lastColdStartMs + " ms  ·  "
                 + L10n.t(uiPrefs, "diag_last_resume") + ": " + lastResumeMs + " ms");
         lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
@@ -3488,7 +3488,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "perf_diagnostics"),
-                "v12.0 Universal TV Engine",
+                "v12.2 Hardened TV Engine",
                 lines,
                 new TvDialogHelper.OnItemSelected() {
                     @Override

@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v12.1
+# Fast TV Launcher (FTL) — v12.2
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -6,7 +6,7 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 23 aşamalı arayüz/fonksiyonel doğrulamalar ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 24 aşamalı arayüz/fonksiyonel/güvenlik doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
@@ -64,7 +64,19 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v12.0)
+## Sürüm Geçmişi (v7.0 → v12.2)
+
+### v12.2 — "Hardening & Stability" (Sıfır-Tahsis Render, Web Studio Güvenliği, Kararlılık & Android 8–14)
+- **Sıfır-Tahsis Render & Akıcı Odaklanma:** `RimOverlayView.onDraw()` artık odak geçişinde yeni `LinearGradient` üretmez; `AmbientAuraDrawable` animasyon karelerinde `RadialGradient` tahsisi yerine tek seferlik maskeler + alfa çapraz geçişi kullanır; tüm 27 kalan `Typeface.create()` çağrısı `UiFonts` önbelleğine alındı.
+- **OpenGL ES 2.0 Yaşam Döngüsü & Ekran Koruyucu Duraklatma:** `LiveShaderWallpaperView` artık yok edilen EGL bağlamına ait eski program tutamacını silmez, kısmi shader hatalarında kaynak sızdırmaz, monotonik `SystemClock.elapsedRealtime()` saati kullanır ve OLED/Sinema ekran koruyucu açıldığında GPU çizimini otomatik duraklatır.
+- **`CompanionWebServer` (`:8787`) Güvenlik Sertleştirmesi & Stage 24 CI:** `SecureRandom` PIN, sabit-zamanlı `MessageDigest.isEqual()`, IP başına 5 hatalı denemede 60 sn `429` kilidi, 15 dk hareketsizlikte otomatik kapanma, `?pin=` sorgusunun kaldırılması (yalnızca `X-Pin` başlığı + `Blob` yedek indirme), DOM API (`createElement`/`textContent`) ile Stored DOM XSS koruması, RFC1918/loopback IP + `Host` (DNS rebinding) filtresi, `>8 MB` için `413`, JPEG/PNG/WebP magic-bytes + `4096×4096` sınırı ve `TileCustomizationStore` yol geçişi (`..` + `getCanonicalPath`) koruması.
+- **Dışa Açık Intent PIN Koruması & Bing HTTPS Kilidi:** PIN kilidi aktifken dışa açık `open_settings`/`open_system`/`open_wallpaper`/`open_appearance` intent'leri PIN doğrulamasından geçer ve `demo_web_studio`/`demo_reset_hidden` engellenir; `DynamicWallpaperEngine` yalnızca `https://*.bing.com` adreslerini (yönlendirmesiz, 256 KB JSON / 8 MB görsel sınırıyla) kabul eder.
+- **Kararlılık & Ana İş Parçacığı I/O Temizliği:** `app_meta_cache_v3.tsv`, özel duvar kağıdı/banner ve yedek dosyaları `.tmp` + `fsync` + atomik `renameTo` ile yazılır; `ColorExtractor` & `IconQualityInspector` paylaşılan `Drawable` yarışı için kopya/senkronizasyon kullanır; `BackupRestoreManager` bozuk/boş JSON'da mevcut ayarları silmeden önce bellekte tam doğrulama ve 2 MB sınır uygular; `onResume` USB/Bluetooth/stat ve `boostMemory()` arka plan iş parçacığına taşındı; `FolderManager` bellek içi önbellek ve `AppUsageTracker` sıralama snapshot'ı eklendi; 5 günlük hava durumu günleri artık aktif dile (`L10n`) uyarlanır.
+- **Android 8–14 Uyumluluk & İzin Temizliği:** `BLUETOOTH` (`maxSdkVersion="30"`), `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`), `android:allowBackup="false"`, `restore_stock_launcher.sh` Google TV `pm enable` adımı ve tüm `L10n` anahtarlarının bağlanması.
+
+### v12.1 — "60 FPS GPU Optimizasyonları"
+- **Boşta Gölge Kaldırma & Katman Önbellekleme:** Odaksız kartların elevation gölgeleri kaldırıldı, statik scrim/hava durumu katmanları önbelleklendi ve Turbo modunda ortam ışığı kapatılarak düşük donanımlı TV'lerde 60 FPS akıcılık sağlandı.
+- **Marka & Lisans Güncellemesi:** Proje adı **Fast TV Launcher (FTL)** olarak güncellendi ve PolyForm Noncommercial 1.0.0 + Commercial çift lisans eklendi.
 
 ### v12.0 — "Universal TV Compatibility" (Tüm Android TV & Google TV Markaları İçin Evrensel Uyumluluk)
 - **Marka-Bağımsız İkon Kalite Denetçisi (`IconQualityInspector`):** `pm.getDefaultActivityIcon()` ile `20×20` normalize piksel karşılaştırması yaparak OEM'lerin kendi APK'larına gömdüğü yeşil Android robot kopyalarını (`resId != 0` olsa bile), boş/şeffaf/tek-renk veya mikro (`<16px`) bozuk ikonları tespit eder; sistem uygulamalarına anlamsal beyaz vektör ikonlar (Ayarlar → Koyu Arduvaz üzerinde beyaz dişli, Canlı TV/Tuner → beyaz TV ikonu, Dosya/Medya → beyaz klasör ikonu, diğer bozuk ikonlar → tipografik Monogram rozeti) atar.
