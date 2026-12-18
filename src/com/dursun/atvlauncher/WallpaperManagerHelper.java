@@ -700,7 +700,7 @@ public final class WallpaperManagerHelper {
         }
     }
 
-    private static int computeSampleSize(int w, int h, int reqW, int reqH) {
+    static int computeSampleSize(int w, int h, int reqW, int reqH) {
         int inSample = 1;
         if (h > reqH || w > reqW) {
             int halfH = h / 2;

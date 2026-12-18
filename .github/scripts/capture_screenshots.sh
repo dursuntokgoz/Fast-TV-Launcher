@@ -32,7 +32,7 @@ adb logcat -c || true
 # Install 10 lightweight CI demo TV banner apps BEFORE launcher so 5x2 Favorites seed cleanly
 bash .github/scripts/install_demo_tv_apps.sh
 
-echo "Installing Android Tv Launcher APK..."
+echo "Installing Fast TV Launcher APK..."
 adb install -r build/atv-launcher.apk
 
 # Prevent stock Quickstep launcher ANR dialogs from overlaying CI screenshots after batch APK installs
@@ -1183,7 +1183,7 @@ assert_ui_contains /tmp/ui_stage18_wake.xml "Favoriler"
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_diagnostics true
 sleep 1.0
 dump_ui /tmp/ui_stage18_diag.xml
-assert_ui_contains /tmp/ui_stage18_diag.xml "Android Tv Launcher v12.0"
+assert_ui_contains /tmp/ui_stage18_diag.xml "Fast TV Launcher (FTL)"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Soğuk Açılış:"
 assert_ui_contains /tmp/ui_stage18_diag.xml "Turbo Motor:"
 adb shell input keyevent 4

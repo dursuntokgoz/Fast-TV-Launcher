@@ -185,7 +185,7 @@ public final class TileCustomizationStore {
             is1 = null;
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
             is2 = c.getContentResolver().openInputStream(uri);
             if (is2 == null) return false;
             Bitmap raw = BitmapFactory.decodeStream(is2, null, opts);
@@ -212,7 +212,7 @@ public final class TileCustomizationStore {
             BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
             Bitmap raw = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
             return writeScaledBanner(appContext, pkg, raw);
         } catch (Exception e) {
@@ -228,7 +228,7 @@ public final class TileCustomizationStore {
             BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
             Bitmap raw = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             return writeScaledBanner(appContext, pkg, raw);
         } catch (Exception e) {
@@ -384,17 +384,5 @@ public final class TileCustomizationStore {
             s = "_" + s.substring(1);
         }
         return s.isEmpty() ? "unknown" : s;
-    }
-
-    private static int computeSampleSize(int w, int h, int reqW, int reqH) {
-        int inSample = 1;
-        if (h > reqH || w > reqW) {
-            int halfH = h / 2;
-            int halfW = w / 2;
-            while ((halfH / inSample) >= reqH && (halfW / inSample) >= reqW) {
-                inSample *= 2;
-            }
-        }
-        return inSample;
     }
 }

@@ -3477,12 +3477,13 @@ public class MainActivity extends Activity implements
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
         List<String> lines = new ArrayList<>();
         lines.add("Sürüm: Fast TV Launcher (FTL) v12.1");
-        lines.add("Soğuk Açılış: " + lastColdStartMs + " ms  ·  Son Dönüş: " + lastResumeMs + " ms");
+        lines.add(L10n.t(uiPrefs, "diag_cold_start") + ": " + lastColdStartMs + " ms  ·  "
+                + L10n.t(uiPrefs, "diag_last_resume") + ": " + lastResumeMs + " ms");
         lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
         lines.add("RAM: " + availRam + " MB boş / " + totalRam + " MB toplam");
         lines.add("Yüklü Uygulamalar: " + appCount + "  ·  Klasörler: " + folderCount);
         lines.add("Profil: " + profileManager.getStatusLabel(uiPrefs, cachedAppsMap));
-        lines.add("↻ Önbelleği Yenile (Cache Rebuild)");
+        lines.add("↻ " + L10n.t(uiPrefs, "diag_rebuild_cache"));
 
         TvDialogHelper.showListDialog(
                 this,
@@ -3501,7 +3502,7 @@ public class MainActivity extends Activity implements
                             lastWidgetSignature = "";
                             applyBackground();
                             reloadAllAsync(false);
-                            Toast.makeText(MainActivity.this, "Önbellek yenilendi", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "cache_rebuilt"), Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
@@ -3514,8 +3515,8 @@ public class MainActivity extends Activity implements
         }
         final boolean currentlyKids = profileManager.isKidsMode();
         List<String> opts = new ArrayList<>();
-        opts.add(currentlyKids ? "Çocuk Modunu Kapat (Standart Profil)" : "Çocuk Modunu Aç");
-        opts.add("Çocuk Modu Uygulamalarını Seç");
+        opts.add(currentlyKids ? L10n.t(uiPrefs, "kids_mode_off") : L10n.t(uiPrefs, "kids_mode_on"));
+        opts.add(L10n.t(uiPrefs, "kids_edit_apps"));
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "kids_mode"),

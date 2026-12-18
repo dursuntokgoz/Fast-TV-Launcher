@@ -206,7 +206,7 @@ public final class DynamicWallpaperEngine {
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, 1920, 1080);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, 1920, 1080);
             bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
             if (bmp == null) return false;
 
@@ -252,17 +252,5 @@ public final class DynamicWallpaperEngine {
                 conn.disconnect();
             }
         }
-    }
-
-    private static int computeSampleSize(int w, int h, int reqW, int reqH) {
-        int inSample = 1;
-        if (h > reqH || w > reqW) {
-            int halfH = h / 2;
-            int halfW = w / 2;
-            while ((halfH / inSample) >= reqH && (halfW / inSample) >= reqW) {
-                inSample *= 2;
-            }
-        }
-        return inSample;
     }
 }

@@ -90,7 +90,7 @@ public final class WallpaperBlurEngine {
             BitmapFactory.decodeResource(ctx.getResources(), resId, bounds);
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, BLUR_W, BLUR_H);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, BLUR_W, BLUR_H);
             Bitmap raw = BitmapFactory.decodeResource(ctx.getResources(), resId, opts);
             buildBlurredFromRaw(raw, key);
         } catch (Exception e) {
@@ -114,7 +114,7 @@ public final class WallpaperBlurEngine {
             BitmapFactory.decodeFile(path, bounds);
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, BLUR_W, BLUR_H);
+            opts.inSampleSize = WallpaperManagerHelper.computeSampleSize(bounds.outWidth, bounds.outHeight, BLUR_W, BLUR_H);
             Bitmap raw = BitmapFactory.decodeFile(path, opts);
             buildBlurredFromRaw(raw, key);
         } catch (Exception e) {
@@ -223,18 +223,6 @@ public final class WallpaperBlurEngine {
             }
         }
         bmp.setPixels(src, 0, w, 0, 0, w, h);
-    }
-
-    private static int computeSampleSize(int w, int h, int reqW, int reqH) {
-        int inSample = 1;
-        if (h > reqH || w > reqW) {
-            int halfH = h / 2;
-            int halfW = w / 2;
-            while ((halfH / inSample) >= reqH && (halfW / inSample) >= reqW) {
-                inSample *= 2;
-            }
-        }
-        return inSample;
     }
 
     /**
