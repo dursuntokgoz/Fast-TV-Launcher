@@ -594,23 +594,34 @@ public final class WallpaperManagerHelper {
     }
 
     private static boolean saveUriAsWallpaper(Activity activity, Uri uri, UiPreferences uiPrefs) {
+        InputStream is1 = null;
+        InputStream is2 = null;
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
-            InputStream is1 = activity.getContentResolver().openInputStream(uri);
+            is1 = activity.getContentResolver().openInputStream(uri);
             if (is1 == null) return false;
             BitmapFactory.decodeStream(is1, null, bounds);
             is1.close();
+            is1 = null;
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, 1920, 1080);
-            InputStream is2 = activity.getContentResolver().openInputStream(uri);
+            is2 = activity.getContentResolver().openInputStream(uri);
             if (is2 == null) return false;
             Bitmap bmp = BitmapFactory.decodeStream(is2, null, opts);
             is2.close();
+            is2 = null;
             return writeWallpaperBitmap(bmp, uiPrefs);
         } catch (Exception e) {
             return false;
+        } finally {
+            if (is1 != null) {
+                try { is1.close(); } catch (Exception ignored) {}
+            }
+            if (is2 != null) {
+                try { is2.close(); } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -642,17 +653,36 @@ public final class WallpaperManagerHelper {
 
     private static boolean writeWallpaperBitmap(Bitmap bmp, UiPreferences uiPrefs) {
         if (bmp == null) return false;
+        File out = uiPrefs.getCustomWallpaperFile();
+        File tmpFile = new File(out.getParentFile(), out.getName() + ".tmp");
+        FileOutputStream fos = null;
         try {
-            File out = uiPrefs.getCustomWallpaperFile();
-            FileOutputStream fos = new FileOutputStream(out);
+            fos = new FileOutputStream(tmpFile);
             bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos);
             fos.flush();
+            try { fos.getFD().sync(); } catch (Exception ignored) {}
             fos.close();
-            bmp.recycle();
+            fos = null;
+            if (!tmpFile.renameTo(out)) {
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                if (!tmpFile.renameTo(out)) {
+                    return false;
+                }
+            }
             uiPrefs.setCustomWallpaperEnabled(true);
             return true;
         } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
             return false;
+        } finally {
+            if (fos != null) {
+                try { fos.close(); } catch (Exception ignored) {}
+            }
+            if (!bmp.isRecycled()) {
+                bmp.recycle();
+            }
         }
     }
 

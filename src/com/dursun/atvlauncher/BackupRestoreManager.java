@@ -11,21 +11,23 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Full JSON Backup & Restore manager for transferring launcher layout, favorites,
  * hidden apps, custom tile names/colors, and appearance settings across TVs.
+ * Backward-compatible with v6+ JSON backups; validates entire payload in memory
+ * before modifying SharedPreferences so corrupt/empty JSON never wipes user settings.
  */
 public final class BackupRestoreManager {
 
@@ -33,6 +35,7 @@ public final class BackupRestoreManager {
     public static final int REQ_IMPORT_BACKUP = 4104;
     public static final String BACKUP_FILE_NAME = "android_tv_launcher_backup.json";
     private static final String MAIN_PREFS_NAME = "atv_launcher_prefs";
+    static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024; // 2 MB cap to prevent OOM
 
     private BackupRestoreManager() {}
 
@@ -88,52 +91,91 @@ public final class BackupRestoreManager {
         return root.toString(2);
     }
 
+    /**
+     * Parses and validates backup JSON into an in-memory map before touching SharedPreferences.
+     * Returns null if JSON is malformed, missing "prefs", or has zero valid preference entries.
+     */
+    static Map<String, Object> parseValidatedPrefs(String jsonText) {
+        if (jsonText == null || jsonText.trim().isEmpty()) return null;
+        if (jsonText.length() > MAX_BACKUP_BYTES) return null;
+        try {
+            JSONObject root = new JSONObject(jsonText);
+            JSONObject prefsObj = root.optJSONObject("prefs");
+            if (prefsObj == null) return null;
+
+            Map<String, Object> parsed = new LinkedHashMap<>();
+            Iterator<String> keys = prefsObj.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if (k == null || k.isEmpty()) continue;
+                JSONObject item = prefsObj.optJSONObject(k);
+                if (item == null || !item.has("t") || !item.has("v")) continue;
+                String t = item.optString("t", "");
+                if ("B".equals(t)) {
+                    parsed.put(k, Boolean.valueOf(item.optBoolean("v", false)));
+                } else if ("I".equals(t)) {
+                    parsed.put(k, Integer.valueOf(item.optInt("v", 0)));
+                } else if ("L".equals(t)) {
+                    parsed.put(k, Long.valueOf(item.optLong("v", 0L)));
+                } else if ("F".equals(t)) {
+                    parsed.put(k, Float.valueOf((float) item.optDouble("v", 0.0)));
+                } else if ("S".equals(t)) {
+                    parsed.put(k, item.optString("v", ""));
+                } else if ("SS".equals(t)) {
+                    JSONArray arr = item.optJSONArray("v");
+                    if (arr == null) continue;
+                    Set<String> set = new HashSet<>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        set.add(arr.optString(i, ""));
+                    }
+                    parsed.put(k, set);
+                }
+            }
+            return parsed.isEmpty() ? null : parsed;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     public static boolean restoreFromJson(
             Context ctx,
             String jsonText,
             TileCustomizationStore customStore) {
-        if (jsonText == null || jsonText.trim().isEmpty()) return false;
+        Map<String, Object> validated = parseValidatedPrefs(jsonText);
+        if (validated == null) return false;
+
         try {
             JSONObject root = new JSONObject(jsonText);
-            JSONObject prefsObj = root.optJSONObject("prefs");
-            if (prefsObj == null) return false;
-
             SharedPreferences prefs = ctx.getApplicationContext()
                     .getSharedPreferences(MAIN_PREFS_NAME, Context.MODE_PRIVATE);
             SharedPreferences.Editor ed = prefs.edit();
             ed.clear();
 
-            Iterator<String> keys = prefsObj.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                JSONObject item = prefsObj.optJSONObject(k);
-                if (item == null) continue;
-                String t = item.optString("t", "");
-                if ("B".equals(t)) {
-                    ed.putBoolean(k, item.optBoolean("v", false));
-                } else if ("I".equals(t)) {
-                    ed.putInt(k, item.optInt("v", 0));
-                } else if ("L".equals(t)) {
-                    ed.putLong(k, item.optLong("v", 0L));
-                } else if ("F".equals(t)) {
-                    ed.putFloat(k, (float) item.optDouble("v", 0.0));
-                } else if ("S".equals(t)) {
-                    ed.putString(k, item.optString("v", ""));
-                } else if ("SS".equals(t)) {
-                    JSONArray arr = item.optJSONArray("v");
-                    Set<String> set = new HashSet<>();
-                    if (arr != null) {
-                        for (int i = 0; i < arr.length(); i++) {
-                            set.add(arr.optString(i, ""));
-                        }
-                    }
-                    ed.putStringSet(k, set);
+            for (Map.Entry<String, Object> entry : validated.entrySet()) {
+                String k = entry.getKey();
+                Object v = entry.getValue();
+                if (v instanceof Boolean) {
+                    ed.putBoolean(k, ((Boolean) v).booleanValue());
+                } else if (v instanceof Integer) {
+                    ed.putInt(k, ((Integer) v).intValue());
+                } else if (v instanceof Long) {
+                    ed.putLong(k, ((Long) v).longValue());
+                } else if (v instanceof Float) {
+                    ed.putFloat(k, ((Float) v).floatValue());
+                } else if (v instanceof String) {
+                    ed.putString(k, (String) v);
+                } else if (v instanceof Set) {
+                    ed.putStringSet(k, (Set<String>) v);
                 }
             }
             ed.commit();
 
             if (customStore != null && root.has("tile_customizations")) {
-                customStore.importFromJson(root.optJSONObject("tile_customizations"));
+                JSONObject customObj = root.optJSONObject("tile_customizations");
+                if (customObj != null) {
+                    customStore.importFromJson(customObj);
+                }
             }
             return true;
         } catch (Exception e) {
@@ -193,11 +235,18 @@ public final class BackupRestoreManager {
     public static boolean importBackupFromLocalFile(Context ctx, TileCustomizationStore customStore) {
         File f = findLatestLocalBackup(ctx);
         if (f == null) return false;
+        FileInputStream fis = null;
         try {
-            String json = readAllUtf8(new FileInputStream(f));
+            fis = new FileInputStream(f);
+            String json = readAllUtf8(fis);
+            fis = null;
             return restoreFromJson(ctx, json, customStore);
         } catch (Exception e) {
             return false;
+        } finally {
+            if (fis != null) {
+                try { fis.close(); } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -239,31 +288,43 @@ public final class BackupRestoreManager {
         }
         Uri uri = data.getData();
         if (requestCode == REQ_EXPORT_BACKUP) {
+            OutputStream os = null;
             try {
                 String json = buildBackupJson(activity, customStore);
-                OutputStream os = activity.getContentResolver().openOutputStream(uri);
+                os = activity.getContentResolver().openOutputStream(uri);
                 if (os != null) {
                     os.write(json.getBytes("UTF-8"));
                     os.flush();
-                    os.close();
                     Toast.makeText(activity, "Yedek dosyası kaydedildi", Toast.LENGTH_SHORT).show();
                     return true;
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            } finally {
+                if (os != null) {
+                    try { os.close(); } catch (Exception ignored) {}
+                }
+            }
             Toast.makeText(activity, "Yedek kaydedilemedi", Toast.LENGTH_SHORT).show();
             return true;
         } else {
+            InputStream is = null;
             try {
-                InputStream is = activity.getContentResolver().openInputStream(uri);
+                is = activity.getContentResolver().openInputStream(uri);
                 if (is != null) {
                     String json = readAllUtf8(is);
+                    is = null;
                     if (restoreFromJson(activity, json, customStore)) {
                         Toast.makeText(activity, "Yedek başarıyla geri yüklendi", Toast.LENGTH_SHORT).show();
                         if (onRestored != null) onRestored.run();
                         return true;
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            } finally {
+                if (is != null) {
+                    try { is.close(); } catch (Exception ignored) {}
+                }
+            }
             Toast.makeText(activity, "Geçersiz yedek dosyası", Toast.LENGTH_SHORT).show();
             return true;
         }
@@ -271,16 +332,27 @@ public final class BackupRestoreManager {
 
     private static boolean tryWriteBytes(File target, byte[] bytes) {
         FileOutputStream fos = null;
+        File parent = target.getParentFile();
+        File tmpFile = new File(parent, target.getName() + ".tmp");
         try {
-            File parent = target.getParentFile();
             if (parent != null && !parent.exists()) {
                 parent.mkdirs();
             }
-            fos = new FileOutputStream(target);
+            fos = new FileOutputStream(tmpFile);
             fos.write(bytes);
             fos.flush();
+            try { fos.getFD().sync(); } catch (Exception ignored) {}
+            fos.close();
+            fos = null;
+            if (!tmpFile.renameTo(target)) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+                return tmpFile.renameTo(target);
+            }
             return true;
         } catch (Exception ignored) {
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
             return false;
         } finally {
             if (fos != null) {
@@ -289,17 +361,22 @@ public final class BackupRestoreManager {
         }
     }
 
-    private static String readAllUtf8(InputStream is) throws Exception {
-        BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-        StringBuilder sb = new StringBuilder();
+    static String readAllUtf8(InputStream is) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
         try {
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                total += n;
+                if (total > MAX_BACKUP_BYTES) {
+                    return null;
+                }
+                baos.write(buf, 0, n);
             }
         } finally {
-            br.close();
+            try { is.close(); } catch (Exception ignored) {}
         }
-        return sb.toString();
+        return new String(baos.toByteArray(), "UTF-8");
     }
 }

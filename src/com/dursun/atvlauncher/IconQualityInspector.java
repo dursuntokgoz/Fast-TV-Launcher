@@ -309,10 +309,19 @@ public final class IconQualityInspector {
         try {
             bmp = Bitmap.createBitmap(SAMPLE_SIZE, SAMPLE_SIZE, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
-            Rect oldBounds = new Rect(d.getBounds());
-            d.setBounds(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-            d.draw(canvas);
-            d.setBounds(oldBounds);
+            Drawable.ConstantState cs = d.getConstantState();
+            Drawable target = (cs != null) ? cs.newDrawable() : null;
+            if (target != null && target != d) {
+                target.setBounds(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+                target.draw(canvas);
+            } else {
+                synchronized (d) {
+                    Rect oldBounds = new Rect(d.getBounds());
+                    d.setBounds(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+                    d.draw(canvas);
+                    d.setBounds(oldBounds);
+                }
+            }
             int[] pixels = new int[PIXEL_COUNT];
             bmp.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
             return pixels;

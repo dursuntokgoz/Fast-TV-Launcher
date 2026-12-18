@@ -49,11 +49,31 @@ public final class ColorExtractor {
     private static final int DARK_SLATE_BOT = 0xFF1A2533;
     private static final int DARK_SLATE_GLOW = 0xFF60A5FA;
 
-    private static final Map<String, int[]> PALETTE_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, TileColorStyle> TILE_STYLE_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, String> STYLE_FINGERPRINTS = new ConcurrentHashMap<>();
+    private static final int MAX_CACHE_ENTRIES = 256;
+
+    private static final class CachedEntry {
+        final TileColorStyle style;
+        final String fingerprint;
+        final int[] studioPalette;
+
+        CachedEntry(TileColorStyle style, String fingerprint) {
+            this.style = style;
+            this.fingerprint = (fingerprint != null && !fingerprint.isEmpty()) ? fingerprint : null;
+            int studioBase = style.lightSurface ? FALLBACK_STUDIO_BASE : style.bottomColor;
+            this.studioPalette = new int[]{studioBase, style.glowColor};
+        }
+    }
+
+    private static final ConcurrentHashMap<String, CachedEntry> CACHE = new ConcurrentHashMap<>();
 
     private ColorExtractor() {}
+
+    private static void putEntryBounded(String pkg, CachedEntry entry) {
+        if (CACHE.size() >= MAX_CACHE_ENTRIES && !CACHE.containsKey(pkg)) {
+            CACHE.clear();
+        }
+        CACHE.put(pkg, entry);
+    }
 
     public static void putCachedStyle(String pkg, TileColorStyle style) {
         putCachedStyle(pkg, style, null);
@@ -61,43 +81,44 @@ public final class ColorExtractor {
 
     public static void putCachedStyle(String pkg, TileColorStyle style, String iconFingerprint) {
         if (pkg != null && style != null) {
-            TILE_STYLE_CACHE.put(pkg, style);
-            PALETTE_CACHE.remove(pkg);
-            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
-                STYLE_FINGERPRINTS.put(pkg, iconFingerprint);
+            String fp = iconFingerprint;
+            if (fp == null || fp.isEmpty()) {
+                CachedEntry prev = CACHE.get(pkg);
+                if (prev != null) fp = prev.fingerprint;
             }
+            putEntryBounded(pkg, new CachedEntry(style, fp));
         }
     }
 
     public static String getCachedFingerprint(String pkg) {
-        return (pkg != null) ? STYLE_FINGERPRINTS.get(pkg) : null;
+        if (pkg == null) return null;
+        CachedEntry entry = CACHE.get(pkg);
+        return (entry != null) ? entry.fingerprint : null;
     }
 
     public static void invalidateIfFingerprintChanged(String pkg, String expectedFingerprint) {
         if (pkg == null || expectedFingerprint == null || expectedFingerprint.isEmpty()) return;
-        String cachedFp = STYLE_FINGERPRINTS.get(pkg);
-        if (cachedFp == null || !expectedFingerprint.equals(cachedFp)) {
-            TILE_STYLE_CACHE.remove(pkg);
-            PALETTE_CACHE.remove(pkg);
-            STYLE_FINGERPRINTS.remove(pkg);
+        CachedEntry entry = CACHE.get(pkg);
+        if (entry != null && (entry.fingerprint == null || !expectedFingerprint.equals(entry.fingerprint))) {
+            CACHE.remove(pkg);
         }
     }
 
     public static void removeCachedPackage(String pkg) {
         if (pkg == null) return;
-        TILE_STYLE_CACHE.remove(pkg);
-        PALETTE_CACHE.remove(pkg);
-        STYLE_FINGERPRINTS.remove(pkg);
+        CACHE.remove(pkg);
     }
 
     public static void clearAllCaches() {
-        TILE_STYLE_CACHE.clear();
-        PALETTE_CACHE.clear();
-        STYLE_FINGERPRINTS.clear();
+        CACHE.clear();
     }
 
     public static Map<String, TileColorStyle> snapshotStyleCache() {
-        return new HashMap<>(TILE_STYLE_CACHE);
+        Map<String, TileColorStyle> out = new HashMap<>();
+        for (Map.Entry<String, CachedEntry> e : CACHE.entrySet()) {
+            out.put(e.getKey(), e.getValue().style);
+        }
+        return out;
     }
 
     public static TileColorStyle getVibrantTileStyle(String pkg, Drawable drawable) {
@@ -109,24 +130,20 @@ public final class ColorExtractor {
             Drawable drawable,
             String iconFingerprint) {
         if (pkg != null) {
-            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
-                String cachedFp = STYLE_FINGERPRINTS.get(pkg);
-                if (cachedFp == null || !iconFingerprint.equals(cachedFp)) {
-                    TILE_STYLE_CACHE.remove(pkg);
-                    PALETTE_CACHE.remove(pkg);
-                    STYLE_FINGERPRINTS.remove(pkg);
+            CachedEntry entry = CACHE.get(pkg);
+            if (entry != null) {
+                if (iconFingerprint != null && !iconFingerprint.isEmpty()
+                        && (entry.fingerprint == null || !iconFingerprint.equals(entry.fingerprint))) {
+                    CACHE.remove(pkg);
+                } else {
+                    return entry.style;
                 }
             }
-            TileColorStyle cached = TILE_STYLE_CACHE.get(pkg);
-            if (cached != null) return cached;
         }
 
         TileColorStyle style = computeVibrantTileStyle(pkg, drawable);
         if (pkg != null) {
-            TILE_STYLE_CACHE.put(pkg, style);
-            if (iconFingerprint != null && !iconFingerprint.isEmpty()) {
-                STYLE_FINGERPRINTS.put(pkg, iconFingerprint);
-            }
+            putEntryBounded(pkg, new CachedEntry(style, iconFingerprint));
         }
         return style;
     }
@@ -136,18 +153,27 @@ public final class ColorExtractor {
             return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
         }
 
+        Bitmap bmp = null;
         try {
             int size = 28;
-            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
-            int oldL = drawable.getBounds().left;
-            int oldT = drawable.getBounds().top;
-            int oldR = drawable.getBounds().right;
-            int oldB = drawable.getBounds().bottom;
-
-            drawable.setBounds(0, 0, size, size);
-            drawable.draw(canvas);
-            drawable.setBounds(oldL, oldT, oldR, oldB);
+            Drawable.ConstantState cs = drawable.getConstantState();
+            Drawable target = (cs != null) ? cs.newDrawable() : null;
+            if (target != null && target != drawable) {
+                target.setBounds(0, 0, size, size);
+                target.draw(canvas);
+            } else {
+                synchronized (drawable) {
+                    int oldL = drawable.getBounds().left;
+                    int oldT = drawable.getBounds().top;
+                    int oldR = drawable.getBounds().right;
+                    int oldB = drawable.getBounds().bottom;
+                    drawable.setBounds(0, 0, size, size);
+                    drawable.draw(canvas);
+                    drawable.setBounds(oldL, oldT, oldR, oldB);
+                }
+            }
 
             double sumR = 0, sumG = 0, sumB = 0, colorWeight = 0;
             double sumLum = 0;
@@ -293,6 +319,10 @@ public final class ColorExtractor {
             return new TileColorStyle(topColor, botColor, glowColor, false, needsPlate);
         } catch (Exception ignored) {
             return new TileColorStyle(DARK_SLATE_TOP, DARK_SLATE_BOT, DARK_SLATE_GLOW, false, false);
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
         }
     }
 
@@ -304,15 +334,18 @@ public final class ColorExtractor {
     }
 
     public static int[] getStudioPalette(String pkg, Drawable drawable) {
-        int[] cached = PALETTE_CACHE.get(pkg);
-        if (cached != null) return cached;
+        if (pkg != null) {
+            CachedEntry entry = CACHE.get(pkg);
+            if (entry != null) return entry.studioPalette;
+        }
 
         TileColorStyle vibrant = getVibrantTileStyle(pkg, drawable);
+        if (pkg != null) {
+            CachedEntry entry = CACHE.get(pkg);
+            if (entry != null) return entry.studioPalette;
+        }
         int studioBase = vibrant.lightSurface ? FALLBACK_STUDIO_BASE : vibrant.bottomColor;
-        int ambientGlow = vibrant.glowColor;
-        int[] pair = new int[]{studioBase, ambientGlow};
-        PALETTE_CACHE.put(pkg, pair);
-        return pair;
+        return new int[]{studioBase, vibrant.glowColor};
     }
 
     public static int getStudioBaseColor(String pkg, Drawable drawable) {

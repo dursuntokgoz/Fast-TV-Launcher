@@ -173,23 +173,34 @@ public final class TileCustomizationStore {
     public boolean saveCustomBannerFromUri(Context ctx, String pkg, Uri uri) {
         if (pkg == null || uri == null) return false;
         Context c = (ctx != null) ? ctx : appContext;
+        InputStream is1 = null;
+        InputStream is2 = null;
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
-            InputStream is1 = c.getContentResolver().openInputStream(uri);
+            is1 = c.getContentResolver().openInputStream(uri);
             if (is1 == null) return false;
             BitmapFactory.decodeStream(is1, null, bounds);
             is1.close();
+            is1 = null;
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_BANNER_W, MAX_BANNER_H);
-            InputStream is2 = c.getContentResolver().openInputStream(uri);
+            is2 = c.getContentResolver().openInputStream(uri);
             if (is2 == null) return false;
             Bitmap raw = BitmapFactory.decodeStream(is2, null, opts);
             is2.close();
+            is2 = null;
             return writeScaledBanner(c, pkg, raw);
         } catch (Exception e) {
             return false;
+        } finally {
+            if (is1 != null) {
+                try { is1.close(); } catch (Exception ignored) {}
+            }
+            if (is2 != null) {
+                try { is2.close(); } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -228,11 +239,13 @@ public final class TileCustomizationStore {
     private boolean writeScaledBanner(Context ctx, String pkg, Bitmap raw) {
         if (raw == null) return false;
         Bitmap out = null;
+        FileOutputStream fos = null;
+        File target = getBannerFile(ctx, pkg);
+        File tmpFile = new File(target.getParentFile(), target.getName() + ".tmp");
         try {
             int sw = raw.getWidth();
             int sh = raw.getHeight();
             if (sw <= 0 || sh <= 0) {
-                raw.recycle();
                 return false;
             }
             out = Bitmap.createBitmap(MAX_BANNER_W, MAX_BANNER_H, Bitmap.Config.ARGB_8888);
@@ -247,20 +260,34 @@ public final class TileCustomizationStore {
             canvas.drawBitmap(raw, m, paint);
             raw.recycle();
 
-            File target = getBannerFile(ctx, pkg);
             File parent = target.getParentFile();
             if (parent != null && !parent.exists()) {
                 parent.mkdirs();
             }
-            FileOutputStream fos = new FileOutputStream(target);
+            fos = new FileOutputStream(tmpFile);
             out.compress(Bitmap.CompressFormat.JPEG, 88, fos);
             fos.flush();
+            try { fos.getFD().sync(); } catch (Exception ignored) {}
             fos.close();
-            out.recycle();
+            fos = null;
+            if (!tmpFile.renameTo(target)) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+                if (!tmpFile.renameTo(target)) {
+                    return false;
+                }
+            }
             return true;
         } catch (Exception e) {
-            if (out != null && !out.isRecycled()) out.recycle();
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
             return false;
+        } finally {
+            if (fos != null) {
+                try { fos.close(); } catch (Exception ignored) {}
+            }
+            if (!raw.isRecycled()) raw.recycle();
+            if (out != null && !out.isRecycled()) out.recycle();
         }
     }
 

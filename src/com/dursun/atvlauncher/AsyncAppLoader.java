@@ -198,9 +198,11 @@ public final class AsyncAppLoader {
         File tmpFile = new File(ctx.getFilesDir(), CACHE_FILE_NAME + ".tmp");
         PackageManager pm = ctx.getPackageManager();
         Map<String, ColorExtractor.TileColorStyle> styles = ColorExtractor.snapshotStyleCache();
+        FileOutputStream fos = null;
         BufferedWriter bw = null;
         try {
-            bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmpFile), "UTF-8"));
+            fos = new FileOutputStream(tmpFile);
+            bw = new BufferedWriter(new OutputStreamWriter(fos, "UTF-8"));
             for (Map.Entry<String, AppItem> entry : appsMap.entrySet()) {
                 String pkg = entry.getKey();
                 AppItem item = entry.getValue();
@@ -236,8 +238,10 @@ public final class AsyncAppLoader {
                 bw.newLine();
             }
             bw.flush();
+            try { fos.getFD().sync(); } catch (Exception ignored) {}
             bw.close();
             bw = null;
+            fos = null;
             if (!tmpFile.renameTo(targetFile)) {
                 // Fallback if renameTo fails on an exotic filesystem
                 //noinspection ResultOfMethodCallIgnored
@@ -251,6 +255,8 @@ public final class AsyncAppLoader {
         } finally {
             if (bw != null) {
                 try { bw.close(); } catch (Exception ignored) {}
+            } else if (fos != null) {
+                try { fos.close(); } catch (Exception ignored) {}
             }
         }
     }

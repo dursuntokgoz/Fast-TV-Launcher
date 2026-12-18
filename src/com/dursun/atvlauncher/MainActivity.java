@@ -321,8 +321,11 @@ public class MainActivity extends Activity implements
 
     @Override
     protected void onDestroy() {
-        mainHandler.removeCallbacks(idleScreensaverTask);
+        mainHandler.removeCallbacksAndMessages(null);
         cancelPendingBootAutoLaunch();
+        if (ambientAuraDrawable != null) {
+            ambientAuraDrawable.cancel();
+        }
         if (screensaverOverlay != null) {
             screensaverOverlay.dismiss();
         }
@@ -785,6 +788,7 @@ public class MainActivity extends Activity implements
     @Override
     protected void onPause() {
         mainHandler.removeCallbacks(idleScreensaverTask);
+        cancelPendingBootAutoLaunch();
         if (liveShaderView != null) {
             liveShaderView.onPause();
         }
