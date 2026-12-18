@@ -50,6 +50,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity implements
         CardViewFactory.CardCallbacks,
@@ -96,6 +98,7 @@ public class MainActivity extends Activity implements
     private String pendingBannerPkg = null;
     private Intent pendingShowcaseIntent = null;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService bgExecutor = Executors.newSingleThreadExecutor();
 
     private long coldStartBeginMs = 0L;
     private long lastColdStartMs = 0L;
@@ -322,6 +325,7 @@ public class MainActivity extends Activity implements
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        bgExecutor.shutdownNow();
         cancelPendingBootAutoLaunch();
         if (ambientAuraDrawable != null) {
             ambientAuraDrawable.cancel();
@@ -750,9 +754,7 @@ public class MainActivity extends Activity implements
         lastResumeMs = SystemClock.elapsedRealtime() - t0;
     }
 
-    private String computeWallpaperSignature() {
-        File customWp = uiPrefs.getCustomWallpaperFile();
-        long customMod = (uiPrefs.isCustomWallpaperEnabled() && customWp.exists()) ? customWp.lastModified() : 0L;
+    private String computeWallpaperSignature(long customMod) {
         return uiPrefs.isCustomWallpaperEnabled() + "|" + customMod + "|" + repository.getThemeIndex()
                 + "|" + uiPrefs.getScrimLevel() + "|" + uiPrefs.isAmbientAuraEnabled()
                 + "|" + uiPrefs.isDrawerBlurEnabled()
@@ -760,11 +762,38 @@ public class MainActivity extends Activity implements
                 + "|" + uiPrefs.getLiveShaderMode();
     }
 
+    private String computeWallpaperSignature() {
+        File customWp = uiPrefs.getCustomWallpaperFile();
+        long customMod = (uiPrefs.isCustomWallpaperEnabled() && customWp.exists()) ? customWp.lastModified() : 0L;
+        return computeWallpaperSignature(customMod);
+    }
+
     private void applyBackgroundIfChanged() {
-        String sig = computeWallpaperSignature();
-        if (!sig.equals(lastWallpaperSignature)) {
-            applyBackground();
+        if (!uiPrefs.isCustomWallpaperEnabled()) {
+            String sig = computeWallpaperSignature(0L);
+            if (!sig.equals(lastWallpaperSignature)) {
+                applyBackground();
+            }
+            return;
         }
+        final File customWp = uiPrefs.getCustomWallpaperFile();
+        if (bgExecutor.isShutdown()) return;
+        bgExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final long customMod = customWp.exists() ? customWp.lastModified() : 0L;
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        String sig = computeWallpaperSignature(customMod);
+                        if (!sig.equals(lastWallpaperSignature)) {
+                            applyBackground();
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private String computeWidgetSignature() {
@@ -1928,12 +1957,28 @@ public class MainActivity extends Activity implements
     }
 
     private void updateHardwareStatusIcons() {
-        if (usbIconView != null) {
-            usbIconView.setVisibility(SystemStatusHelper.isUsbStorageMounted() ? View.VISIBLE : View.GONE);
-        }
-        if (btIconView != null) {
-            btIconView.setVisibility(SystemStatusHelper.isBluetoothConnected(this) ? View.VISIBLE : View.GONE);
-        }
+        if (usbIconView == null && btIconView == null) return;
+        if (bgExecutor.isShutdown()) return;
+        final Context appCtx = getApplicationContext();
+        bgExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final boolean usb = SystemStatusHelper.isUsbStorageMounted();
+                final boolean bt = SystemStatusHelper.isBluetoothConnected(appCtx);
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (usbIconView != null) {
+                            usbIconView.setVisibility(usb ? View.VISIBLE : View.GONE);
+                        }
+                        if (btIconView != null) {
+                            btIconView.setVisibility(bt ? View.VISIBLE : View.GONE);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void updateTopClockVisibility() {
@@ -3277,8 +3322,24 @@ public class MainActivity extends Activity implements
 
     @Override
     public void onBoostMemory() {
-        SystemStatusHelper.BoostResult res = SystemStatusHelper.boostMemory(this);
-        Toast.makeText(this, res.formatTurkishMessage(), Toast.LENGTH_LONG).show();
+        if (bgExecutor.isShutdown()) return;
+        final Context appCtx = getApplicationContext();
+        bgExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final SystemStatusHelper.BoostResult res = SystemStatusHelper.boostMemory(appCtx);
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        Toast.makeText(MainActivity.this, res.formatTurkishMessage(), Toast.LENGTH_LONG).show();
+                        if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                            settingsDrawer.refreshCurrentPage();
+                        }
+                    }
+                });
+            }
+        });
     }
 
     @Override
@@ -4130,6 +4191,7 @@ public class MainActivity extends Activity implements
     }
 
     private void applyAfterBackupRestore() {
+        if (folderManager != null) folderManager.invalidateCache();
         applyBackground();
         applyNightDimmer();
         updateTopClockVisibility();

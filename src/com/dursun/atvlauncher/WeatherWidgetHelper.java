@@ -65,7 +65,6 @@ public final class WeatherWidgetHelper {
     }
 
     private static final DecelerateInterpolator FOCUS_INTERP = new DecelerateInterpolator(1.6f);
-    private static final Locale TR_LOCALE = new Locale("tr", "TR");
 
     private static final String[][] PRESET_CITIES = {
             {"İstanbul", "41.0082", "28.9784"},
@@ -189,21 +188,22 @@ public final class WeatherWidgetHelper {
                                 min = (float) minArr.getDouble(0);
                             }
                             int days = Math.min(5, timeArr != null ? timeArr.length() : 0);
+                            Locale activeLocale = L10n.getEffectiveLocale(uiPrefs);
                             SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-                            SimpleDateFormat dayFmt = new SimpleDateFormat("EEE", TR_LOCALE);
+                            SimpleDateFormat dayFmt = new SimpleDateFormat("EEE", activeLocale);
                             for (int i = 0; i < days; i++) {
                                 String dStr = timeArr.optString(i, "");
                                 String shortDay = "";
                                 try {
                                     Date parsed = isoFmt.parse(dStr);
                                     if (parsed != null) {
-                                        shortDay = cleanShortDay(dayFmt.format(parsed), TR_LOCALE);
+                                        shortDay = cleanShortDay(dayFmt.format(parsed), activeLocale);
                                     }
                                 } catch (Exception ignored) {}
                                 if (shortDay.isEmpty()) {
                                     Calendar cal = Calendar.getInstance();
                                     cal.add(Calendar.DAY_OF_YEAR, i);
-                                    shortDay = cleanShortDay(dayFmt.format(cal.getTime()), TR_LOCALE);
+                                    shortDay = cleanShortDay(dayFmt.format(cal.getTime()), activeLocale);
                                 }
                                 int dCode = (codeArr != null && i < codeArr.length()) ? codeArr.optInt(i, code) : code;
                                 int dMax = (maxArr != null && i < maxArr.length()) ? (int) Math.round(maxArr.optDouble(i, max)) : Math.round(max);
