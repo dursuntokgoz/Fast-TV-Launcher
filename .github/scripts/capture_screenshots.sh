@@ -1535,13 +1535,40 @@ adb shell input keyevent 23
 sleep 0.8
 adb forward --remove tcp:8787 || true
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 24 stages
+echo "Stage 25: v12.2 In-App Update Checker UI & Dynamic Version Verification..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.2
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+    adb shell input keyevent 20
+    sleep 0.14
+done
+sleep 0.5
+dump_ui /tmp/ui_stage25_system.xml
+assert_ui_contains /tmp/ui_stage25_system.xml "Güncellemeleri Denetle"
+assert_ui_contains /tmp/ui_stage25_system.xml "v12.2"
+assert_ui_not_contains /tmp/ui_stage25_system.xml "v12.0"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.5
+
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_update_check true
+sleep 1.0
+dump_ui /tmp/ui_stage25_update.xml
+assert_ui_contains /tmp/ui_stage25_update.xml "Güncellemeleri Denetle"
+assert_ui_contains /tmp/ui_stage25_update.xml "En güncel sürümü kullanıyorsunuz"
+assert_ui_contains /tmp/ui_stage25_update.xml "GitHub Sürüm Sayfasını Aç"
+assert_ui_contains /tmp/ui_stage25_update.xml "Tekrar Denetle"
+adb shell input keyevent 4
+sleep 0.5
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 25 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 24 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 25 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

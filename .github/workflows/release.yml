@@ -1,0 +1,108 @@
+name: Release Fast TV Launcher APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. v12.2); leave empty to use AndroidManifest versionName'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Resolve release tag & version
+        id: meta
+        env:
+          INPUT_TAG_NAME: ${{ github.event.inputs.tag_name }}
+        run: |
+          MANIFEST_VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml | head -n 1)"
+          MANIFEST_CODE="$(sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' AndroidManifest.xml | head -n 1)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG_NAME" ]; then
+            TAG_NAME="$INPUT_TAG_NAME"
+          else
+            TAG_NAME="v${MANIFEST_VER}"
+          fi
+          if ! printf '%s' "$TAG_NAME" | grep -Eq '^v[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$'; then
+            echo "ERROR: Invalid release tag format: $TAG_NAME" >&2
+            exit 1
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${MANIFEST_VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${MANIFEST_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Release tag=${TAG_NAME} (manifest versionName=${MANIFEST_VER}, versionCode=${MANIFEST_CODE})"
+
+      - name: Build & sign APK (release keystore if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          FTL_KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          FTL_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          FTL_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          chmod +x build.sh scripts/run_tests.sh
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using repository release signing keystore."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/release.jks"
+            export FTL_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not configured; signing with ephemeral CI keystore."
+            unset FTL_KEYSTORE_PASS FTL_KEY_PASS FTL_KEY_ALIAS
+          fi
+          ./build.sh
+
+      - name: Run JVM Unit & Security Regression Tests
+        run: ./scripts/run_tests.sh
+
+      - name: Prepare release assets & SHA-256 checksums
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          mkdir -p release-dist
+          APK_OUT="release-dist/Fast-TV-Launcher-${TAG_NAME}.apk"
+          cp build/atv-launcher.apk "$APK_OUT"
+          (cd release-dist && sha256sum "Fast-TV-Launcher-${TAG_NAME}.apk" > SHA256SUMS.txt)
+          cat release-dist/SHA256SUMS.txt
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fast-tv-launcher-release-${{ steps.meta.outputs.tag_name }}
+          path: release-dist/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          APK_OUT="release-dist/Fast-TV-Launcher-${TAG_NAME}.apk"
+          SUMS_OUT="release-dist/SHA256SUMS.txt"
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG_NAME..."
+            gh release upload "$TAG_NAME" "$APK_OUT" "$SUMS_OUT" --clobber
+          else
+            echo "Creating GitHub release $TAG_NAME..."
+            gh release create "$TAG_NAME" "$APK_OUT" "$SUMS_OUT" \
+              --target "${GITHUB_SHA}" \
+              --title "Fast TV Launcher (FTL) ${TAG_NAME}" \
+              --generate-notes
+          fi

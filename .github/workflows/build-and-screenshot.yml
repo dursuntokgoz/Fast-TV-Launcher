@@ -1,7 +1,12 @@
-name: Build APK & Capture TV Screenshots
+name: Build, Unit Tests & TV Emulator E2E
 
 on:
   push:
+    branches: [ main ]
+    paths-ignore:
+      - 'screenshots/**'
+      - 'README.md'
+  pull_request:
     branches: [ main ]
     paths-ignore:
       - 'screenshots/**'
@@ -28,8 +33,11 @@ jobs:
 
       - name: Build & sign APK
         run: |
-          chmod +x build.sh
+          chmod +x build.sh scripts/run_tests.sh
           ./build.sh
+
+      - name: Run JVM Unit & Security Regression Tests
+        run: ./scripts/run_tests.sh
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -47,7 +55,7 @@ jobs:
           fi
           ls -la /dev/kvm || true
 
-      - name: Run 1080p Android TV Emulator & Capture Screenshots
+      - name: Run 1080p Android TV Emulator & 25-Stage E2E Verification
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -69,12 +77,15 @@ jobs:
           if-no-files-found: ignore
 
       - name: Commit & Push Screenshots to Repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
+          APP_VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml | head -n 1)"
+          APP_VER="${APP_VER:-12.2}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add screenshots/
           if ! git diff --cached --quiet; then
-            git commit -m "chore: update v12.2 Fast TV Launcher screenshots from workflow [skip ci]"
+            git commit -m "chore: update v${APP_VER} Fast TV Launcher screenshots from workflow [skip ci]"
             git push
           else
             echo "No screenshot changes to commit."

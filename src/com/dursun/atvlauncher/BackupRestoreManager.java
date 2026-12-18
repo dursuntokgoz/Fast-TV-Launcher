@@ -52,6 +52,7 @@ public final class BackupRestoreManager {
         Map<String, ?> all = prefs.getAll();
         for (Map.Entry<String, ?> entry : all.entrySet()) {
             String key = entry.getKey();
+            if (UiPreferences.KEY_PIN_CODE.equals(key)) continue; // Never export local device PIN
             Object val = entry.getValue();
             if (val == null) continue;
             JSONObject item = new JSONObject();
@@ -107,7 +108,7 @@ public final class BackupRestoreManager {
             Iterator<String> keys = prefsObj.keys();
             while (keys.hasNext()) {
                 String k = keys.next();
-                if (k == null || k.isEmpty()) continue;
+                if (k == null || k.isEmpty() || UiPreferences.KEY_PIN_CODE.equals(k)) continue;
                 JSONObject item = prefsObj.optJSONObject(k);
                 if (item == null || !item.has("t") || !item.has("v")) continue;
                 String t = item.optString("t", "");
@@ -149,8 +150,13 @@ public final class BackupRestoreManager {
             JSONObject root = new JSONObject(jsonText);
             SharedPreferences prefs = ctx.getApplicationContext()
                     .getSharedPreferences(MAIN_PREFS_NAME, Context.MODE_PRIVATE);
+            // Preserve local device PIN lock across backup restores (PIN is never exported/imported)
+            String existingPin = prefs.getString(UiPreferences.KEY_PIN_CODE, null);
             SharedPreferences.Editor ed = prefs.edit();
             ed.clear();
+            if (existingPin != null && !existingPin.isEmpty()) {
+                ed.putString(UiPreferences.KEY_PIN_CODE, existingPin);
+            }
 
             for (Map.Entry<String, Object> entry : validated.entrySet()) {
                 String k = entry.getKey();

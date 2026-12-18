@@ -685,6 +685,8 @@ public final class CompanionWebServer {
         sb.append("Content-Length: ").append(body.length).append("\r\n");
         sb.append("Cache-Control: no-store\r\n");
         sb.append("X-Content-Type-Options: nosniff\r\n");
+        sb.append("X-Frame-Options: DENY\r\n");
+        sb.append("Referrer-Policy: no-referrer\r\n");
         if (code == 429) {
             sb.append("Retry-After: 60\r\n");
         }

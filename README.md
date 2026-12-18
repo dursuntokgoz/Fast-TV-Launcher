@@ -6,7 +6,7 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 24 aşamalı arayüz/fonksiyonel/güvenlik doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 283 JVM birim testi, 25 aşamalı arayüz/fonksiyonel/güvenlik doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
@@ -73,6 +73,9 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 - **Dışa Açık Intent PIN Koruması & Bing HTTPS Kilidi:** PIN kilidi aktifken dışa açık `open_settings`/`open_system`/`open_wallpaper`/`open_appearance` intent'leri PIN doğrulamasından geçer ve `demo_web_studio`/`demo_reset_hidden` engellenir; `DynamicWallpaperEngine` yalnızca `https://*.bing.com` adreslerini (yönlendirmesiz, 256 KB JSON / 8 MB görsel sınırıyla) kabul eder.
 - **Kararlılık & Ana İş Parçacığı I/O Temizliği:** `app_meta_cache_v3.tsv`, özel duvar kağıdı/banner ve yedek dosyaları `.tmp` + `fsync` + atomik `renameTo` ile yazılır; `ColorExtractor` & `IconQualityInspector` paylaşılan `Drawable` yarışı için kopya/senkronizasyon kullanır; `BackupRestoreManager` bozuk/boş JSON'da mevcut ayarları silmeden önce bellekte tam doğrulama ve 2 MB sınır uygular; `onResume` USB/Bluetooth/stat ve `boostMemory()` arka plan iş parçacığına taşındı; `FolderManager` bellek içi önbellek ve `AppUsageTracker` sıralama snapshot'ı eklendi; 5 günlük hava durumu günleri artık aktif dile (`L10n`) uyarlanır.
 - **Android 8–14 Uyumluluk & İzin Temizliği:** `BLUETOOTH` (`maxSdkVersion="30"`), `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`), `android:allowBackup="false"`, `restore_stock_launcher.sh` Google TV `pm enable` adımı ve tüm `L10n` anahtarlarının bağlanması.
+- **Uygulama İçi Güncelleme Denetleyicisi (`UpdateChecker`) & Otomatik GitHub Release (`release.yml`):** *Ayarlar → Uygulama & Sistem → Güncellemeleri Denetle* üzerinden `api.github.com/repos/dursuntokgoz/Fast-TV-Launcher/releases/latest` (katı HTTPS port `443`, yönlendirmesiz, `64 KB` yanıt sınırı) ile yeni sürüm denetimi, semantik sürüm karşılaştırması (`TR / EN / DE`), dinamik sürüm etiketi (`v12.2`) ve `v*` etiketinde imzalı APK + `SHA256SUMS.txt` yayınlayan [`.github/workflows/release.yml`](.github/workflows/release.yml) iş akışı.
+- **Tuzlu SHA-256 PIN, Yedek PIN Koruması, Katı HTTPS/443 & Güvenli İmzalama:** PIN'ler rastgele tuzlu (`salted`) SHA-256 + sabit-zamanlı karşılaştırma ile saklanır (`UiPreferences`); yedek geri yükleme (`BackupRestoreManager`) mevcut PIN kilidini korur; `WeatherWidgetHelper`, `DynamicWallpaperEngine` ve `UpdateChecker` yalnızca izin verilen alan adları ve HTTPS port `443` bağlantısına izin verir; `build.sh` `apksigner` parolalarını komut satırı argümanı yerine `env:` üzerinden aktarır.
+- **283 JVM Birim Testi (`scripts/run_tests.sh`) & 25 Aşamalı E2E CI (`Stage 25`):** Güvenlik, sürüm karşılaştırma, PIN hash, yedekleme ve yardımcı bileşenler için 283 JVM birim testi ve `tv_1080p` emülatöründe güncelleme arayüzü ile dinamik sürüm etiketini doğrulayan 25. aşama CI.
 
 ### v12.1 — "60 FPS GPU Optimizasyonları"
 - **Boşta Gölge Kaldırma & Katman Önbellekleme:** Odaksız kartların elevation gölgeleri kaldırıldı, statik scrim/hava durumu katmanları önbelleklendi ve Turbo modunda ortam ışığı kapatılarak düşük donanımlı TV'lerde 60 FPS akıcılık sağlandı.
@@ -124,7 +127,8 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ## Derleme ve Test
 ```bash
-chmod +x build.sh
+chmod +x build.sh scripts/run_tests.sh
+./scripts/run_tests.sh
 ./build.sh
 ```
-> APK derlemesi, 23 aşamalı otomatik arayüz/fonksiyonel doğrulamalar ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır.
+> APK derlemesi, 283 JVM birim testi, 25 aşamalı otomatik arayüz/fonksiyonel/güvenlik doğrulamaları ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.

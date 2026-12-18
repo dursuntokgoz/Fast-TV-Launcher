@@ -239,8 +239,14 @@ public final class DynamicWallpaperEngine {
             fos.close();
             fos = null;
 
-            if (outFile.exists()) outFile.delete();
-            return tmpFile.renameTo(outFile);
+            if (!tmpFile.renameTo(outFile)) {
+                if (outFile.exists()) outFile.delete();
+                if (!tmpFile.renameTo(outFile)) {
+                    if (tmpFile.exists()) tmpFile.delete();
+                    return false;
+                }
+            }
+            return true;
         } catch (Exception ignored) {
             if (tmpFile.exists()) tmpFile.delete();
             return false;

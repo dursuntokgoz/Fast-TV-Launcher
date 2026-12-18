@@ -52,6 +52,7 @@ public class SettingsDrawer {
         void onOpenKidsMode();
         void onOpenDiagnostics();
         void onOpenWebStudio();
+        void onCheckForUpdates();
         String getAppDisplayLabel(String packageName);
         int getInstalledHiddenCount();
         void onDrawerOpened();
@@ -962,7 +963,8 @@ public class SettingsDrawer {
                     callbacks.onOpenWebStudio();
                 }
             }));
-            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), "v12.0",
+            String appVerTag = "v" + UpdateChecker.getCurrentVersionName(activity);
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "perf_diagnostics"), appVerTag,
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -978,6 +980,13 @@ public class SettingsDrawer {
                     uiPrefs.setShowOemUtilities(next);
                     callbacks.onShowOemUtilitiesChanged(next);
                     renderPage(showOemRowIdx);
+                }
+            }));
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "check_updates"), appVerTag,
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onCheckForUpdates();
                 }
             }));
         }

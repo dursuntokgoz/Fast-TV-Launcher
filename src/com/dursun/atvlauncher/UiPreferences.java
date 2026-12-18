@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.io.File;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 
 /**
  * Centralized appearance, typography scale, layout, wallpaper, hidden-apps, blur,
@@ -86,7 +88,9 @@ public class UiPreferences {
     private static final String KEY_DRAWER_BLUR = "ui_drawer_bokeh_enabled";
     private static final String KEY_CLOCK_STYLE = "ui_clock_typography_style";
     private static final String KEY_SHOW_HIDDEN_APPS = "ui_show_hidden_apps";
-    private static final String KEY_PIN_CODE = "ui_pin_lock_code_v6";
+    static final String KEY_PIN_CODE = "ui_pin_lock_code_v6";
+    private static final String PIN_HASH_PREFIX = "sha256:";
+    private static final SecureRandom PIN_RANDOM = new SecureRandom();
 
     private static final String KEY_LANG_MODE = "ui_lang_mode_v7";
     private static final String KEY_TEMP_FAHRENHEIT = "ui_temp_fahrenheit_v7";
@@ -356,22 +360,101 @@ public class UiPreferences {
         prefs.edit().putBoolean(KEY_SHOW_HIDDEN_APPS, show).apply();
     }
 
-    // Optional 4-digit PIN lock for Settings & Hidden Apps
+    // Optional 4-digit PIN lock for Settings & Hidden Apps (stored as salted SHA-256)
     public String getPinCode() {
         return prefs.getString(KEY_PIN_CODE, "");
     }
 
     public boolean isPinEnabled() {
-        String p = getPinCode();
-        return p != null && p.length() == 4;
+        return isValidStoredPin(getPinCode());
+    }
+
+    static boolean isValidStoredPin(String stored) {
+        if (stored == null || stored.isEmpty()) return false;
+        if (stored.length() == 4) return true;
+        if (stored.startsWith(PIN_HASH_PREFIX)) {
+            String rest = stored.substring(PIN_HASH_PREFIX.length());
+            int sep = rest.indexOf(':');
+            return sep > 0 && sep < rest.length() - 1;
+        }
+        return false;
     }
 
     public void setPinCode(String pin) {
         if (pin == null || pin.trim().length() != 4) {
             prefs.edit().remove(KEY_PIN_CODE).apply();
         } else {
-            prefs.edit().putString(KEY_PIN_CODE, pin.trim()).apply();
+            String hashed = hashPinForStorage(pin.trim());
+            if (!hashed.isEmpty()) {
+                prefs.edit().putString(KEY_PIN_CODE, hashed).apply();
+            }
         }
+    }
+
+    public boolean verifyPin(String entered) {
+        String stored = getPinCode();
+        boolean ok = verifyPinAgainstStored(entered, stored);
+        // Transparently migrate legacy plaintext 4-digit PIN to salted SHA-256 on first match
+        if (ok && stored != null && stored.length() == 4) {
+            setPinCode(entered);
+        }
+        return ok;
+    }
+
+    static String hashPinForStorage(String pin) {
+        if (pin == null || pin.length() != 4) return "";
+        try {
+            byte[] salt = new byte[16];
+            PIN_RANDOM.nextBytes(salt);
+            String saltHex = toHex(salt);
+            String hashHex = sha256Hex(saltHex + ":" + pin);
+            return PIN_HASH_PREFIX + saltHex + ":" + hashHex;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    static boolean verifyPinAgainstStored(String entered, String stored) {
+        if (entered == null || stored == null || stored.isEmpty()) return false;
+        String clean = entered.trim();
+        if (clean.length() != 4) return false;
+        try {
+            if (stored.startsWith(PIN_HASH_PREFIX)) {
+                String rest = stored.substring(PIN_HASH_PREFIX.length());
+                int sep = rest.indexOf(':');
+                if (sep <= 0 || sep >= rest.length() - 1) return false;
+                String saltHex = rest.substring(0, sep);
+                String expectedHashHex = rest.substring(sep + 1);
+                String actualHashHex = sha256Hex(saltHex + ":" + clean);
+                return MessageDigest.isEqual(
+                        expectedHashHex.getBytes("UTF-8"),
+                        actualHashHex.getBytes("UTF-8"));
+            }
+            // Legacy plaintext 4-digit PIN backward compatibility
+            if (stored.length() == 4) {
+                return MessageDigest.isEqual(
+                        stored.getBytes("UTF-8"),
+                        clean.getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static String sha256Hex(String input) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] digest = md.digest(input.getBytes("UTF-8"));
+        return toHex(digest);
+    }
+
+    private static String toHex(byte[] bytes) {
+        char[] hexChars = "0123456789abcdef".toCharArray();
+        char[] out = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            int v = bytes[i] & 0xFF;
+            out[i * 2] = hexChars[v >>> 4];
+            out[i * 2 + 1] = hexChars[v & 0x0F];
+        }
+        return new String(out);
     }
 
     // Dynamic ambient aura & Stage 2 bokeh blur

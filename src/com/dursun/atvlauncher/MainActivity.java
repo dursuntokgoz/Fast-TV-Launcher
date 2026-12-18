@@ -497,11 +497,36 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_diagnostics", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
             }
             onOpenDiagnostics();
+            return true;
+        }
+        if (intent.getBooleanExtra("demo_update_check", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            String curVer = UpdateChecker.getCurrentVersionName(this);
+            showUpdateResultDialog(new UpdateChecker.CheckResult(
+                    UpdateChecker.Status.UP_TO_DATE,
+                    curVer,
+                    curVer,
+                    "Fast TV Launcher v" + curVer,
+                    "",
+                    UpdateChecker.REPO_RELEASES_URL,
+                    "",
+                    "",
+                    0L,
+                    ""));
             return true;
         }
         if (intent.getBooleanExtra("demo_reset_hidden", false)) {
@@ -3501,8 +3526,9 @@ public class MainActivity extends Activity implements
         long totalRam = SystemStatusHelper.getTotalRamMb(this);
         int appCount = (cachedAppsMap != null) ? cachedAppsMap.size() : 0;
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
+        String appVer = UpdateChecker.getCurrentVersionName(this);
         List<String> lines = new ArrayList<>();
-        lines.add("Sürüm: Fast TV Launcher (FTL) v12.2");
+        lines.add("Sürüm: Fast TV Launcher (FTL) v" + appVer);
         lines.add(L10n.t(uiPrefs, "diag_cold_start") + ": " + lastColdStartMs + " ms  ·  "
                 + L10n.t(uiPrefs, "diag_last_resume") + ": " + lastResumeMs + " ms");
         lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
@@ -3514,7 +3540,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "perf_diagnostics"),
-                "v12.2 Hardened TV Engine",
+                "v" + appVer + " Hardened TV Engine",
                 lines,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -3529,6 +3555,77 @@ public class MainActivity extends Activity implements
                             applyBackground();
                             reloadAllAsync(false);
                             Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "cache_rebuilt"), Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    @Override
+    public void onCheckForUpdates() {
+        Toast.makeText(this, L10n.t(uiPrefs, "update_checking"), Toast.LENGTH_SHORT).show();
+        UpdateChecker.checkLatestRelease(this, new UpdateChecker.Callback() {
+            @Override
+            public void onResult(UpdateChecker.CheckResult result) {
+                if (isFinishing() || isDestroyed()) return;
+                showUpdateResultDialog(result);
+            }
+        });
+    }
+
+    private void showUpdateResultDialog(final UpdateChecker.CheckResult res) {
+        if (res == null || isFinishing() || isDestroyed()) return;
+        String subtitle;
+        if (res.status == UpdateChecker.Status.UPDATE_AVAILABLE) {
+            subtitle = L10n.t(uiPrefs, "update_available") + ": v" + res.latestVersion;
+        } else if (res.status == UpdateChecker.Status.UP_TO_DATE) {
+            subtitle = L10n.t(uiPrefs, "update_up_to_date") + " (v" + res.currentVersion + ")";
+        } else if (res.status == UpdateChecker.Status.NO_RELEASE_YET) {
+            subtitle = L10n.t(uiPrefs, "update_no_release");
+        } else {
+            subtitle = L10n.t(uiPrefs, "update_error");
+        }
+
+        List<String> rows = new ArrayList<>();
+        rows.add(L10n.t(uiPrefs, "update_current_ver") + ": Fast TV Launcher (FTL) v" + res.currentVersion);
+        if (!res.latestVersion.isEmpty()) {
+            rows.add(L10n.t(uiPrefs, "update_latest_ver") + ": v" + res.latestVersion);
+        }
+        if (!res.apkName.isEmpty()) {
+            String sizeSuffix = (res.apkSizeBytes > 0)
+                    ? String.format(Locale.US, " (%.1f MB)", res.apkSizeBytes / (1024f * 1024f))
+                    : "";
+            rows.add(L10n.t(uiPrefs, "update_apk_asset") + ": " + res.apkName + sizeSuffix);
+        }
+        if (!res.releaseNotes.isEmpty()) {
+            rows.add(res.releaseNotes);
+        }
+        final int openPageIdx = rows.size();
+        rows.add("↗  " + L10n.t(uiPrefs, "update_open_page"));
+        final int recheckIdx = rows.size();
+        rows.add("↻  " + L10n.t(uiPrefs, "update_recheck"));
+
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "check_updates"),
+                subtitle,
+                rows,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == openPageIdx) {
+                            String url = UpdateChecker.isAllowedReleaseLinkUrl(res.htmlUrl)
+                                    ? res.htmlUrl
+                                    : UpdateChecker.REPO_RELEASES_URL;
+                            try {
+                                Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                startActivity(viewIntent);
+                            } catch (Exception ignored) {
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "update_no_browser"),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        } else if (index == recheckIdx) {
+                            onCheckForUpdates();
                         }
                     }
                 });
@@ -4155,7 +4252,7 @@ public class MainActivity extends Activity implements
                     new TvDialogHelper.OnTextSubmitted() {
                         @Override
                         public void onSubmit(String entered) {
-                            if (entered.equals(uiPrefs.getPinCode())) {
+                            if (uiPrefs.verifyPin(entered)) {
                                 uiPrefs.setPinCode("");
                                 Toast.makeText(MainActivity.this, "PIN kilidi kapatıldı", Toast.LENGTH_SHORT).show();
                                 if (settingsDrawer != null && settingsDrawer.isOpen()) {
@@ -4208,7 +4305,7 @@ public class MainActivity extends Activity implements
                 new TvDialogHelper.OnTextSubmitted() {
                     @Override
                     public void onSubmit(String entered) {
-                        if (entered.equals(uiPrefs.getPinCode())) {
+                        if (uiPrefs.verifyPin(entered)) {
                             openAction.run();
                         } else {
                             Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();

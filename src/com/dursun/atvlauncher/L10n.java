@@ -233,6 +233,26 @@ public final class L10n {
         put("web_studio_timeout", "Web Studio hareketsizlik nedeniyle otomatik kapatıldı",
                 "Web Studio closed automatically due to inactivity",
                 "Web Studio wurde wegen Inaktivität automatisch geschlossen");
+
+        // v12.2 Update Checker & Release Support
+        put("check_updates", "Güncellemeleri Denetle", "Check for Updates", "Nach Updates suchen");
+        put("update_checking", "Güncellemeler denetleniyor...", "Checking for updates...", "Suche nach Updates...");
+        put("update_available", "Yeni sürüm mevcut", "New version available", "Neue Version verfügbar");
+        put("update_up_to_date", "En güncel sürümü kullanıyorsunuz", "You are using the latest version", "Sie nutzen die neueste Version");
+        put("update_no_release", "Henüz yayınlanmış GitHub sürümü bulunamadı",
+                "No published GitHub release found yet",
+                "Noch kein veröffentlichtes GitHub-Release gefunden");
+        put("update_error", "Güncelleme sunucusuna ulaşılamadı",
+                "Could not reach update server",
+                "Update-Server nicht erreichbar");
+        put("update_current_ver", "Mevcut Sürüm", "Current Version", "Aktuelle Version");
+        put("update_latest_ver", "Son Sürüm", "Latest Version", "Neueste Version");
+        put("update_open_page", "GitHub Sürüm Sayfasını Aç", "Open GitHub Releases Page", "GitHub-Release-Seite öffnen");
+        put("update_recheck", "Tekrar Denetle", "Check Again", "Erneut prüfen");
+        put("update_no_browser", "Tarayıcı bulunamadı — telefondan github.com/dursuntokgoz/Fast-TV-Launcher/releases adresini açın",
+                "No browser found — open github.com/dursuntokgoz/Fast-TV-Launcher/releases on your phone",
+                "Kein Browser gefunden — öffnen Sie github.com/dursuntokgoz/Fast-TV-Launcher/releases auf dem Handy");
+        put("update_apk_asset", "APK Paketi", "APK Package", "APK-Paket");
     }
 
     private static void put(String key, String tr, String en, String de) {
@@ -275,5 +295,9 @@ public final class L10n {
             case LANG_TR:
             default: return "Türkçe";
         }
+    }
+
+    static Map<String, String[]> getTableSnapshotForTest() {
+        return TABLE;
     }
 }

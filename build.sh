@@ -6,7 +6,10 @@ BUILD_DIR="$ROOT_DIR/build"
 GEN_DIR="$BUILD_DIR/gen"
 OBJ_DIR="$BUILD_DIR/obj"
 DEX_DIR="$BUILD_DIR/dex"
-KEYSTORE="$BUILD_DIR/atv-launcher.jks"
+KEYSTORE="${FTL_KEYSTORE_PATH:-$BUILD_DIR/atv-launcher.jks}"
+KEYSTORE_PASS="${FTL_KEYSTORE_PASS:-android123}"
+KEY_PASS="${FTL_KEY_PASS:-$KEYSTORE_PASS}"
+KEY_ALIAS="${FTL_KEY_ALIAS:-atvlauncher}"
 UNSIGNED_APK="$BUILD_DIR/atv-launcher-unsigned.apk"
 ALIGNED_APK="$BUILD_DIR/atv-launcher-aligned.apk"
 FINAL_APK="$BUILD_DIR/atv-launcher.apk"
@@ -71,24 +74,31 @@ echo "[4/5] Adding classes.dex and aligning APK..."
 "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
 echo "[5/5] Signing APK..."
+if [ -n "${FTL_KEYSTORE_PATH:-}" ] && [ ! -f "$KEYSTORE" ]; then
+    echo "ERROR: FTL_KEYSTORE_PATH is set but file does not exist: $KEYSTORE" >&2
+    exit 1
+fi
 if [ ! -f "$KEYSTORE" ]; then
     keytool -genkeypair -v \
         -keystore "$KEYSTORE" \
-        -storepass android123 \
-        -keypass android123 \
-        -alias atvlauncher \
+        -storepass "$KEYSTORE_PASS" \
+        -keypass "$KEY_PASS" \
+        -alias "$KEY_ALIAS" \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -dname "CN=Dursun, OU=TV, O=Home, L=TR, S=TR, C=TR" >/dev/null 2>&1
 fi
 
-"$APKSIGNER" sign \
+FTL_SIGN_KS_PASS="$KEYSTORE_PASS" FTL_SIGN_KEY_PASS="$KEY_PASS" "$APKSIGNER" sign \
     --ks "$KEYSTORE" \
-    --ks-pass pass:android123 \
-    --key-pass pass:android123 \
-    --ks-key-alias atvlauncher \
+    --ks-pass "env:FTL_SIGN_KS_PASS" \
+    --key-pass "env:FTL_SIGN_KEY_PASS" \
+    --ks-key-alias "$KEY_ALIAS" \
     --out "$FINAL_APK" \
     "$ALIGNED_APK"
 
 "$APKSIGNER" verify "$FINAL_APK"
 ls -lh "$FINAL_APK"
+if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$FINAL_APK"
+fi
 echo "Build succeeded: $FINAL_APK"

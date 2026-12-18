@@ -27,9 +27,10 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
@@ -64,7 +65,14 @@ public final class WeatherWidgetHelper {
         }
     }
 
-    private static final DecelerateInterpolator FOCUS_INTERP = new DecelerateInterpolator(1.6f);
+    private static DecelerateInterpolator focusInterp;
+
+    private static DecelerateInterpolator getFocusInterpolator() {
+        if (focusInterp == null) {
+            focusInterp = new DecelerateInterpolator(1.6f);
+        }
+        return focusInterp;
+    }
 
     private static final String[][] PRESET_CITIES = {
             {"İstanbul", "41.0082", "28.9784"},
@@ -481,7 +489,7 @@ public final class WeatherWidgetHelper {
                             .scaleX(hasFocus ? 1.03f : 1f)
                             .scaleY(hasFocus ? 1.03f : 1f)
                             .setDuration(140)
-                            .setInterpolator(FOCUS_INTERP)
+                            .setInterpolator(getFocusInterpolator())
                             .start();
                 }
             });
@@ -751,24 +759,57 @@ public final class WeatherWidgetHelper {
         return L10n.t(uiPrefs, "w_cloudy");
     }
 
+    private static final int MAX_HTTP_RESPONSE_BYTES = 256 * 1024;
+
+    static boolean isAllowedWeatherUrl(String urlStr) {
+        if (urlStr == null || urlStr.trim().isEmpty()) return false;
+        try {
+            URI uri = URI.create(urlStr.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            if (uri.getRawUserInfo() != null) return false;
+            int port = uri.getPort();
+            if (port != -1 && port != 443) return false;
+            String host = uri.getHost();
+            if (host == null) return false;
+            String h = host.toLowerCase(Locale.US);
+            return "api.open-meteo.com".equals(h)
+                    || "geocoding-api.open-meteo.com".equals(h)
+                    || "ipwho.is".equals(h)
+                    || "get.geojs.io".equals(h);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private static String httpGet(String urlStr, int timeoutMs) throws Exception {
+        if (!isAllowedWeatherUrl(urlStr)) return null;
         HttpURLConnection conn = null;
+        InputStream in = null;
         try {
             URL u = new URL(urlStr);
             conn = (HttpURLConnection) u.openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "AndroidTvLauncher/10.0");
+            conn.setRequestProperty("User-Agent", "FastTVLauncher/12.2");
             if (conn.getResponseCode() != 200) return null;
-            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line);
+            in = conn.getInputStream();
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > MAX_HTTP_RESPONSE_BYTES) {
+                    return null;
+                }
+                baos.write(buf, 0, n);
             }
-            br.close();
-            return sb.toString();
+            return new String(baos.toByteArray(), "UTF-8");
         } finally {
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) {}
+            }
             if (conn != null) conn.disconnect();
         }
     }
