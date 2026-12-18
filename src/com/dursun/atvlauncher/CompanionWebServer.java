@@ -267,9 +267,8 @@ public final class CompanionWebServer {
             return;
         }
 
-        resetIdleTimer();
-
         if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
+            resetIdleTimer();
             sendResponse(out, 200, "text/html; charset=utf-8", buildWebUiHtml().getBytes("UTF-8"), null);
             return;
         }
@@ -293,6 +292,7 @@ public final class CompanionWebServer {
             return;
         }
         clearFailedPin(clientIp);
+        resetIdleTimer();
 
         byte[] bodyBytes = new byte[0];
         if (contentLength > 0) {
@@ -479,18 +479,37 @@ public final class CompanionWebServer {
         return false;
     }
 
+    private static boolean isValidPortString(String portStr) {
+        if (portStr == null || portStr.isEmpty() || portStr.length() > 5) return false;
+        for (int i = 0; i < portStr.length(); i++) {
+            char c = portStr.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        int port = Integer.parseInt(portStr);
+        return port >= 1 && port <= 65535;
+    }
+
     static boolean isAllowedHostHeader(String hostHeader) {
         if (hostHeader == null) return false;
         String h = hostHeader.trim().toLowerCase(Locale.US);
         if (h.isEmpty()) return false;
-        // Strip port for IPv4/hostname or bracketed IPv6
+        // Strip and strictly validate optional port for IPv4/hostname or bracketed IPv6
         if (h.startsWith("[")) {
             int close = h.indexOf(']');
             if (close <= 1) return false;
+            String rest = h.substring(close + 1);
+            if (!rest.isEmpty()) {
+                if (!rest.startsWith(":") || !isValidPortString(rest.substring(1))) {
+                    return false;
+                }
+            }
             h = h.substring(1, close);
         } else {
             int colon = h.indexOf(':');
-            if (colon > 0) {
+            if (colon >= 0) {
+                if (colon == 0 || !isValidPortString(h.substring(colon + 1))) {
+                    return false;
+                }
                 h = h.substring(0, colon);
             }
         }
@@ -498,12 +517,18 @@ public final class CompanionWebServer {
             return true;
         }
         // Only numeric RFC1918 / link-local IPv4 literals allowed (blocks DNS rebinding domains)
-        String[] octets = h.split("\\.");
+        String[] octets = h.split("\\.", -1);
         if (octets.length != 4) return false;
         int[] n = new int[4];
         try {
             for (int i = 0; i < 4; i++) {
-                n[i] = Integer.parseInt(octets[i]);
+                String oct = octets[i];
+                if (oct.isEmpty() || oct.length() > 3) return false;
+                for (int j = 0; j < oct.length(); j++) {
+                    char c = oct.charAt(j);
+                    if (c < '0' || c > '9') return false;
+                }
+                n[i] = Integer.parseInt(oct);
                 if (n[i] < 0 || n[i] > 255) return false;
             }
         } catch (Exception e) {

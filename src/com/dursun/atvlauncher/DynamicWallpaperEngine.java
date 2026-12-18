@@ -37,7 +37,7 @@ public final class DynamicWallpaperEngine {
     private static final int MAX_JSON_BYTES = 256 * 1024; // 256 KB
     private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
     private static volatile boolean fetchInFlight = false;
 
     private DynamicWallpaperEngine() {}
@@ -60,7 +60,11 @@ public final class DynamicWallpaperEngine {
             String host = u.getHost();
             if (host == null || host.isEmpty()) return false;
             String lower = host.toLowerCase(Locale.US);
-            return "bing.com".equals(lower) || lower.endsWith(".bing.com");
+            if ("bing.com".equals(lower)) return true;
+            return lower.endsWith(".bing.com")
+                    && lower.length() > ".bing.com".length()
+                    && !lower.startsWith(".")
+                    && !lower.contains("..");
         } catch (Exception ignored) {
             return false;
         }
@@ -131,7 +135,12 @@ public final class DynamicWallpaperEngine {
                 }
 
                 if (updated && onUpdated != null) {
-                    MAIN_HANDLER.post(onUpdated);
+                    Handler h = mainHandler;
+                    if (h == null) {
+                        h = new Handler(Looper.getMainLooper());
+                        mainHandler = h;
+                    }
+                    h.post(onUpdated);
                 }
             }
         });

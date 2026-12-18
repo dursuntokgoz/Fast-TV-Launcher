@@ -42,6 +42,7 @@ public final class AmbientScreensaverOverlay {
 
     private boolean active = false;
     private int driftIdx = 0;
+    private Runnable onUserDismissListener;
 
     private final Runnable driftTask = new Runnable() {
         @Override
@@ -75,7 +76,9 @@ public final class AmbientScreensaverOverlay {
         overlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                dismiss();
+                if (dismiss() && onUserDismissListener != null) {
+                    onUserDismissListener.run();
+                }
             }
         });
 
@@ -160,6 +163,10 @@ public final class AmbientScreensaverOverlay {
         overlay.animate().cancel();
         overlay.setVisibility(View.GONE);
         return true;
+    }
+
+    public void setOnUserDismissListener(Runnable listener) {
+        this.onUserDismissListener = listener;
     }
 
     private void refreshContent() {

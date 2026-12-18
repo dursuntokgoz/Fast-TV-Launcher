@@ -260,6 +260,15 @@ public class MainActivity extends Activity implements
         settingsDrawer = new SettingsDrawer(
                 this, rootFrame, repository, uiPrefs, widgetContainer, this, this);
         screensaverOverlay = new AmbientScreensaverOverlay(this, rootFrame, uiPrefs);
+        screensaverOverlay.setOnUserDismissListener(new Runnable() {
+            @Override
+            public void run() {
+                if (liveShaderView != null) {
+                    liveShaderView.onResume();
+                }
+                resetScreensaverIdleTimer();
+            }
+        });
         applyNightDimmer();
 
         pendingShowcaseIntent = getIntent();
@@ -512,6 +521,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_hidden_options", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -524,6 +536,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_hidden_flow", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -565,6 +580,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_visual_folder", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -607,6 +625,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_cinema_ambient", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -618,6 +639,9 @@ public class MainActivity extends Activity implements
         }
         int demoShader = intent.getIntExtra("demo_live_shader", -1);
         if (demoShader >= 0) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             exitMoveMode();
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
@@ -683,6 +707,9 @@ public class MainActivity extends Activity implements
             return true;
         }
         if (intent.getBooleanExtra("demo_move_mode", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                 settingsDrawer.closeImmediate();
             }

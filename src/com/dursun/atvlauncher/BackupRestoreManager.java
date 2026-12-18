@@ -347,7 +347,11 @@ public final class BackupRestoreManager {
             if (!tmpFile.renameTo(target)) {
                 //noinspection ResultOfMethodCallIgnored
                 target.delete();
-                return tmpFile.renameTo(target);
+                if (!tmpFile.renameTo(target)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
+                    return false;
+                }
             }
             return true;
         } catch (Exception ignored) {

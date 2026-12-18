@@ -667,6 +667,8 @@ public final class WallpaperManagerHelper {
                 //noinspection ResultOfMethodCallIgnored
                 out.delete();
                 if (!tmpFile.renameTo(out)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
                     return false;
                 }
             }

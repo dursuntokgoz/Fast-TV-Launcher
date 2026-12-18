@@ -274,6 +274,8 @@ public final class TileCustomizationStore {
                 //noinspection ResultOfMethodCallIgnored
                 target.delete();
                 if (!tmpFile.renameTo(target)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
                     return false;
                 }
             }
