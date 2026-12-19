@@ -79,10 +79,6 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
         requestRender();
     }
 
-    public int getShaderMode() {
-        return renderer.getMode();
-    }
-
     @Override
     public void onResume() {
         if (!glResumed) {
@@ -250,10 +246,6 @@ public final class LiveShaderWallpaperView extends GLSurfaceView {
 
         void setMode(int newMode) {
             this.mode = newMode;
-        }
-
-        int getMode() {
-            return this.mode;
         }
 
         @Override

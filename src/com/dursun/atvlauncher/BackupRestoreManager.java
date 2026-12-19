@@ -264,7 +264,9 @@ public final class BackupRestoreManager {
             intent.putExtra(Intent.EXTRA_TITLE, BACKUP_FILE_NAME);
             activity.startActivityForResult(intent, REQ_EXPORT_BACKUP);
         } catch (Exception e) {
-            Toast.makeText(activity, "Sistem dosya seçici bulunamadı, yerel yedek kullanın", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,
+                    L10n.t(new UiPreferences(activity), "saf_export_missing"),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -275,7 +277,9 @@ public final class BackupRestoreManager {
             intent.setType("*/*");
             activity.startActivityForResult(intent, REQ_IMPORT_BACKUP);
         } catch (Exception e) {
-            Toast.makeText(activity, "Sistem dosya seçici bulunamadı, yerel yedeği deneyin", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,
+                    L10n.t(new UiPreferences(activity), "saf_import_missing"),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -293,6 +297,7 @@ public final class BackupRestoreManager {
             return true;
         }
         Uri uri = data.getData();
+        UiPreferences prefs = new UiPreferences(activity);
         if (requestCode == REQ_EXPORT_BACKUP) {
             OutputStream os = null;
             try {
@@ -301,7 +306,7 @@ public final class BackupRestoreManager {
                 if (os != null) {
                     os.write(json.getBytes("UTF-8"));
                     os.flush();
-                    Toast.makeText(activity, "Yedek dosyası kaydedildi", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity, L10n.t(prefs, "backup_file_saved"), Toast.LENGTH_SHORT).show();
                     return true;
                 }
             } catch (Exception ignored) {
@@ -310,7 +315,7 @@ public final class BackupRestoreManager {
                     try { os.close(); } catch (Exception ignored) {}
                 }
             }
-            Toast.makeText(activity, "Yedek kaydedilemedi", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, L10n.t(prefs, "backup_save_failed"), Toast.LENGTH_SHORT).show();
             return true;
         } else {
             InputStream is = null;
@@ -320,7 +325,7 @@ public final class BackupRestoreManager {
                     String json = readAllUtf8(is);
                     is = null;
                     if (restoreFromJson(activity, json, customStore)) {
-                        Toast.makeText(activity, "Yedek başarıyla geri yüklendi", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(activity, L10n.t(prefs, "backup_restored_ok"), Toast.LENGTH_SHORT).show();
                         if (onRestored != null) onRestored.run();
                         return true;
                     }
@@ -331,7 +336,7 @@ public final class BackupRestoreManager {
                     try { is.close(); } catch (Exception ignored) {}
                 }
             }
-            Toast.makeText(activity, "Geçersiz yedek dosyası", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, L10n.t(prefs, "backup_invalid"), Toast.LENGTH_SHORT).show();
             return true;
         }
     }

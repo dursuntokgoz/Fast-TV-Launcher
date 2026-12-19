@@ -37,16 +37,25 @@ public final class TileCustomizationStore {
     private static final int MAX_BANNER_W = 640;
     private static final int MAX_BANNER_H = 360;
 
-    public static final String[] COLOR_PRESET_NAMES = {
-            "Saf İnci (#ECEFF4)",
-            "Zümrüt (#2E7D32)",
-            "Yakut (#C62828)",
-            "Okyanus (#0277BD)",
-            "Kehribar (#EF6C00)",
-            "Mor (#6A1B9A)",
-            "Antrasit (#1E293B)",
-            "Petrol (#00695C)"
+    private static final String[] COLOR_PRESET_KEYS = {
+            "preset_pearl",
+            "preset_emerald",
+            "preset_ruby",
+            "preset_ocean",
+            "preset_amber",
+            "preset_purple",
+            "preset_anthracite",
+            "preset_teal"
     };
+
+    public static int getColorPresetCount() {
+        return COLOR_PRESET_KEYS.length;
+    }
+
+    public static String getColorPresetName(UiPreferences prefs, int idx) {
+        if (idx < 0 || idx >= COLOR_PRESET_KEYS.length) return "";
+        return L10n.t(prefs, COLOR_PRESET_KEYS[idx]);
+    }
 
     private static final int[] PRESET_TOP_COLORS = {
             0xFFECEFF4, // Saf İnci
@@ -320,7 +329,9 @@ public final class TileCustomizationStore {
             intent.setType("image/*");
             activity.startActivityForResult(intent, REQ_PICK_TILE_BANNER);
         } catch (Exception e) {
-            Toast.makeText(activity, "Dosya seçici bulunamadı, TV & USB tarayıcıyı deneyin", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,
+                    L10n.t(new UiPreferences(activity), "file_picker_missing"),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 

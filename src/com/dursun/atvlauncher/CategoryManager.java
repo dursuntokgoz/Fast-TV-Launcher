@@ -40,10 +40,12 @@ public final class CategoryManager {
     private static final String KEY_CUSTOM_GROUP_PKGS = "ui_second_section_custom_pkgs_v6";
 
     private final SharedPreferences prefs;
+    private final UiPreferences uiPrefs;
 
     public CategoryManager(Context context) {
         this.prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.uiPrefs = new UiPreferences(context);
     }
 
     public int getPrimaryTitleMode() {
@@ -56,19 +58,19 @@ public final class CategoryManager {
 
     public String getPrimaryTitleText() {
         switch (getPrimaryTitleMode()) {
-            case PRIMARY_TITLE_APPS: return "Uygulamalar";
+            case PRIMARY_TITLE_APPS: return L10n.t(uiPrefs, "apps");
             case PRIMARY_TITLE_HIDDEN: return null;
             case PRIMARY_TITLE_FAVORITES:
-            default: return "Favoriler";
+            default: return L10n.t(uiPrefs, "favorites");
         }
     }
 
     public String getPrimaryTitleModeName() {
         switch (getPrimaryTitleMode()) {
-            case PRIMARY_TITLE_APPS: return "Uygulamalar";
-            case PRIMARY_TITLE_HIDDEN: return "Başlığı Gizle";
+            case PRIMARY_TITLE_APPS: return L10n.t(uiPrefs, "apps");
+            case PRIMARY_TITLE_HIDDEN: return L10n.t(uiPrefs, "hide_title");
             case PRIMARY_TITLE_FAVORITES:
-            default: return "Favoriler";
+            default: return L10n.t(uiPrefs, "favorites");
         }
     }
 
@@ -82,19 +84,19 @@ public final class CategoryManager {
 
     public String getSecondSectionModeName() {
         switch (getSecondSectionMode()) {
-            case SECOND_SECTION_GAMES: return "Oyunlar";
-            case SECOND_SECTION_MEDIA: return "Medya & TV";
-            case SECOND_SECTION_CUSTOM: return "Özel Grup";
+            case SECOND_SECTION_GAMES: return L10n.t(uiPrefs, "filter_games");
+            case SECOND_SECTION_MEDIA: return L10n.t(uiPrefs, "filter_media");
+            case SECOND_SECTION_CUSTOM: return L10n.t(uiPrefs, "custom_group");
             case SECOND_SECTION_OFF:
-            default: return "Kapalı";
+            default: return L10n.t(uiPrefs, "off");
         }
     }
 
     public String getSecondSectionHeaderTitle() {
         switch (getSecondSectionMode()) {
-            case SECOND_SECTION_GAMES: return "Oyunlar";
-            case SECOND_SECTION_MEDIA: return "Medya & TV";
-            case SECOND_SECTION_CUSTOM: return "Özel Grup";
+            case SECOND_SECTION_GAMES: return L10n.t(uiPrefs, "filter_games");
+            case SECOND_SECTION_MEDIA: return L10n.t(uiPrefs, "filter_media");
+            case SECOND_SECTION_CUSTOM: return L10n.t(uiPrefs, "custom_group");
             default: return null;
         }
     }

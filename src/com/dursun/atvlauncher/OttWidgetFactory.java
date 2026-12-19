@@ -254,7 +254,7 @@ public final class OttWidgetFactory {
         textCol.addView(titleTv);
 
         final TextView subTv = new TextView(ctx);
-        subTv.setText(resolveOttCategoryLabel(item.packageName));
+        subTv.setText(resolveOttCategoryLabel(item.packageName, uiPrefs));
         subTv.setTextColor(0xFF9BAAC0);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(10.5f));
         subTv.setMaxLines(1);
@@ -456,7 +456,7 @@ public final class OttWidgetFactory {
                 try {
                     ctx.startActivity(ch.launchIntent);
                 } catch (Exception e) {
-                    Toast.makeText(ctx, ch.name + " açılamadı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, ch.name + L10n.t(uiPrefs, "open_failed_suffix"), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -804,7 +804,7 @@ public final class OttWidgetFactory {
                 try {
                     ctx.startActivity(ch.launchIntent);
                 } catch (Exception e) {
-                    Toast.makeText(ctx, ch.name + " açılamadı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, ch.name + L10n.t(uiPrefs, "open_failed_suffix"), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -867,7 +867,7 @@ public final class OttWidgetFactory {
         lp.topMargin = Math.round(7 * density);
         lbl.setLayoutParams(lp);
         lbl.setGravity(Gravity.CENTER);
-        lbl.setText("Kanal Ekle");
+        lbl.setText(L10n.t(uiPrefs, "add_channel_short"));
         lbl.setTextColor(0xFF9BAAC0);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
         lbl.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
@@ -898,22 +898,22 @@ public final class OttWidgetFactory {
         return wrapper;
     }
 
-    private static String resolveOttCategoryLabel(String pkg) {
-        String p = pkg.toLowerCase();
+    private static String resolveOttCategoryLabel(String pkg, UiPreferences uiPrefs) {
+        String p = pkg.toLowerCase(java.util.Locale.US);
         if (p.contains("livetuner") || p.contains("playtv") || p.contains("tvcenter") || p.contains("bp.box")) {
-            return "Canlı TV";
+            return L10n.t(uiPrefs, "ott_cat_live");
         }
         if (p.contains("youtube") || p.contains("smarttube") || p.contains("twitch")) {
-            return "Video";
+            return L10n.t(uiPrefs, "ott_cat_video");
         }
         if (p.contains("netflix") || p.contains("disney") || p.contains("amazon")
                 || p.contains("cloudstream") || p.contains("tabii") || p.contains("wbd") || p.contains("plex")) {
-            return "Film & Dizi";
+            return L10n.t(uiPrefs, "ott_cat_movies");
         }
         if (p.contains("spotify") || p.contains("music")) {
-            return "Müzik";
+            return L10n.t(uiPrefs, "ott_cat_music");
         }
-        return "Yayın";
+        return L10n.t(uiPrefs, "ott_cat_stream");
     }
 
     private static void centerInScrollView(final HorizontalScrollView hsv, final View target) {

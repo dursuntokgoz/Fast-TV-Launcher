@@ -253,6 +253,326 @@ public final class L10n {
                 "No browser found — open github.com/dursuntokgoz/Fast-TV-Launcher/releases on your phone",
                 "Kein Browser gefunden — öffnen Sie github.com/dursuntokgoz/Fast-TV-Launcher/releases auf dem Handy");
         put("update_apk_asset", "APK Paketi", "APK Package", "APK-Paket");
+
+        // v12.3 In-App OTA Downloader, SHA-256 Verifier & Package Installer
+        put("update_download_install", "Güncellemeyi İndir ve Kur", "Download & Install Update", "Update herunterladen & installieren");
+        put("ota_title", "Uygulama İçi Güncelleme (OTA)", "In-App Update (OTA)", "In-App-Update (OTA)");
+        put("ota_phase_checksum", "SHA-256 doğrulama dosyası indiriliyor...",
+                "Downloading SHA-256 checksums...",
+                "SHA-256-Prüfsummen werden geladen...");
+        put("ota_phase_downloading", "APK indiriliyor...", "Downloading APK...", "APK wird heruntergeladen...");
+        put("ota_phase_verifying", "SHA-256 bütünlüğü doğrulanıyor...",
+                "Verifying SHA-256 integrity...",
+                "SHA-256-Integrität wird geprüft...");
+        put("ota_phase_verified", "SHA-256 doğrulandı — kurulum hazır",
+                "SHA-256 verified — ready to install",
+                "SHA-256 bestätigt — bereit zur Installation");
+        put("ota_installing", "Android paket yükleyici başlatıldı",
+                "Android package installer launched",
+                "Android-Paketinstaller gestartet");
+        put("ota_unknown_sources_msg",
+                "Kurulum için 'Bilinmeyen uygulamaları yükle' izni gerekli. Ayarları açıp Fast TV Launcher için izin verin, sonra geri dönüp 'Kurulumu Başlat'a basın.",
+                "Permission 'Install unknown apps' is required. Open Settings, allow Fast TV Launcher, then return and press 'Install Now'.",
+                "Berechtigung 'Unbekannte Apps installieren' erforderlich. Einstellungen öffnen, Fast TV Launcher erlauben, dann zurückkehren und 'Jetzt installieren' wählen.");
+        put("ota_open_unknown_sources", "Bilinmeyen Kaynaklar Ayarını Aç",
+                "Open Unknown Sources Settings",
+                "Unbekannte Quellen öffnen");
+        put("ota_install_now", "Kurulumu Başlat", "Install Now", "Jetzt installieren");
+        put("ota_permission_granted", "Kurulum izni verildi — kurulumu başlatabilirsiniz",
+                "Install permission granted — ready to install",
+                "Installationsrecht erteilt — bereit zur Installation");
+        put("ota_retry", "Tekrar Dene", "Retry", "Erneut versuchen");
+        put("ota_cancelled", "İndirme iptal edildi ve geçici dosyalar temizlendi",
+                "Download cancelled and temporary files cleaned",
+                "Download abgebrochen und temporäre Dateien gelöscht");
+        put("ota_err_network", "İndirme başarısız: ağ bağlantısını kontrol edin",
+                "Download failed: check network connection",
+                "Download fehlgeschlagen: Netzwerk prüfen");
+        put("ota_err_redirect", "Güvenlik engeli: geçersiz yönlendirme adresi reddedildi",
+                "Security block: untrusted redirect URL rejected",
+                "Sicherheitsblock: nicht vertrauenswürdige Weiterleitung abgelehnt");
+        put("ota_err_checksum_missing", "SHA256SUMS.txt doğrulanamadı — güvenlik nedeniyle kurulum iptal edildi",
+                "SHA256SUMS.txt missing — installation aborted for safety",
+                "SHA256SUMS.txt fehlt — Installation aus Sicherheitsgründen abgebrochen");
+        put("ota_err_checksum_mismatch", "SHA-256 eşleşmedi — bozuk veya değiştirilmiş APK reddedildi",
+                "SHA-256 mismatch — corrupted or tampered APK rejected",
+                "SHA-256 stimmt nicht überein — beschädigte APK abgelehnt");
+        put("ota_err_too_large", "APK boyutu güvenlik sınırını aşıyor",
+                "APK exceeds maximum safety size limit",
+                "APK überschreitet das Sicherheits-Größenlimit");
+        put("ota_err_invalid_pkg", "İndirilen APK geçersiz veya farklı paket adına sahip",
+                "Downloaded APK is invalid or has mismatched package ID",
+                "Heruntergeladene APK ist ungültig oder hat falsche Paket-ID");
+        put("ota_err_installer", "Paket yükleyici başlatılamadı",
+                "Could not launch package installer",
+                "Paketinstaller konnte nicht gestartet werden");
+
+        // v12.3 Complete Legacy i18n Coverage (TR / EN / DE)
+        put("save", "Kaydet", "Save", "Speichern");
+        put("search_and_save", "Ara ve Kaydet", "Search & Save", "Suchen & Speichern");
+        put("cancel", "İptal", "Cancel", "Abbrechen");
+        put("pin_del", "Sil", "Del", "Lösch");
+        put("hide_title", "Başlığı Gizle", "Hide Title", "Titel ausblenden");
+        put("custom_group", "Özel Grup", "Custom Group", "Eigene Gruppe");
+
+        // UiPreferences option labels
+        put("font_small", "Küçük", "Small", "Klein");
+        put("font_normal", "Normal", "Normal", "Normal");
+        put("font_large", "Büyük", "Large", "Groß");
+        put("font_xlarge", "Çok Büyük", "Extra Large", "Sehr groß");
+        put("corner_soft", "Yumuşak", "Soft", "Weich");
+        put("corner_rounded", "Yuvarlak", "Rounded", "Abgerundet");
+        put("corner_sharp", "Köşeli", "Sharp", "Kantig");
+        put("aspect_square", "Kare", "Square", "Quadrat");
+        put("aspect_rect", "Dikdörtgen", "Widescreen", "Breitbild");
+        put("surface_glass", "Buzlu Cam", "Frosted Glass", "Milchglas");
+        put("surface_transparent", "Şeffaf", "Transparent", "Transparent");
+        put("surface_vibrant", "Canlı Kart", "Vibrant Tile", "Farbkachel");
+        put("label_focus", "Sadece Odakta", "On Focus Only", "Nur bei Fokus");
+        put("label_hide", "Gizle", "Hide", "Ausblenden");
+        put("label_always", "Her Zaman", "Always", "Immer");
+        put("scrim_10", "%10 (Aydınlık)", "10% (Bright)", "10 % (Hell)");
+        put("scrim_25", "%25 (Dengeli)", "25% (Balanced)", "25 % (Ausgewogen)");
+        put("scrim_45", "%45 (Sinematik)", "45% (Cinematic)", "45 % (Kino)");
+        put("scrim_70", "%70 (Koyu)", "70% (Dark)", "70 % (Dunkel)");
+        put("layout_dock", "Cam Dock", "Glass Dock", "Glas-Dock");
+        put("layout_dual", "Çift Kart", "Dual Cards", "Doppelkarten");
+        put("layout_clean", "Şeffaf Grid", "Clean Grid", "Klares Raster");
+        put("clock_editorial", "Editoryal Orta", "Editorial Medium", "Editorial Mittel");
+        put("clock_light", "Modern İnce", "Modern Light", "Modern Fein");
+        put("clock_topbar", "Üst Çubuk", "Top Bar", "Obere Leiste");
+        put("clock_hero", "Büyük Hero", "Large Hero", "Große Hero-Uhr");
+
+        // Wallpapers & Media pickers
+        put("wp_bokeh", "Işık Buketi", "Luminous Bokeh", "Licht-Bokeh");
+        put("wp_mountains", "Dağ Manzarası", "Mountain Dusk", "Bergdämmerung");
+        put("wp_ocean", "Okyanus Kıyısı", "Ocean Sunset", "Ozean-Abendrot");
+        put("wp_forest", "Sisli Orman", "Misty Forest", "Nebelwald");
+        put("wp_waves", "Koyu Dalgalar", "Dark Waves", "Dunkle Wellen");
+        put("wp_obsidian", "Obsidyen", "Obsidian", "Obsidian");
+        put("wp_oled", "Saf Siyah OLED", "Pure Black OLED", "Reinschwarz OLED");
+        put("file_picker_missing", "Dosya seçici bulunamadı, TV & USB tarayıcıyı deneyin",
+                "File picker not found, try TV & USB browser",
+                "Dateiauswahl nicht gefunden, TV- & USB-Browser nutzen");
+        put("wp_custom_applied", "Özel duvar kağıdı uygulandı",
+                "Custom wallpaper applied",
+                "Eigener Hintergrund angewendet");
+        put("img_load_failed", "Görsel yüklenemedi", "Could not load image", "Bild konnte nicht geladen werden");
+        put("no_local_images", "Download / Pictures / USB içinde görsel (.jpg/.png) bulunamadı",
+                "No images (.jpg/.png) found in Download / Pictures / USB",
+                "Keine Bilder (.jpg/.png) in Download / Pictures / USB gefunden");
+        put("tv_usb_images", "TV & USB Görselleri", "TV & USB Images", "TV- & USB-Bilder");
+        put("images_found_suffix", " görsel bulundu", " images found", " Bilder gefunden");
+        put("wp_set_prefix", "Duvar kağıdı ayarlandı: ", "Wallpaper set: ", "Hintergrund gesetzt: ");
+        put("img_read_failed", "Görsel okunamadı", "Could not read image", "Bild konnte nicht gelesen werden");
+
+        // SettingsDrawer & SystemStatus
+        put("hidden_shown_toast",
+                "Gizli uygulamalar Tüm Uygulamalar'da gösteriliyor (uzun basıp gizliliği kaldırabilirsiniz)",
+                "Hidden apps are shown in Applications (long-press to unhide)",
+                "Versteckte Apps werden in Apps angezeigt (lange drücken zum Einblenden)");
+        put("hidden_count_suffix", " gizli", " hidden", " versteckt");
+        put("ram_free_prefix", "Boş: ", "Free: ", "Frei: ");
+        put("pin_active_badge", "Aktif (4 Hane)", "Active (4-Digit)", "Aktiv (4-stellig)");
+        put("order_reset_toast", "Uygulama sıralaması sıfırlandı", "App order reset", "App-Sortierung zurückgesetzt");
+        put("ram_boosted_freed", "Bellek rahatlatıldı: +%d MB boş RAM (Toplam %d MB boş)",
+                "Memory boosted: +%d MB free RAM (%d MB total free)",
+                "Speicher bereinigt: +%d MB frei (Gesamt %d MB frei)");
+        put("ram_boosted_total", "Bellek rahatlatıldı (Toplam %d MB boş RAM)",
+                "Memory boosted (%d MB free RAM)",
+                "Speicher bereinigt (Gesamt %d MB freier RAM)");
+
+        // Backup & Restore
+        put("saf_export_missing", "Sistem dosya seçici bulunamadı, yerel yedek kullanın",
+                "System file picker not found, use local backup",
+                "Dateiauswahl nicht gefunden, lokales Backup nutzen");
+        put("saf_import_missing", "Sistem dosya seçici bulunamadı, yerel yedeği deneyin",
+                "System file picker not found, try local backup",
+                "Dateiauswahl nicht gefunden, lokales Backup versuchen");
+        put("backup_file_saved", "Yedek dosyası kaydedildi", "Backup file saved", "Backup-Datei gespeichert");
+        put("backup_save_failed", "Yedek kaydedilemedi", "Could not save backup", "Backup konnte nicht gespeichert werden");
+        put("backup_restored_ok", "Yedek başarıyla geri yüklendi",
+                "Backup restored successfully",
+                "Backup erfolgreich wiederhergestellt");
+        put("backup_invalid", "Geçersiz yedek dosyası", "Invalid backup file", "Ungültige Backup-Datei");
+        put("backup_local_export", "Yedekle (Yerel JSON Dosyası)",
+                "Backup (Local JSON File)",
+                "Sichern (Lokale JSON-Datei)");
+        put("backup_local_import", "Geri Yükle (Yerel JSON Yedeği)",
+                "Restore (Local JSON Backup)",
+                "Wiederherstellen (Lokales JSON-Backup)");
+        put("backup_saf_export", "Farklı Konuma Dışa Aktar (USB / Dosya)",
+                "Export to Location (USB / File)",
+                "Exportieren (USB / Datei)");
+        put("backup_saf_import", "Dosyadan İçe Aktar (JSON Seç)",
+                "Import from File (Choose JSON)",
+                "Aus Datei importieren (JSON)");
+        put("backup_existing_prefix", "Mevcut yedek: ", "Existing backup: ", "Vorhandenes Backup: ");
+        put("backup_subtitle", "Favoriler, gizliler, özel kartlar ve görünüm",
+                "Favorites, hidden apps, custom tiles & appearance",
+                "Favoriten, versteckte Apps, Kacheln & Design");
+        put("backup_saved_prefix", "Yedek kaydedildi: ", "Backup saved: ", "Backup gespeichert: ");
+        put("backup_local_missing", "Yerel yedek dosyası bulunamadı",
+                "Local backup file not found",
+                "Lokale Backup-Datei nicht gefunden");
+
+        // Tile Customization & Color Presets
+        put("preset_pearl", "Saf İnci (#ECEFF4)", "Pure Pearl (#ECEFF4)", "Reinperl (#ECEFF4)");
+        put("preset_emerald", "Zümrüt (#2E7D32)", "Emerald (#2E7D32)", "Smaragd (#2E7D32)");
+        put("preset_ruby", "Yakut (#C62828)", "Ruby (#C62828)", "Rubin (#C62828)");
+        put("preset_ocean", "Okyanus (#0277BD)", "Ocean (#0277BD)", "Ozean (#0277BD)");
+        put("preset_amber", "Kehribar (#EF6C00)", "Amber (#EF6C00)", "Bernstein (#EF6C00)");
+        put("preset_purple", "Mor (#6A1B9A)", "Purple (#6A1B9A)", "Violett (#6A1B9A)");
+        put("preset_anthracite", "Antrasit (#1E293B)", "Anthracite (#1E293B)", "Anthrazit (#1E293B)");
+        put("preset_teal", "Petrol (#00695C)", "Teal (#00695C)", "Petrol (#00695C)");
+        put("banner_applied", "Özel 16:9 banner uygulandı", "Custom 16:9 banner applied", "Eigenes 16:9-Banner angewendet");
+        put("banner_load_failed", "Banner görseli yüklenemedi",
+                "Could not load banner image",
+                "Banner-Bild konnte nicht geladen werden");
+        put("tile_rename", "Uygulama Adını Değiştir", "Rename Application", "App umbenennen");
+        put("tile_rename_hint", "Yeni kart adını yazın...", "Enter new tile name...", "Neuen Kachelnamen eingeben...");
+        put("tile_renamed_prefix", "Kart adı güncellendi: ", "Tile renamed: ", "Kachel umbenannt: ");
+        put("tile_pick_color", "Kart Rengini Seç", "Choose Tile Color", "Kachelfarbe wählen");
+        put("tile_color_auto", "Otomatik (Uygulama Rengi)", "Auto (App Palette)", "Automatisch (App-Farbe)");
+        put("tile_color_title", "Kart Rengi", "Tile Color", "Kachelfarbe");
+        put("tile_color_updated", "Kart rengi güncellendi", "Tile color updated", "Kachelfarbe aktualisiert");
+        put("tile_banner_gallery", "Özel 16:9 Banner Seç (Galeri)",
+                "Choose Custom 16:9 Banner (Gallery)",
+                "16:9-Banner wählen (Galerie)");
+        put("tile_banner_usb", "Özel 16:9 Banner Seç (TV & USB)",
+                "Choose Custom 16:9 Banner (TV & USB)",
+                "16:9-Banner wählen (TV & USB)");
+        put("tile_banner_title", "Özel 16:9 Banner Seç",
+                "Select Custom 16:9 Banner",
+                "Eigenes 16:9-Banner wählen");
+        put("tile_reset", "Kart Görünümünü Sıfırla", "Reset Tile Appearance", "Kachel-Design zurücksetzen");
+        put("tile_reset_done", "Kart görünümü sıfırlandı", "Tile appearance reset", "Kachel-Design zurückgesetzt");
+
+        // App Options, OTT, Widgets, Assistant & Channels
+        put("open_failed_suffix", " açılamadı", " could not be opened", " konnte nicht geöffnet werden");
+        put("app_unhidden_suffix", " gizliliği kaldırıldı", " unhidden", " wieder eingeblendet");
+        put("app_hidden_suffix", " gizlendi (Ayarlar → Gizli Uygulamaları Göster)",
+                " hidden (Settings → Show Hidden Apps)",
+                " ausgeblendet (Einstellungen → Versteckte Apps zeigen)");
+        put("app_info_failed", "Uygulama bilgisi açılamadı", "Could not open app info", "App-Info konnte nicht geöffnet werden");
+        put("uninstall_failed", "Kaldırma ekranı açılamadı",
+                "Could not open uninstall screen",
+                "Deinstallation konnte nicht geöffnet werden");
+        put("hidden_app_prefix", "Gizli Uygulama · ", "Hidden App · ", "Versteckte App · ");
+        put("ott_remove_strip", "OTT Şeridinden Kaldır", "Remove from OTT Strip", "Aus OTT-Leiste entfernen");
+        put("ott_manage_title", "OTT Kanal Yönetimi", "OTT Channel Management", "OTT-Kanalverwaltung");
+        put("add_channel_short", "Kanal Ekle", "Add Channel", "Kanal +");
+        put("ott_cat_live", "Canlı TV", "Live TV", "Live-TV");
+        put("ott_cat_video", "Video", "Video", "Video");
+        put("ott_cat_movies", "Film & Dizi", "Movies & TV", "Filme & Serien");
+        put("ott_cat_music", "Müzik", "Music", "Musik");
+        put("ott_cat_stream", "Yayın", "Stream", "Stream");
+        put("live_channels", "Canlı Kanallar", "Live Channels", "Live-Kanäle");
+        put("sys_ram_label", "Bellek", "RAM", "RAM");
+        put("sys_storage_label", "Depolama", "Storage", "Speicher");
+        put("sys_free_suffix", " boş", " free", " frei");
+        put("no_android_widgets", "TV'de yüklü Android widget bulunamadı",
+                "No installed Android widgets found on TV",
+                "Keine Android-Widgets auf dem TV gefunden");
+        put("pick_android_widget", "Android Widget Seç", "Select Android Widget", "Android-Widget auswählen");
+        put("widgets_found_suffix", " widget bulundu", " widgets found", " Widgets gefunden");
+        put("widget_bind_failed", "Widget bağlama izni açılamadı",
+                "Could not open widget permission",
+                "Widget-Berechtigung konnte nicht geöffnet werden");
+        put("assistant_not_found", "Sesli Asistan uygulaması bulunamadı",
+                "Voice Assistant app not found",
+                "Sprachassistent nicht gefunden");
+
+        // Weather Location Picker
+        put("weather_auto_ip", "Otomatik Konum (IP ile Tespit Et)",
+                "Auto Location (Detect via IP)",
+                "Automatischer Standort (per IP)");
+        put("weather_search_city_opt", "Şehir Ara (Adını Yaz)...",
+                "Search City (Type Name)...",
+                "Stadt suchen (Namen eingeben)...");
+        put("weather_select_loc", "Konum seçin", "Select location", "Standort wählen");
+        put("weather_current_prefix", "Mevcut: ", "Current: ", "Aktuell: ");
+        put("weather_auto_detecting_toast", "Konum otomatik algılanıyor...",
+                "Detecting location automatically...",
+                "Standort wird automatisch ermittelt...");
+        put("weather_search_city", "Şehir Ara", "Search City", "Stadt suchen");
+        put("weather_search_hint", "Örn: Kırıkkale, Antalya, Berlin...",
+                "e.g. London, New York, Berlin...",
+                "z.B. Berlin, München, Wien...");
+        put("weather_location_set", "Konum: ", "Location: ", "Standort: ");
+        put("weather_city_not_found", "Şehir bulunamadı: ", "City not found: ", "Stadt nicht gefunden: ");
+
+        // Diagnostics, Kids Mode, Folders, Remote Shortcuts, PIN, Pickers
+        put("diag_version", "Sürüm", "Version", "Version");
+        put("diag_turbo_engine", "Turbo Motor", "Turbo Engine", "Turbo-Engine");
+        put("diag_active_tag", "[Aktif]", "[Active]", "[Aktiv]");
+        put("diag_standard_tag", "[Standart]", "[Standard]", "[Standard]");
+        put("diag_ram_free_mid", " MB boş / ", " MB free / ", " MB frei / ");
+        put("diag_ram_total_suffix", " MB toplam", " MB total", " MB gesamt");
+        put("diag_installed_apps", "Yüklü Uygulamalar", "Installed Apps", "Installierte Apps");
+        put("diag_profile", "Profil", "Profile", "Profil");
+        put("kids_mode_active_toast", "Çocuk Modu aktif", "Kids Mode enabled", "Kindermodus aktiv");
+        put("standard_profile_toast", "Standart Profil aktif", "Standard Profile active", "Standardprofil aktiv");
+        put("kids_mode_apps_title", "Çocuk Modu Uygulamaları", "Kids Mode Apps", "Kindermodus-Apps");
+        put("folder_create_title", "Yeni Klasör Oluştur", "Create New Folder", "Neuen Ordner erstellen");
+        put("folder_create_hint", "Örn: Sinema, Spor, IPTV...",
+                "e.g. Cinema, Sports, IPTV...",
+                "z.B. Kino, Sport, IPTV...");
+        put("folder_added_mid", " eklendi: ", " added to: ", " hinzugefügt zu: ");
+        put("folder_removed_mid", " çıkarıldı: ", " removed from: ", " entfernt aus: ");
+        put("key_red", "Kırmızı Tuş (RED)", "Red Key (RED)", "Rote Taste (RED)");
+        put("key_green", "Yeşil Tuş (GREEN)", "Green Key (GREEN)", "Grüne Taste (GREEN)");
+        put("key_yellow", "Sarı Tuş (YELLOW)", "Yellow Key (YELLOW)", "Gelbe Taste (YELLOW)");
+        put("key_blue", "Mavi Tuş (BLUE)", "Blue Key (BLUE)", "Blaue Taste (BLUE)");
+        put("remote_shortcuts_sub", "Değiştirmek için bir tuş seçin",
+                "Select a key to change its action",
+                "Taste zum Ändern auswählen");
+        put("pin_enter_current", "Mevcut PIN'i Girin", "Enter Current PIN", "Aktuelle PIN eingeben");
+        put("pin_disable_sub", "PIN kilidini kapatmak için", "To disable PIN lock", "Zum Deaktivieren der PIN-Sperre");
+        put("pin_disabled_toast", "PIN kilidi kapatıldı", "PIN lock disabled", "PIN-Sperre deaktiviert");
+        put("pin_wrong", "Hatalı PIN", "Invalid PIN", "Falsche PIN");
+        put("pin_set_title", "4 Haneli PIN Belirle", "Set 4-Digit PIN", "4-stellige PIN festlegen");
+        put("pin_set_sub", "Ayarlar ve gizli uygulamalar için kilit",
+                "Lock for settings and hidden apps",
+                "Sperre für Einstellungen & versteckte Apps");
+        put("pin_enabled_toast", "4 haneli PIN kilidi etkinleştirildi",
+                "4-digit PIN lock enabled",
+                "4-stellige PIN-Sperre aktiviert");
+        put("pin_lock_title", "PIN Kilidi", "PIN Lock", "PIN-Sperre");
+        put("pin_unlock_sub", "Özelleştir menüsünü açmak için 4 haneli PIN girin",
+                "Enter 4-digit PIN to open Customize",
+                "4-stellige PIN zum Öffnen eingeben");
+        put("custom_group_sub", "2. Ana Ekran Bölümüne uygulama ekleyin veya çıkarın",
+                "Add or remove apps in the 2nd Home section",
+                "Apps zum 2. Startbereich hinzufügen/entfernen");
+        put("ott_picker_sub", "Ana sayfadaki şeride uygulama ekleyin veya çıkarın",
+                "Add or remove apps in the home OTT strip",
+                "Apps zur OTT-Leiste hinzufügen/entfernen");
+        put("no_hidden_apps", "Gizlenmiş uygulama yok", "No hidden apps", "Keine versteckten Apps");
+        put("unhide_suffix", " (Gizliliği Kaldır)", " (Unhide)", " (Einblenden)");
+        put("unhide_all", "Tümünün Gizliliğini Kaldır", "Unhide All", "Alle einblenden");
+        put("apps_hidden_suffix", " uygulama gizli", " apps hidden", " Apps versteckt");
+
+        // Companion Web Studio HTML/JS localization
+        put("web_enter_pin", "TV ekranındaki 4 haneli PIN kodunu girin",
+                "Enter the 4-digit PIN shown on your TV",
+                "4-stellige PIN vom TV-Bildschirm eingeben");
+        put("web_pin_placeholder", "4 Haneli PIN", "4-Digit PIN", "4-stellige PIN");
+        put("web_connect", "Bağlan", "Connect", "Verbinden");
+        put("web_quick_actions", "Hızlı İşlemler", "Quick Actions", "Schnellaktionen");
+        put("web_download_backup", "JSON Yedek İndir", "Download JSON Backup", "JSON-Backup laden");
+        put("web_upload_wp", "Duvar Kağıdı Yükle", "Upload Wallpaper", "Hintergrund hochladen");
+        put("web_too_many_pins", "Çok fazla hatalı PIN. 60 saniye bekleyin.",
+                "Too many invalid PIN attempts. Wait 60 seconds.",
+                "Zu viele falsche PINs. Bitte 60 Sekunden warten.");
+        put("web_free_ram", "Boş RAM", "Free RAM", "Freier RAM");
+        put("web_fav_short", "Favori", "Favorites", "Favoriten");
+        put("web_rename_btn", "Ad", "Rename", "Name");
+        put("web_show_btn", "Göster", "Show", "Zeigen");
+        put("web_hide_btn", "Gizle", "Hide", "Verstecken");
+        put("web_new_name_prompt", "Yeni ad:", "New name:", "Neuer Name:");
+        put("web_wp_updated", "Duvar kağıdı güncellendi!", "Wallpaper updated!", "Hintergrund aktualisiert!");
+        put("web_invalid_img", "Geçersiz görsel", "Invalid image", "Ungültiges Bild");
     }
 
     private static void put(String key, String tr, String en, String de) {
@@ -280,9 +600,12 @@ public final class L10n {
     }
 
     public static String t(UiPreferences prefs, String key) {
+        return tForLang(resolveEffectiveLang(prefs), key);
+    }
+
+    public static String tForLang(int lang, String key) {
         String[] vals = TABLE.get(key);
         if (vals == null) return key;
-        int lang = resolveEffectiveLang(prefs);
         if (lang < 0 || lang >= vals.length) lang = LANG_TR;
         return vals[lang];
     }

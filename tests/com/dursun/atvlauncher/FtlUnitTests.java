@@ -1,7 +1,18 @@
 package com.dursun.atvlauncher;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Zero-dependency JVM unit & security regression test suite for Fast TV Launcher (FTL).
@@ -25,8 +36,14 @@ public final class FtlUnitTests {
         testUpdateCheckerVersionComparison();
         testUpdateCheckerUrlAllowlists();
         testUpdateCheckerBuildReleaseInfo();
+        testOtaRedirectValidation();
+        testOtaSha256ParsingAndVerification();
+        testOtaApkFileProviderSecurity();
+        testOtaEndToEndLocalHttpPipeline();
         testPinHashingAndVerification();
         testCompanionWebServerSecurity();
+        testCompanionWebServerLocalization();
+        testTileSanitizePkg();
         testWeatherAndBingUrlAllowlists();
         testOemAppFilterHeuristics();
         testLabelNormalizer();
@@ -111,6 +128,373 @@ public final class FtlUnitTests {
         UpdateChecker.CheckResult emptyTag = UpdateChecker.buildReleaseInfo(
                 "", "", "", "", "", "", 0L, "", "12.2");
         check("release info empty tag -> NO_RELEASE_YET", emptyTag.status == UpdateChecker.Status.NO_RELEASE_YET);
+
+        UpdateChecker.CheckResult otaReady = UpdateChecker.buildReleaseInfo(
+                "v12.4",
+                "Fast TV Launcher v12.4",
+                "OTA release",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/tag/v12.4",
+                "Fast-TV-Launcher-v12.4.apk",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.4/Fast-TV-Launcher-v12.4.apk",
+                1650000L,
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.4/SHA256SUMS.txt",
+                "2026-12-20T00:00:00Z",
+                "12.3");
+        check("release info otaReady canInAppOta", otaReady.canInAppOta());
+        check("release info sha256SumsUrl preserved", otaReady.sha256SumsUrl.endsWith("/SHA256SUMS.txt"));
+
+        UpdateChecker.CheckResult otaEvilSums = UpdateChecker.buildReleaseInfo(
+                "v12.4", "v12.4", "",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/tag/v12.4",
+                "Fast-TV-Launcher-v12.4.apk",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.4/Fast-TV-Launcher-v12.4.apk",
+                1650000L,
+                "https://evil.example.com/SHA256SUMS.txt",
+                "", "12.3");
+        check("release info unsafe sha256SumsUrl stripped", otaEvilSums.sha256SumsUrl.isEmpty());
+        check("release info missing sums disables OTA", !otaEvilSums.canInAppOta());
+    }
+
+    private static void testOtaRedirectValidation() {
+        check("ota redirect 301/302/303/307/308",
+                OtaUpdateManager.isRedirectStatus(301)
+                        && OtaUpdateManager.isRedirectStatus(302)
+                        && OtaUpdateManager.isRedirectStatus(303)
+                        && OtaUpdateManager.isRedirectStatus(307)
+                        && OtaUpdateManager.isRedirectStatus(308));
+        check("ota non-redirect 200/304/404",
+                !OtaUpdateManager.isRedirectStatus(200)
+                        && !OtaUpdateManager.isRedirectStatus(304)
+                        && !OtaUpdateManager.isRedirectStatus(404));
+
+        String base = "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.3/Fast-TV-Launcher-v12.3.apk";
+        String objHop = OtaUpdateManager.resolveAndValidateRedirect(
+                base, "https://objects.githubusercontent.com/github-production-release-asset/12345.apk?sig=abc");
+        check("ota redirect objects.githubusercontent.com allowed",
+                objHop != null && objHop.startsWith("https://objects.githubusercontent.com/"));
+
+        String relAssetsHop = OtaUpdateManager.resolveAndValidateRedirect(
+                base, "https://release-assets.githubusercontent.com/github-production-release-asset/12345.apk");
+        check("ota redirect release-assets.githubusercontent.com allowed",
+                relAssetsHop != null && relAssetsHop.startsWith("https://release-assets.githubusercontent.com/"));
+
+        String relPathHop = OtaUpdateManager.resolveAndValidateRedirect(base, "/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.3/other.apk");
+        check("ota redirect relative path on github.com allowed",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v12.3/other.apk".equals(relPathHop));
+
+        check("ota redirect reject http downgrade",
+                OtaUpdateManager.resolveAndValidateRedirect(base, "http://objects.githubusercontent.com/a.apk") == null);
+        check("ota redirect reject untrusted host",
+                OtaUpdateManager.resolveAndValidateRedirect(base, "https://evil.example.com/a.apk") == null);
+        check("ota redirect reject subdomain spoof",
+                OtaUpdateManager.resolveAndValidateRedirect(base, "https://github.com.evil.example.com/a.apk") == null);
+        check("ota redirect reject userinfo spoof",
+                OtaUpdateManager.resolveAndValidateRedirect(base, "https://github.com@evil.example.com/a.apk") == null);
+        check("ota redirect reject non-443 port",
+                OtaUpdateManager.resolveAndValidateRedirect(base, "https://objects.githubusercontent.com:8443/a.apk") == null);
+        check("ota redirect reject null/empty",
+                OtaUpdateManager.resolveAndValidateRedirect(base, null) == null
+                        && OtaUpdateManager.resolveAndValidateRedirect(base, "   ") == null);
+    }
+
+    private static void testOtaSha256ParsingAndVerification() throws Exception {
+        String validHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String upperHash = validHash.toUpperCase();
+
+        check("sha256 valid 64 hex", OtaUpdateManager.isValidSha256Hex(validHash));
+        check("sha256 valid uppercase", OtaUpdateManager.isValidSha256Hex(upperHash));
+        check("sha256 reject 63 chars", !OtaUpdateManager.isValidSha256Hex(validHash.substring(0, 63)));
+        check("sha256 reject non-hex", !OtaUpdateManager.isValidSha256Hex("g" + validHash.substring(1)));
+        check("sha256 reject null", !OtaUpdateManager.isValidSha256Hex(null));
+
+        String sums1 = "# Release checksums\r\n"
+                + upperHash + "  Fast-TV-Launcher-v12.3.apk\r\n"
+                + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.apk\n";
+        check("parse sha256sum standard",
+                validHash.equals(OtaUpdateManager.parseExpectedSha256(sums1, "Fast-TV-Launcher-v12.3.apk")));
+        check("parse sha256sum binary asterisk",
+                validHash.equals(OtaUpdateManager.parseExpectedSha256(validHash + " *Fast-TV-Launcher-v12.3.apk", "Fast-TV-Launcher-v12.3.apk")));
+        check("parse sha256sum dot-slash",
+                validHash.equals(OtaUpdateManager.parseExpectedSha256(validHash + "  ./Fast-TV-Launcher-v12.3.apk", "Fast-TV-Launcher-v12.3.apk")));
+        check("parse sha256sum wrong filename -> null",
+                OtaUpdateManager.parseExpectedSha256(sums1, "missing.apk") == null);
+        check("parse sha256sum malformed hash -> null",
+                OtaUpdateManager.parseExpectedSha256("notahash  Fast-TV-Launcher-v12.3.apk", "Fast-TV-Launcher-v12.3.apk") == null);
+
+        check("ct sha256 verify equal (case-insensitive)",
+                OtaUpdateManager.verifySha256HexConstantTime(upperHash, validHash));
+        check("ct sha256 verify mismatch",
+                !OtaUpdateManager.verifySha256HexConstantTime(validHash, "f" + validHash.substring(1)));
+        check("ct sha256 verify malformed",
+                !OtaUpdateManager.verifySha256HexConstantTime("short", validHash));
+
+        // Verify computeFileSha256Hex against known SHA-256
+        File tmpDir = Files.createTempDirectory("ftl-sha-test").toFile();
+        File f = new File(tmpDir, "sample.bin");
+        try {
+            byte[] payload = "Fast TV Launcher OTA SHA-256 test payload".getBytes("UTF-8");
+            try (FileOutputStream fos = new FileOutputStream(f)) {
+                fos.write(payload);
+            }
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] dig = md.digest(payload);
+            StringBuilder exp = new StringBuilder();
+            for (byte b : dig) exp.append(String.format("%02x", b & 0xFF));
+            String actual = OtaUpdateManager.computeFileSha256Hex(f);
+            check("computeFileSha256Hex matches MessageDigest", exp.toString().equals(actual));
+        } finally {
+            f.delete();
+            tmpDir.delete();
+        }
+
+        check("percent 0/100", OtaUpdateManager.computePercent(0, 100) == 0);
+        check("percent 50/100", OtaUpdateManager.computePercent(50, 100) == 50);
+        check("percent clamp >100", OtaUpdateManager.computePercent(250, 100) == 100);
+        check("percent unknown total", OtaUpdateManager.computePercent(50, 0) == -1);
+    }
+
+    private static void testOtaApkFileProviderSecurity() throws Exception {
+        check("provider valid authority & path",
+                OtaApkFileProvider.isValidOtaUriPath(OtaApkFileProvider.AUTHORITY, OtaApkFileProvider.URI_PATH));
+        check("provider reject wrong authority",
+                !OtaApkFileProvider.isValidOtaUriPath("com.evil.provider", OtaApkFileProvider.URI_PATH));
+        check("provider reject traversal path",
+                !OtaApkFileProvider.isValidOtaUriPath(OtaApkFileProvider.AUTHORITY, "/apk/../shared_prefs/atv.xml"));
+        check("provider reject other filename",
+                !OtaApkFileProvider.isValidOtaUriPath(OtaApkFileProvider.AUTHORITY, "/apk/other.apk"));
+        check("provider reject null",
+                !OtaApkFileProvider.isValidOtaUriPath(null, null));
+
+        check("provider mode r allowed", OtaApkFileProvider.isValidOpenMode("r"));
+        check("provider mode w rejected", !OtaApkFileProvider.isValidOpenMode("w"));
+        check("provider mode rw rejected", !OtaApkFileProvider.isValidOpenMode("rw"));
+        check("provider mode rwt rejected", !OtaApkFileProvider.isValidOpenMode("rwt"));
+        check("provider mode null rejected", !OtaApkFileProvider.isValidOpenMode(null));
+
+        File tmpDir = Files.createTempDirectory("ftl-provider-test").toFile();
+        try {
+            File okFile = new File(tmpDir, OtaApkFileProvider.OTA_APK_FILENAME);
+            File otherFile = new File(tmpDir, "other.apk");
+            File escapeFile = new File(tmpDir, "../ftl-update.apk");
+            check("provider canonical child ok", OtaApkFileProvider.isCanonicalChildFile(tmpDir, okFile));
+            check("provider canonical reject sibling", !OtaApkFileProvider.isCanonicalChildFile(tmpDir, otherFile));
+            check("provider canonical reject escape", !OtaApkFileProvider.isCanonicalChildFile(tmpDir, escapeFile));
+        } finally {
+            tmpDir.delete();
+        }
+    }
+
+    private static void testOtaEndToEndLocalHttpPipeline() throws Exception {
+        final byte[] goodApkBytes = new byte[4096];
+        for (int i = 0; i < goodApkBytes.length; i++) {
+            goodApkBytes[i] = (byte) ((i * 31 + 7) & 0xFF);
+        }
+        final byte[] tamperedApkBytes = goodApkBytes.clone();
+        tamperedApkBytes[123] ^= 0xFF;
+
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] dig = md.digest(goodApkBytes);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : dig) sb.append(String.format("%02x", b & 0xFF));
+        final String goodSha256 = sb.toString();
+        final String sumsBody = goodSha256 + "  Fast-TV-Launcher-v12.3.apk\n";
+
+        final ServerSocket server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
+        final int port = server.getLocalPort();
+        final AtomicBoolean running = new AtomicBoolean(true);
+
+        Thread serverThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (running.get() && !server.isClosed()) {
+                    try {
+                        Socket s = server.accept();
+                        try {
+                            s.setSoTimeout(3000);
+                            InputStream in = s.getInputStream();
+                            StringBuilder req = new StringBuilder();
+                            int c;
+                            while ((c = in.read()) != -1) {
+                                req.append((char) c);
+                                if (req.length() >= 4 && req.substring(req.length() - 4).equals("\r\n\r\n")) {
+                                    break;
+                                }
+                            }
+                            String firstLine = req.toString().split("\r\n")[0];
+                            String path = firstLine.split(" ").length > 1 ? firstLine.split(" ")[1] : "/";
+                            OutputStream out = s.getOutputStream();
+
+                            if ("/sums".equals(path)) {
+                                String resp = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:" + port + "/sums-final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else if ("/sums-final".equals(path)) {
+                                byte[] b = sumsBody.getBytes("UTF-8");
+                                String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n";
+                                out.write(hdr.getBytes("UTF-8"));
+                                out.write(b);
+                            } else if ("/apk".equals(path)) {
+                                String resp = "HTTP/1.1 302 Found\r\nLocation: /apk-hop2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else if ("/apk-hop2".equals(path)) {
+                                String resp = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:" + port + "/apk-final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else if ("/apk-final".equals(path)) {
+                                String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + goodApkBytes.length + "\r\nConnection: close\r\n\r\n";
+                                out.write(hdr.getBytes("UTF-8"));
+                                out.write(goodApkBytes);
+                            } else if ("/apk-tampered".equals(path)) {
+                                String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + tamperedApkBytes.length + "\r\nConnection: close\r\n\r\n";
+                                out.write(hdr.getBytes("UTF-8"));
+                                out.write(tamperedApkBytes);
+                            } else if ("/apk-no-cl".equals(path)) {
+                                String hdr = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n";
+                                out.write(hdr.getBytes("UTF-8"));
+                                out.write(goodApkBytes);
+                            } else if ("/apk-evil-redir".equals(path)) {
+                                String resp = "HTTP/1.1 302 Found\r\nLocation: https://evil.example.com/pwn.apk\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else if ("/apk-loop".equals(path)) {
+                                String resp = "HTTP/1.1 302 Found\r\nLocation: /apk-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else {
+                                String resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            }
+                            out.flush();
+                        } finally {
+                            try { s.close(); } catch (Exception ignored) {}
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+        });
+        serverThread.setDaemon(true);
+        serverThread.start();
+
+        final String baseUrl = "http://127.0.0.1:" + port;
+        OtaUpdateManager.UrlValidator localOnlyValidator = new OtaUpdateManager.UrlValidator() {
+            @Override
+            public boolean isAllowed(String url) {
+                return url != null && url.startsWith(baseUrl + "/");
+            }
+        };
+        OtaUpdateManager.PackageArchiveVerifier passPkg = new OtaUpdateManager.PackageArchiveVerifier() {
+            @Override
+            public boolean isExpectedPackage(File apkFile) {
+                return apkFile != null && apkFile.exists();
+            }
+        };
+        OtaUpdateManager.PackageArchiveVerifier rejectPkg = new OtaUpdateManager.PackageArchiveVerifier() {
+            @Override
+            public boolean isExpectedPackage(File apkFile) {
+                return false;
+            }
+        };
+
+        File otaDir = Files.createTempDirectory("ftl-ota-e2e").toFile();
+        try {
+            // 1. Happy path with multi-hop 302 redirects + SHA-256 verify
+            final List<OtaUpdateManager.Phase> phases = new ArrayList<>();
+            OtaUpdateManager.DownloadListener listener = new OtaUpdateManager.DownloadListener() {
+                @Override
+                public void onProgress(OtaUpdateManager.Phase phase, long downloadedBytes, long totalBytes) {
+                    if (!phases.contains(phase)) phases.add(phase);
+                }
+                @Override public void onVerified(File verifiedApk, String sha256Hex) {}
+                @Override public void onError(OtaUpdateManager.ErrorCode errorCode, String detail) {}
+            };
+            OtaUpdateManager.OtaPipelineResult okRes = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), listener);
+            check("ota e2e happy path succeeds", okRes.success);
+            check("ota e2e happy path sha256 matches", goodSha256.equals(okRes.sha256Hex));
+            check("ota e2e final apk created", okRes.verifiedApk != null && okRes.verifiedApk.length() == goodApkBytes.length);
+            check("ota e2e tmp cleaned up", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+            check("ota e2e all 4 phases emitted",
+                    phases.contains(OtaUpdateManager.Phase.FETCHING_CHECKSUM)
+                            && phases.contains(OtaUpdateManager.Phase.DOWNLOADING_APK)
+                            && phases.contains(OtaUpdateManager.Phase.VERIFYING_SHA256)
+                            && phases.contains(OtaUpdateManager.Phase.READY_TO_INSTALL));
+
+            // 2. Tampered APK -> CHECKSUM_MISMATCH + tmp cleanup
+            OtaUpdateManager.OtaPipelineResult badHashRes = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk-tampered", tamperedApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e tampered apk rejected",
+                    !badHashRes.success && badHashRes.errorCode == OtaUpdateManager.ErrorCode.CHECKSUM_MISMATCH);
+            check("ota e2e tampered tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+
+            // 3. Blocked redirect host -> REDIRECT_BLOCKED
+            OtaUpdateManager.OtaPipelineResult redirBlocked = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk-evil-redir", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e evil redirect blocked",
+                    !redirBlocked.success && redirBlocked.errorCode == OtaUpdateManager.ErrorCode.REDIRECT_BLOCKED);
+
+            // 4. Redirect loop -> REDIRECT_BLOCKED
+            OtaUpdateManager.OtaPipelineResult redirLoop = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk-loop", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e redirect loop blocked",
+                    !redirLoop.success && redirLoop.errorCode == OtaUpdateManager.ErrorCode.REDIRECT_BLOCKED);
+
+            // 5. Oversized APK (> maxApkBytes cap) -> FILE_TOO_LARGE + tmp cleanup
+            OtaUpdateManager.OtaPipelineResult tooLarge = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", 1024L,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e oversized apk rejected",
+                    !tooLarge.success && tooLarge.errorCode == OtaUpdateManager.ErrorCode.FILE_TOO_LARGE);
+            check("ota e2e oversized tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+
+            // 5b. Oversized APK without Content-Length header -> FILE_TOO_LARGE + tmp cleanup
+            OtaUpdateManager.OtaPipelineResult tooLargeStream = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk-no-cl", 0L,
+                    baseUrl + "/sums", "FTL-Test/12.3", 1024L,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e oversized stream without CL rejected",
+                    !tooLargeStream.success && tooLargeStream.errorCode == OtaUpdateManager.ErrorCode.FILE_TOO_LARGE);
+            check("ota e2e oversized stream tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+
+            // 6. Wrong package ID -> INVALID_PACKAGE + tmp cleanup
+            OtaUpdateManager.OtaPipelineResult wrongPkg = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, rejectPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e mismatched package rejected",
+                    !wrongPkg.success && wrongPkg.errorCode == OtaUpdateManager.ErrorCode.INVALID_PACKAGE);
+            check("ota e2e mismatched pkg tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+
+            // 7. Missing SHA256SUMS.txt -> CHECKSUM_MISSING
+            OtaUpdateManager.OtaPipelineResult missingSums = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/missing-sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e missing sums rejected",
+                    !missingSums.success && missingSums.errorCode == OtaUpdateManager.ErrorCode.CHECKSUM_MISSING);
+
+            // 8. Cancelled handle -> CANCELLED
+            OtaUpdateManager.DownloadHandle cancelledHandle = new OtaUpdateManager.DownloadHandle();
+            cancelledHandle.cancel();
+            OtaUpdateManager.OtaPipelineResult cancelledRes = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, cancelledHandle, null);
+            check("ota e2e cancelled handle rejected",
+                    !cancelledRes.success && cancelledRes.errorCode == OtaUpdateManager.ErrorCode.CANCELLED);
+        } finally {
+            running.set(false);
+            try { server.close(); } catch (Exception ignored) {}
+            File[] leftover = otaDir.listFiles();
+            if (leftover != null) {
+                for (File lf : leftover) lf.delete();
+            }
+            otaDir.delete();
+        }
     }
 
     private static void testPinHashingAndVerification() {
@@ -179,6 +563,31 @@ public final class FtlUnitTests {
         check("webui no innerHTML", !webUi.contains("innerHTML"));
         check("webui no ?pin= query", !webUi.contains("?pin="));
         check("webui uses textContent", webUi.contains("textContent"));
+    }
+
+    private static void testCompanionWebServerLocalization() {
+        String tr = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_TR);
+        String en = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_EN);
+        String de = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_DE);
+
+        check("webui TR localized", tr.contains("lang='tr'") && tr.contains("Bağlan") && tr.contains("Hızlı İşlemler"));
+        check("webui EN localized & XSS-safe",
+                en.contains("lang='en'") && en.contains("Connect") && en.contains("Quick Actions")
+                        && en.contains("Download JSON Backup") && en.contains("Upload Wallpaper")
+                        && !en.contains("Bağlan") && !en.contains("Hızlı İşlemler")
+                        && !en.contains("Duvar Kağıdı") && !en.contains("innerHTML") && !en.contains("?pin="));
+        check("webui DE localized & XSS-safe",
+                de.contains("lang='de'") && de.contains("Verbinden") && de.contains("Schnellaktionen")
+                        && de.contains("JSON-Backup laden") && de.contains("Hintergrund hochladen")
+                        && !de.contains("Bağlan") && !de.contains("Hızlı İşlemler")
+                        && !de.contains("Duvar Kağıdı") && !de.contains("innerHTML") && !de.contains("?pin="));
+    }
+
+    private static void testTileSanitizePkg() {
+        check("sanitize normal pkg", "com.example.app".equals(TileCustomizationStore.sanitizePkg("com.example.app")));
+        check("sanitize traversal removes ..", !TileCustomizationStore.sanitizePkg("../../etc/passwd").contains(".."));
+        check("sanitize leading dot stripped", !TileCustomizationStore.sanitizePkg(".hidden").startsWith("."));
+        check("sanitize null -> unknown", "unknown".equals(TileCustomizationStore.sanitizePkg(null)));
     }
 
     private static void testWeatherAndBingUrlAllowlists() {

@@ -24,7 +24,6 @@ public class AppRepository {
     private static final String PREFS_NAME = "atv_launcher_prefs";
     private static final String KEY_FAVORITES = "favorites_order";
     private static final String KEY_HIDDEN = "hidden_packages";
-    private static final String KEY_COLUMNS = "grid_columns_v5";
     private static final String KEY_THEME = "bg_theme_v5";
     private static final String KEY_FIRST_RUN = "first_run_seeded_v5";
     private static final String KEY_WIDGET_OTT = "widget_ott_channels_v5";
@@ -86,14 +85,6 @@ public class AppRepository {
         this.context = context.getApplicationContext();
         this.pm = this.context.getPackageManager();
         this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-    }
-
-    public int getColumns() {
-        return prefs.getInt(KEY_COLUMNS, 5);
-    }
-
-    public void setColumns(int cols) {
-        prefs.edit().putInt(KEY_COLUMNS, Math.max(4, Math.min(7, cols))).apply();
     }
 
     public int getThemeIndex() {
@@ -667,7 +658,7 @@ public class AppRepository {
     }
 
     private static String humanizePackageName(String pkg) {
-        if (pkg == null || pkg.trim().isEmpty()) return "Uygulama";
+        if (pkg == null || pkg.trim().isEmpty()) return "App";
         String tail = pkg;
         int lastDot = tail.lastIndexOf('.');
         if (lastDot >= 0 && lastDot < tail.length() - 1) {

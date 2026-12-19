@@ -1535,7 +1535,9 @@ adb shell input keyevent 23
 sleep 0.8
 adb forward --remove tcp:8787 || true
 
-echo "Stage 25: v12.2 In-App Update Checker UI & Dynamic Version Verification..."
+echo "Stage 25: v12.2/v12.3 In-App Update Checker UI & Dynamic Version Verification..."
+MANIFEST_VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml | head -n 1)"
+MANIFEST_VER="${MANIFEST_VER:-12.3}"
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
 sleep 1.2
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
@@ -1545,7 +1547,7 @@ done
 sleep 0.5
 dump_ui /tmp/ui_stage25_system.xml
 assert_ui_contains /tmp/ui_stage25_system.xml "Güncellemeleri Denetle"
-assert_ui_contains /tmp/ui_stage25_system.xml "v12.2"
+assert_ui_contains /tmp/ui_stage25_system.xml "v${MANIFEST_VER}"
 assert_ui_not_contains /tmp/ui_stage25_system.xml "v12.0"
 adb shell input keyevent 4
 sleep 0.3
@@ -1562,13 +1564,154 @@ assert_ui_contains /tmp/ui_stage25_update.xml "Tekrar Denetle"
 adb shell input keyevent 4
 sleep 0.5
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 25 stages
+echo "Stage 26: v12.3 In-App OTA Update UI, OtaApkFileProvider Security & Complete EN/DE i18n Verification..."
+# 26A: Verify REQUEST_INSTALL_PACKAGES permission & non-exported OtaApkFileProvider in installed package
+adb shell dumpsys package com.dursun.atvlauncher > /tmp/stage26_pkg_dump.txt
+python3 - /tmp/stage26_pkg_dump.txt <<'PYEOF'
+import sys
+txt = open(sys.argv[1], encoding="utf-8", errors="ignore").read()
+assert "android.permission.REQUEST_INSTALL_PACKAGES" in txt, "Missing REQUEST_INSTALL_PACKAGES permission"
+assert "com.dursun.atvlauncher/.OtaApkFileProvider" in txt or "com.dursun.atvlauncher.OtaApkFileProvider" in txt, "Missing OtaApkFileProvider registration"
+assert "com.dursun.atvlauncher.ota.provider" in txt, "Missing OtaApkFileProvider authority"
+print("STAGE 26A MANIFEST PERMISSION & OTA PROVIDER REGISTRATION OK")
+PYEOF
+
+# 26B: Verify exported=false blocks direct third-party/shell reads of OtaApkFileProvider
+PROVIDER_OUT="$(adb shell content read --uri content://com.dursun.atvlauncher.ota.provider/apk/ftl-update.apk 2>&1 || true)"
+echo "STAGE 26B PROVIDER PROBE: $(printf '%s' "$PROVIDER_OUT" | head -c 220)"
+if ! printf '%s' "$PROVIDER_OUT" | grep -Eqi "Permission Denial|SecurityException|not exported"; then
+    echo "ASSERTION FAILED: Non-exported OtaApkFileProvider did not reject direct shell access!"
+    exit 1
+fi
+echo "STAGE 26B NON-EXPORTED OTA PROVIDER SECURITY GUARD OK"
+
+# 26C: Verify UPDATE_AVAILABLE dialog displays In-App OTA Download & Install action cleanly
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_update_available true
+sleep 1.2
+adb exec-out screencap -p > screenshots/stage26_ota_update.png
+dump_ui /tmp/ui_stage26_ota_tr.xml
+assert_ui_contains /tmp/ui_stage26_ota_tr.xml "Yeni sürüm mevcut"
+assert_ui_contains /tmp/ui_stage26_ota_tr.xml "Güncellemeyi İndir ve Kur"
+assert_ui_contains /tmp/ui_stage26_ota_tr.xml "APK Paketi"
+assert_ui_contains /tmp/ui_stage26_ota_tr.xml "GitHub Sürüm Sayfasını Aç"
+assert_ui_contains /tmp/ui_stage26_ota_tr.xml "Tekrar Denetle"
+adb shell input keyevent 4
+sleep 0.5
+
+# 26D: Complete EN & DE i18n verification (zero Turkish leaks in Appearance, System, Backup & OTA dialogs)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage26_sys_en.xml
+assert_ui_contains /tmp/ui_stage26_sys_en.xml "English"
+assert_ui_contains /tmp/ui_stage26_sys_en.xml "Free:"
+assert_ui_not_contains /tmp/ui_stage26_sys_en.xml "Boş:"
+
+# Open Backup dialog in English (from Row 9 Language -> UP 4 -> Row 5 Backup)
+for _ in 1 2 3 4; do
+    adb shell input keyevent 19
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage26_backup_en.xml
+assert_ui_contains /tmp/ui_stage26_backup_en.xml "Backup (Local JSON File)"
+assert_ui_contains /tmp/ui_stage26_backup_en.xml "Restore (Local JSON Backup)"
+assert_ui_not_contains /tmp/ui_stage26_backup_en.xml "Yedekle"
+adb shell input keyevent 4
+sleep 0.4
+
+# Verify Appearance options in English (zero Turkish option names)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1.0
+dump_ui /tmp/ui_stage26_app_en.xml
+assert_ui_contains /tmp/ui_stage26_app_en.xml "Clean Grid"
+assert_ui_contains /tmp/ui_stage26_app_en.xml "Sharp"
+assert_ui_contains /tmp/ui_stage26_app_en.xml "Widescreen"
+assert_ui_contains /tmp/ui_stage26_app_en.xml "Vibrant Tile"
+assert_ui_not_contains /tmp/ui_stage26_app_en.xml "Şeffaf Grid"
+assert_ui_not_contains /tmp/ui_stage26_app_en.xml "Dikdörtgen"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.4
+
+# Verify OTA Update dialog in English
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_update_available true
+sleep 1.0
+dump_ui /tmp/ui_stage26_ota_en.xml
+assert_ui_contains /tmp/ui_stage26_ota_en.xml "New version available"
+assert_ui_contains /tmp/ui_stage26_ota_en.xml "Download &amp; Install Update"
+assert_ui_not_contains /tmp/ui_stage26_ota_en.xml "Güncellemeyi İndir ve Kur"
+adb shell input keyevent 4
+sleep 0.4
+
+# Switch EN -> DE and verify German Appearance & OTA Update dialog
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage26_sys_de.xml
+assert_ui_contains /tmp/ui_stage26_sys_de.xml "Deutsch"
+assert_ui_contains /tmp/ui_stage26_sys_de.xml "Frei:"
+assert_ui_not_contains /tmp/ui_stage26_sys_de.xml "Boş:"
+
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
+sleep 1.0
+dump_ui /tmp/ui_stage26_app_de.xml
+assert_ui_contains /tmp/ui_stage26_app_de.xml "Klares Raster"
+assert_ui_contains /tmp/ui_stage26_app_de.xml "Kantig"
+assert_ui_contains /tmp/ui_stage26_app_de.xml "Breitbild"
+assert_ui_contains /tmp/ui_stage26_app_de.xml "Farbkachel"
+assert_ui_not_contains /tmp/ui_stage26_app_de.xml "Şeffaf Grid"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.4
+
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_update_available true
+sleep 1.0
+dump_ui /tmp/ui_stage26_ota_de.xml
+assert_ui_contains /tmp/ui_stage26_ota_de.xml "Neue Version verfügbar"
+assert_ui_contains /tmp/ui_stage26_ota_de.xml "Update herunterladen &amp; installieren"
+assert_ui_not_contains /tmp/ui_stage26_ota_de.xml "Güncellemeyi İndir ve Kur"
+adb shell input keyevent 4
+sleep 0.4
+
+# Restore Turkish (DE -> Auto -> TR)
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
+sleep 1.0
+for _ in 1 2 3 4 5 6 7 8; do
+    adb shell input keyevent 20
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.3
+adb shell input keyevent 23
+sleep 0.6
+dump_ui /tmp/ui_stage26_sys_tr_restored.xml
+assert_ui_contains /tmp/ui_stage26_sys_tr_restored.xml "Türkçe"
+adb shell input keyevent 4
+sleep 0.3
+adb shell input keyevent 4
+sleep 0.5
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 26 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 25 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 26 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

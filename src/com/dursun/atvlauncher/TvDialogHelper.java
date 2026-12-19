@@ -171,7 +171,8 @@ public final class TvDialogHelper {
             String title,
             String hint,
             final OnTextSubmitted callback) {
-        showInputDialog(ctx, title, hint, "", "Ara ve Kaydet", callback);
+        UiPreferences prefs = new UiPreferences(ctx);
+        showInputDialog(ctx, title, hint, "", L10n.t(prefs, "search_and_save"), callback);
     }
 
     public static void showInputDialog(
@@ -244,7 +245,7 @@ public final class TvDialogHelper {
         container.addView(input);
 
         final TextView okBtn = new TextView(ctx);
-        okBtn.setText(buttonLabel != null ? buttonLabel : "Kaydet");
+        okBtn.setText(buttonLabel != null ? buttonLabel : L10n.t(uiPrefs, "save"));
         okBtn.setGravity(Gravity.CENTER);
         okBtn.setTextColor(0xFFEAF0FA);
         okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
@@ -393,15 +394,18 @@ public final class TvDialogHelper {
             }
         };
 
+        final String delLabel = L10n.t(uiPrefs, "pin_del");
+        final String cancelLabel = L10n.t(uiPrefs, "cancel");
         String[][] keys = {
                 {"1", "2", "3"},
                 {"4", "5", "6"},
                 {"7", "8", "9"},
-                {"Sil", "0", "İptal"}
+                {delLabel, "0", cancelLabel}
         };
 
         View firstBtn = null;
         for (int r = 0; r < keys.length; r++) {
+            final int rowIdx = r;
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER);
@@ -411,6 +415,7 @@ public final class TvDialogHelper {
             row.setLayoutParams(rp);
 
             for (int c = 0; c < 3; c++) {
+                final int colIdx = c;
                 final String key = keys[r][c];
                 final TextView btn = new TextView(ctx);
                 LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
@@ -445,12 +450,12 @@ public final class TvDialogHelper {
                 btn.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        if ("Sil".equals(key)) {
+                        if (rowIdx == 3 && colIdx == 0) {
                             if (entered.length() > 0) {
                                 entered.deleteCharAt(entered.length() - 1);
                                 updateDots.run();
                             }
-                        } else if ("İptal".equals(key)) {
+                        } else if (rowIdx == 3 && colIdx == 2) {
                             dialog.dismiss();
                         } else if (entered.length() < 4) {
                             entered.append(key);

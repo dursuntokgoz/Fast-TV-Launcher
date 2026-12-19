@@ -32,7 +32,7 @@ public final class DynamicWallpaperEngine {
     public static final int MODE_TIME_OF_DAY = 2;
 
     private static final String BING_FILE_NAME = "daily_bing_wp.jpg";
-    private static final String USER_AGENT = "FastTvLauncher/12.2";
+    private static final String USER_AGENT = "FastTvLauncher/12.3";
     private static final long BING_REFRESH_MS = 12L * 60L * 60L * 1000L; // 12 hours
     private static final int MAX_JSON_BYTES = 256 * 1024; // 256 KB
     private static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
@@ -80,11 +80,6 @@ public final class DynamicWallpaperEngine {
         if (hour >= 12 && hour < 18) return 2;  // wp_ocean
         if (hour >= 18 && hour < 22) return 1;  // wp_mountains
         return 4;                               // wp_waves
-    }
-
-    public static boolean hasCachedBingWallpaper(Context ctx) {
-        File f = getDailyBingFile(ctx);
-        return f.exists() && f.length() > 4096 && f.canRead();
     }
 
     public static void ensureBingWallpaperFresh(

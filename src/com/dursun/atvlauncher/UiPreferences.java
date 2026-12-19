@@ -128,13 +128,6 @@ public class UiPreferences {
             0xFF34D399  // Zümrüt
     };
 
-    private static final String[] ACCENT_NAMES = {
-            "Saf Beyaz",
-            "Sıcak Altın",
-            "Buz Mavisi",
-            "Zümrüt"
-    };
-
     private static final float[] FONT_SCALES = {
             0.88f,
             1.00f,
@@ -142,11 +135,11 @@ public class UiPreferences {
             1.28f
     };
 
-    private static final String[] FONT_NAMES = {
-            "Küçük",
-            "Normal",
-            "Büyük",
-            "Çok Büyük"
+    private static final String[] FONT_KEYS = {
+            "font_small",
+            "font_normal",
+            "font_large",
+            "font_xlarge"
     };
 
     private final Context context;
@@ -179,10 +172,10 @@ public class UiPreferences {
 
     public String getCornerStyleName() {
         switch (getCornerStyle()) {
-            case CORNER_SOFT: return "Yumuşak";
-            case CORNER_ROUNDED: return "Yuvarlak";
+            case CORNER_SOFT: return L10n.t(this, "corner_soft");
+            case CORNER_ROUNDED: return L10n.t(this, "corner_rounded");
             case CORNER_SHARP:
-            default: return "Köşeli";
+            default: return L10n.t(this, "corner_sharp");
         }
     }
 
@@ -199,7 +192,9 @@ public class UiPreferences {
     }
 
     public String getCardAspectName() {
-        return getCardAspect() == ASPECT_SQUARE ? "Kare" : "Dikdörtgen";
+        return getCardAspect() == ASPECT_SQUARE
+                ? L10n.t(this, "aspect_square")
+                : L10n.t(this, "aspect_rect");
     }
 
     public int getCardSurface() {
@@ -212,9 +207,9 @@ public class UiPreferences {
 
     public String getCardSurfaceName() {
         switch (getCardSurface()) {
-            case SURFACE_FROSTED_GLASS: return "Buzlu Cam";
-            case SURFACE_TRANSPARENT: return "Şeffaf";
-            default: return "Canlı Kart";
+            case SURFACE_FROSTED_GLASS: return L10n.t(this, "surface_glass");
+            case SURFACE_TRANSPARENT: return L10n.t(this, "surface_transparent");
+            default: return L10n.t(this, "surface_vibrant");
         }
     }
 
@@ -244,9 +239,9 @@ public class UiPreferences {
 
     public String getLabelModeName() {
         switch (getLabelMode()) {
-            case LABEL_FOCUS_ONLY: return "Sadece Odakta";
-            case LABEL_HIDDEN: return "Gizle";
-            default: return "Her Zaman";
+            case LABEL_FOCUS_ONLY: return L10n.t(this, "label_focus");
+            case LABEL_HIDDEN: return L10n.t(this, "label_hide");
+            default: return L10n.t(this, "label_always");
         }
     }
 
@@ -264,10 +259,6 @@ public class UiPreferences {
 
     public int[] getAccentColors() {
         return ACCENT_COLORS;
-    }
-
-    public String getAccentName() {
-        return ACCENT_NAMES[getAccentIndex() % ACCENT_NAMES.length];
     }
 
     public float getScrimAlphaMultiplier() {
@@ -289,10 +280,10 @@ public class UiPreferences {
 
     public String getScrimLabel() {
         switch (getScrimLevel()) {
-            case 0: return "%10 (Aydınlık)";
-            case 2: return "%45 (Sinematik)";
-            case 3: return "%70 (Koyu)";
-            default: return "%25 (Dengeli)";
+            case 0: return L10n.t(this, "scrim_10");
+            case 2: return L10n.t(this, "scrim_45");
+            case 3: return L10n.t(this, "scrim_70");
+            default: return L10n.t(this, "scrim_25");
         }
     }
 
@@ -330,7 +321,7 @@ public class UiPreferences {
     }
 
     public String getFontSizeName() {
-        return FONT_NAMES[getFontSizeIndex() % FONT_NAMES.length];
+        return L10n.t(this, FONT_KEYS[getFontSizeIndex() % FONT_KEYS.length]);
     }
 
     // Home layout mode
@@ -344,10 +335,10 @@ public class UiPreferences {
 
     public String getHomeLayoutName() {
         switch (getHomeLayout()) {
-            case HOME_LAYOUT_GLASS_DOCK: return "Cam Dock";
-            case HOME_LAYOUT_DUAL_CARDS: return "Çift Kart";
+            case HOME_LAYOUT_GLASS_DOCK: return L10n.t(this, "layout_dock");
+            case HOME_LAYOUT_DUAL_CARDS: return L10n.t(this, "layout_dual");
             case HOME_LAYOUT_CLEAN_GRID:
-            default: return "Şeffaf Grid";
+            default: return L10n.t(this, "layout_clean");
         }
     }
 
@@ -483,7 +474,9 @@ public class UiPreferences {
     }
 
     public String getClockStyleName() {
-        return getClockStyle() == CLOCK_STYLE_EDITORIAL ? "Editoryal Orta" : "Modern İnce";
+        return getClockStyle() == CLOCK_STYLE_EDITORIAL
+                ? L10n.t(this, "clock_editorial")
+                : L10n.t(this, "clock_light");
     }
 
     public int getClockMode() {
@@ -496,9 +489,9 @@ public class UiPreferences {
 
     public String getClockModeName() {
         switch (getClockMode()) {
-            case CLOCK_COMPACT: return "Üst Çubuk";
-            case CLOCK_OFF: return "Kapalı";
-            default: return "Büyük Hero";
+            case CLOCK_COMPACT: return L10n.t(this, "clock_topbar");
+            case CLOCK_OFF: return L10n.t(this, "off");
+            default: return L10n.t(this, "clock_hero");
         }
     }
 
@@ -560,10 +553,6 @@ public class UiPreferences {
                 .remove(KEY_WEATHER_TS)
                 .remove(KEY_WEATHER_FORECAST_CSV)
                 .apply();
-    }
-
-    public void cacheWeather(float temp, float min, float max, int code) {
-        cacheWeatherFull(temp, min, max, code, -1, null);
     }
 
     public void cacheWeatherFull(float temp, float min, float max, int code, int humidity, String forecastCsv) {
@@ -821,10 +810,6 @@ public class UiPreferences {
             case DynamicWallpaperEngine.MODE_STATIC:
             default: return L10n.t(this, "dyn_wp_static");
         }
-    }
-
-    public String getBingWallpaperTitle() {
-        return prefs.getString(KEY_BING_TITLE, "");
     }
 
     public long getBingLastFetchMs() {

@@ -61,7 +61,6 @@ public class MainActivity extends Activity implements
 
     private static final long DOUBLE_HOME_WINDOW_MS = 1200L;
     private static final DecelerateInterpolator STAGE_INTERPOLATOR = new DecelerateInterpolator(1.8f);
-    private static final Locale TR_LOCALE = new Locale("tr", "TR");
     private static boolean bootAutoLaunchConsumed = false;
 
     private enum MoveZone {
@@ -181,6 +180,12 @@ public class MainActivity extends Activity implements
     private boolean pendingFullReload = false;
     private int asyncLoadGeneration = 0;
 
+    private android.app.Dialog otaDownloadDialog;
+    private OtaUpdateManager.DownloadHandle activeOtaHandle;
+    private boolean otaWaitingUnknownSources = false;
+    private TextView otaStatusViewRef;
+    private TextView otaInstallBtnRef;
+
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -275,6 +280,13 @@ public class MainActivity extends Activity implements
         registerPackageReceiver();
         reloadAllAsync(false);
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
+        final Context appCtx = getApplicationContext();
+        bgExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                OtaUpdateManager.cleanupStaleFiles(appCtx);
+            }
+        });
     }
 
     private void registerSystemReceiverCompat(BroadcastReceiver receiver, IntentFilter filter) {
@@ -343,6 +355,7 @@ public class MainActivity extends Activity implements
             screensaverOverlay.dismiss();
         }
         stopCompanionWebServer();
+        cancelAndDismissOtaDialog();
         if (visualFolderDialog != null && visualFolderDialog.isShowing()) {
             try { visualFolderDialog.dismiss(); } catch (Exception ignored) {}
             visualFolderDialog = null;
@@ -417,10 +430,10 @@ public class MainActivity extends Activity implements
             pendingBannerPkg = null;
             if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null && targetPkg != null) {
                 if (tileCustomStore.saveCustomBannerFromUri(this, targetPkg, data.getData())) {
-                    Toast.makeText(this, "Özel 16:9 banner uygulandı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, L10n.t(uiPrefs, "banner_applied"), Toast.LENGTH_SHORT).show();
                     reloadAll(false);
                 } else {
-                    Toast.makeText(this, "Banner görseli yüklenemedi", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, L10n.t(uiPrefs, "banner_load_failed"), Toast.LENGTH_SHORT).show();
                 }
             }
             return;
@@ -526,6 +539,30 @@ public class MainActivity extends Activity implements
                     "",
                     "",
                     0L,
+                    "",
+                    ""));
+            return true;
+        }
+        if (intent.getBooleanExtra("demo_update_available", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            String curVer = UpdateChecker.getCurrentVersionName(this);
+            showUpdateResultDialog(new UpdateChecker.CheckResult(
+                    UpdateChecker.Status.UPDATE_AVAILABLE,
+                    curVer,
+                    "99.0",
+                    "Fast TV Launcher v99.0",
+                    "In-App OTA SHA-256 verified update preview",
+                    UpdateChecker.REPO_RELEASES_URL,
+                    "Fast-TV-Launcher-v99.0.apk",
+                    UpdateChecker.REPO_RELEASES_URL + "/download/v99.0/Fast-TV-Launcher-v99.0.apk",
+                    1600000L,
+                    UpdateChecker.REPO_RELEASES_URL + "/download/v99.0/SHA256SUMS.txt",
                     ""));
             return true;
         }
@@ -789,6 +826,16 @@ public class MainActivity extends Activity implements
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
         if (initialGridLoaded) {
             syncInstalledPackagesIfChangedAsync();
+        }
+        if (otaWaitingUnknownSources && otaDownloadDialog != null && otaDownloadDialog.isShowing()
+                && OtaUpdateManager.canInstallPackages(this)) {
+            otaWaitingUnknownSources = false;
+            if (otaStatusViewRef != null) {
+                otaStatusViewRef.setText(L10n.t(uiPrefs, "ota_permission_granted"));
+            }
+            if (otaInstallBtnRef != null) {
+                otaInstallBtnRef.requestFocus();
+            }
         }
 
         IntentFilter timeFilter = new IntentFilter();
@@ -1576,7 +1623,7 @@ public class MainActivity extends Activity implements
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hbp.leftMargin = Math.round(10 * density);
         hiddenModeBadgeTv.setLayoutParams(hbp);
-        hiddenModeBadgeTv.setText("Gizliler Açık");
+        hiddenModeBadgeTv.setText(L10n.t(uiPrefs, "hidden_on"));
         hiddenModeBadgeTv.setTextColor(0xFFFDE68A);
         hiddenModeBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(10.5f, 1.12f));
         hiddenModeBadgeTv.setTypeface(UiFonts.MEDIUM);
@@ -2690,7 +2737,8 @@ public class MainActivity extends Activity implements
     }
 
     private List<AppItem> filterAllApps(List<AppItem> source) {
-        String normQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(TR_LOCALE);
+        Locale searchLoc = L10n.getEffectiveLocale(uiPrefs);
+        String normQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(searchLoc);
         List<AppItem> filtered = new ArrayList<>();
         for (AppItem item : source) {
             boolean catOk;
@@ -2709,8 +2757,8 @@ public class MainActivity extends Activity implements
             if (!catOk) continue;
 
             if (!normQuery.isEmpty()) {
-                String disp = item.getDisplayLabel().toLowerCase(TR_LOCALE);
-                String lbl = item.label != null ? item.label.toLowerCase(TR_LOCALE) : "";
+                String disp = item.getDisplayLabel().toLowerCase(searchLoc);
+                String lbl = item.label != null ? item.label.toLowerCase(searchLoc) : "";
                 String pkg = item.packageName != null ? item.packageName.toLowerCase(Locale.US) : "";
                 if (!disp.contains(normQuery) && !lbl.contains(normQuery) && !pkg.contains(normQuery)) {
                     continue;
@@ -2934,7 +2982,7 @@ public class MainActivity extends Activity implements
         try {
             startActivity(item.launchIntent);
         } catch (Exception e) {
-            Toast.makeText(this, item.getDisplayLabel() + " açılamadı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, item.getDisplayLabel() + L10n.t(uiPrefs, "open_failed_suffix"), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -3003,7 +3051,7 @@ public class MainActivity extends Activity implements
                 public void run() {
                     repository.unhidePackage(item.packageName);
                     Toast.makeText(MainActivity.this,
-                            item.getDisplayLabel() + " gizliliği kaldırıldı", Toast.LENGTH_SHORT).show();
+                            item.getDisplayLabel() + L10n.t(uiPrefs, "app_unhidden_suffix"), Toast.LENGTH_SHORT).show();
                     refreshAfterAppMutation(item.packageName);
                 }
             });
@@ -3046,7 +3094,7 @@ public class MainActivity extends Activity implements
                     repository.hidePackage(item.packageName);
                     item.isFavorite = false;
                     Toast.makeText(MainActivity.this,
-                            item.getDisplayLabel() + " gizlendi (Ayarlar → Gizli Uygulamaları Göster)",
+                            item.getDisplayLabel() + L10n.t(uiPrefs, "app_hidden_suffix"),
                             Toast.LENGTH_SHORT).show();
                     refreshAfterAppMutation(null);
                 }
@@ -3070,7 +3118,7 @@ public class MainActivity extends Activity implements
                     info.setData(Uri.parse("package:" + item.packageName));
                     startActivity(info);
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Uygulama bilgisi açılamadı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "app_info_failed"), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -3084,7 +3132,7 @@ public class MainActivity extends Activity implements
                     del.setData(Uri.parse("package:" + item.packageName));
                     startActivity(del);
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Kaldırma ekranı açılamadı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "uninstall_failed"), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -3102,7 +3150,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 item.getDisplayLabel(),
-                isHidden ? "Gizli Uygulama · " + item.packageName : item.packageName,
+                isHidden ? L10n.t(uiPrefs, "hidden_app_prefix") + item.packageName : item.packageName,
                 options,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -3116,41 +3164,44 @@ public class MainActivity extends Activity implements
         List<String> opts = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
 
-        opts.add("Uygulama Adını Değiştir");
+        opts.add(L10n.t(uiPrefs, "tile_rename"));
         acts.add(new Runnable() {
             @Override
             public void run() {
                 TvDialogHelper.showInputDialog(
                         MainActivity.this,
-                        "Uygulama Adını Değiştir",
-                        "Yeni kart adını yazın...",
+                        L10n.t(uiPrefs, "tile_rename"),
+                        L10n.t(uiPrefs, "tile_rename_hint"),
                         item.getDisplayLabel(),
-                        "Kaydet",
+                        L10n.t(uiPrefs, "save"),
                         new TvDialogHelper.OnTextSubmitted() {
                             @Override
                             public void onSubmit(String text) {
                                 tileCustomStore.setCustomLabel(item.packageName, text);
                                 item.displayLabel = text;
-                                Toast.makeText(MainActivity.this, "Kart adı güncellendi: " + text, Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "tile_renamed_prefix") + text, Toast.LENGTH_SHORT).show();
                                 refreshAfterAppMutation(item.packageName);
                             }
                         });
             }
         });
 
-        opts.add("Kart Rengini Seç");
+        opts.add(L10n.t(uiPrefs, "tile_pick_color"));
         acts.add(new Runnable() {
             @Override
             public void run() {
                 int currentPreset = tileCustomStore.getCustomColorPreset(item.packageName);
                 List<String> colors = new ArrayList<>();
-                colors.add((currentPreset < 0 ? "✓  " : "") + "Otomatik (Uygulama Rengi)");
-                for (int i = 0; i < TileCustomizationStore.COLOR_PRESET_NAMES.length; i++) {
-                    colors.add((currentPreset == i ? "✓  " : "") + TileCustomizationStore.COLOR_PRESET_NAMES[i]);
+                colors.add((currentPreset < 0 ? "✓  " : "") + L10n.t(uiPrefs, "tile_color_auto"));
+                int presetCount = TileCustomizationStore.getColorPresetCount();
+                for (int i = 0; i < presetCount; i++) {
+                    colors.add((currentPreset == i ? "✓  " : "")
+                            + TileCustomizationStore.getColorPresetName(uiPrefs, i));
                 }
                 TvDialogHelper.showListDialog(
                         MainActivity.this,
-                        "Kart Rengi",
+                        L10n.t(uiPrefs, "tile_color_title"),
                         item.getDisplayLabel(),
                         colors,
                         new TvDialogHelper.OnItemSelected() {
@@ -3159,14 +3210,15 @@ public class MainActivity extends Activity implements
                                 int chosen = which - 1;
                                 tileCustomStore.setCustomColorPreset(item.packageName, chosen);
                                 item.customColorPreset = chosen;
-                                Toast.makeText(MainActivity.this, "Kart rengi güncellendi", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "tile_color_updated"), Toast.LENGTH_SHORT).show();
                                 refreshAfterAppMutation(item.packageName);
                             }
                         });
             }
         });
 
-        opts.add("Özel 16:9 Banner Seç (Galeri)");
+        opts.add(L10n.t(uiPrefs, "tile_banner_gallery"));
         acts.add(new Runnable() {
             @Override
             public void run() {
@@ -3175,14 +3227,14 @@ public class MainActivity extends Activity implements
             }
         });
 
-        opts.add("Özel 16:9 Banner Seç (TV & USB)");
+        opts.add(L10n.t(uiPrefs, "tile_banner_usb"));
         acts.add(new Runnable() {
             @Override
             public void run() {
                 final List<File> found = WallpaperManagerHelper.scanLocalImages(MainActivity.this);
                 if (found.isEmpty()) {
                     Toast.makeText(MainActivity.this,
-                            "Download / Pictures / USB içinde görsel (.jpg/.png) bulunamadı",
+                            L10n.t(uiPrefs, "no_local_images"),
                             Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -3193,8 +3245,8 @@ public class MainActivity extends Activity implements
                 }
                 TvDialogHelper.showListDialog(
                         MainActivity.this,
-                        "Özel 16:9 Banner Seç",
-                        found.size() + " görsel bulundu",
+                        L10n.t(uiPrefs, "tile_banner_title"),
+                        found.size() + L10n.t(uiPrefs, "images_found_suffix"),
                         labels,
                         new TvDialogHelper.OnItemSelected() {
                             @Override
@@ -3202,10 +3254,12 @@ public class MainActivity extends Activity implements
                                 File selected = found.get(idx);
                                 if (tileCustomStore.saveCustomBannerFromFile(item.packageName, selected)) {
                                     item.customBanner = tileCustomStore.loadCustomBanner(MainActivity.this, item.packageName);
-                                    Toast.makeText(MainActivity.this, "Özel 16:9 banner uygulandı", Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(MainActivity.this,
+                                            L10n.t(uiPrefs, "banner_applied"), Toast.LENGTH_SHORT).show();
                                     refreshAfterAppMutation(item.packageName);
                                 } else {
-                                    Toast.makeText(MainActivity.this, "Görsel okunamadı", Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(MainActivity.this,
+                                            L10n.t(uiPrefs, "img_read_failed"), Toast.LENGTH_SHORT).show();
                                 }
                             }
                         });
@@ -3213,7 +3267,7 @@ public class MainActivity extends Activity implements
         });
 
         if (tileCustomStore.hasCustomization(this, item.packageName)) {
-            opts.add("Kart Görünümünü Sıfırla");
+            opts.add(L10n.t(uiPrefs, "tile_reset"));
             acts.add(new Runnable() {
                 @Override
                 public void run() {
@@ -3221,7 +3275,8 @@ public class MainActivity extends Activity implements
                     item.displayLabel = item.label;
                     item.customColorPreset = -1;
                     item.customBanner = null;
-                    Toast.makeText(MainActivity.this, "Kart görünümü sıfırlandı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this,
+                            L10n.t(uiPrefs, "tile_reset_done"), Toast.LENGTH_SHORT).show();
                     refreshAfterAppMutation(item.packageName);
                 }
             });
@@ -3229,7 +3284,7 @@ public class MainActivity extends Activity implements
 
         TvDialogHelper.showListDialog(
                 this,
-                "Kartı Özelleştir",
+                L10n.t(uiPrefs, "opt_customize"),
                 item.getDisplayLabel() + " · " + item.packageName,
                 opts,
                 new TvDialogHelper.OnItemSelected() {
@@ -3249,13 +3304,13 @@ public class MainActivity extends Activity implements
     @Override
     public void onOttAppOptions(final AppItem item) {
         List<String> options = new ArrayList<>();
-        options.add("Konumu Değiştir (Taşı)");
-        options.add("OTT Şeridinden Kaldır");
+        options.add(L10n.t(uiPrefs, "opt_move"));
+        options.add(L10n.t(uiPrefs, "ott_remove_strip"));
 
         TvDialogHelper.showListDialog(
                 this,
                 item.getDisplayLabel(),
-                "OTT Kanal Yönetimi",
+                L10n.t(uiPrefs, "ott_manage_title"),
                 options,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -3383,7 +3438,7 @@ public class MainActivity extends Activity implements
                     @Override
                     public void run() {
                         if (isFinishing() || isDestroyed()) return;
-                        Toast.makeText(MainActivity.this, res.formatTurkishMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, res.formatMessage(uiPrefs), Toast.LENGTH_LONG).show();
                         if (settingsDrawer != null && settingsDrawer.isOpen()) {
                             settingsDrawer.refreshCurrentPage();
                         }
@@ -3396,19 +3451,19 @@ public class MainActivity extends Activity implements
     @Override
     public void onOpenBackupRestore() {
         List<String> opts = new ArrayList<>();
-        opts.add("Yedekle (Yerel JSON Dosyası)");
-        opts.add("Geri Yükle (Yerel JSON Yedeği)");
-        opts.add("Farklı Konuma Dışa Aktar (USB / Dosya)");
-        opts.add("Dosyadan İçe Aktar (JSON Seç)");
+        opts.add(L10n.t(uiPrefs, "backup_local_export"));
+        opts.add(L10n.t(uiPrefs, "backup_local_import"));
+        opts.add(L10n.t(uiPrefs, "backup_saf_export"));
+        opts.add(L10n.t(uiPrefs, "backup_saf_import"));
 
         File existing = BackupRestoreManager.findLatestLocalBackup(this);
         String sub = existing != null
-                ? ("Mevcut yedek: " + existing.getName())
-                : "Favoriler, gizliler, özel kartlar ve görünüm";
+                ? (L10n.t(uiPrefs, "backup_existing_prefix") + existing.getName())
+                : L10n.t(uiPrefs, "backup_subtitle");
 
         TvDialogHelper.showListDialog(
                 this,
-                "Ayarları Yedekle / Geri Yükle",
+                L10n.t(uiPrefs, "backup_restore"),
                 sub,
                 opts,
                 new TvDialogHelper.OnItemSelected() {
@@ -3419,22 +3474,22 @@ public class MainActivity extends Activity implements
                                     MainActivity.this, tileCustomStore);
                             if (saved != null) {
                                 Toast.makeText(MainActivity.this,
-                                        "Yedek kaydedildi: " + saved.getName(),
+                                        L10n.t(uiPrefs, "backup_saved_prefix") + saved.getName(),
                                         Toast.LENGTH_LONG).show();
                             } else {
                                 Toast.makeText(MainActivity.this,
-                                        "Yedek kaydedilemedi", Toast.LENGTH_SHORT).show();
+                                        L10n.t(uiPrefs, "backup_save_failed"), Toast.LENGTH_SHORT).show();
                             }
                         } else if (which == 1) {
                             if (BackupRestoreManager.importBackupFromLocalFile(
                                     MainActivity.this, tileCustomStore)) {
                                 Toast.makeText(MainActivity.this,
-                                        "Yedek başarıyla geri yüklendi",
+                                        L10n.t(uiPrefs, "backup_restored_ok"),
                                         Toast.LENGTH_LONG).show();
                                 applyAfterBackupRestore();
                             } else {
                                 Toast.makeText(MainActivity.this,
-                                        "Yerel yedek dosyası bulunamadı",
+                                        L10n.t(uiPrefs, "backup_local_missing"),
                                         Toast.LENGTH_SHORT).show();
                             }
                         } else if (which == 2) {
@@ -3456,6 +3511,7 @@ public class MainActivity extends Activity implements
         if (settingsBtnLabel != null) settingsBtnLabel.setText(L10n.t(uiPrefs, "customize"));
         if (moveHudTextView != null) moveHudTextView.setText(L10n.t(uiPrefs, "move_hud"));
         if (allAppsSearchInput != null) allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
+        if (hiddenModeBadgeTv != null) hiddenModeBadgeTv.setText(L10n.t(uiPrefs, "hidden_on"));
         if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
         updateCompactDateText();
         rebuildFilterChips(getResources().getDisplayMetrics().density, false);
@@ -3528,13 +3584,16 @@ public class MainActivity extends Activity implements
         int folderCount = (folderManager != null) ? folderManager.getFolderCount() : 0;
         String appVer = UpdateChecker.getCurrentVersionName(this);
         List<String> lines = new ArrayList<>();
-        lines.add("Sürüm: Fast TV Launcher (FTL) v" + appVer);
+        lines.add(L10n.t(uiPrefs, "diag_version") + ": Fast TV Launcher (FTL) v" + appVer);
         lines.add(L10n.t(uiPrefs, "diag_cold_start") + ": " + lastColdStartMs + " ms  ·  "
                 + L10n.t(uiPrefs, "diag_last_resume") + ": " + lastResumeMs + " ms");
-        lines.add("Turbo Motor: " + uiPrefs.getPerfModeName() + (uiPrefs.isTurboActive() ? " [Aktif]" : " [Standart]"));
-        lines.add("RAM: " + availRam + " MB boş / " + totalRam + " MB toplam");
-        lines.add("Yüklü Uygulamalar: " + appCount + "  ·  Klasörler: " + folderCount);
-        lines.add("Profil: " + profileManager.getStatusLabel(uiPrefs, cachedAppsMap));
+        lines.add(L10n.t(uiPrefs, "diag_turbo_engine") + ": " + uiPrefs.getPerfModeName() + " "
+                + L10n.t(uiPrefs, uiPrefs.isTurboActive() ? "diag_active_tag" : "diag_standard_tag"));
+        lines.add("RAM: " + availRam + L10n.t(uiPrefs, "diag_ram_free_mid")
+                + totalRam + L10n.t(uiPrefs, "diag_ram_total_suffix"));
+        lines.add(L10n.t(uiPrefs, "diag_installed_apps") + ": " + appCount + "  ·  "
+                + L10n.t(uiPrefs, "folders") + ": " + folderCount);
+        lines.add(L10n.t(uiPrefs, "diag_profile") + ": " + profileManager.getStatusLabel(uiPrefs, cachedAppsMap));
         lines.add("↻ " + L10n.t(uiPrefs, "diag_rebuild_cache"));
 
         TvDialogHelper.showListDialog(
@@ -3599,6 +3658,13 @@ public class MainActivity extends Activity implements
         if (!res.releaseNotes.isEmpty()) {
             rows.add(res.releaseNotes);
         }
+        final int otaDownloadIdx;
+        if (res.canInAppOta()) {
+            otaDownloadIdx = rows.size();
+            rows.add("⬇  " + L10n.t(uiPrefs, "update_download_install"));
+        } else {
+            otaDownloadIdx = -1;
+        }
         final int openPageIdx = rows.size();
         rows.add("↗  " + L10n.t(uiPrefs, "update_open_page"));
         final int recheckIdx = rows.size();
@@ -3612,7 +3678,9 @@ public class MainActivity extends Activity implements
                 new TvDialogHelper.OnItemSelected() {
                     @Override
                     public void onSelect(int index) {
-                        if (index == openPageIdx) {
+                        if (otaDownloadIdx >= 0 && index == otaDownloadIdx) {
+                            showOtaDownloadDialog(res);
+                        } else if (index == openPageIdx) {
                             String url = UpdateChecker.isAllowedReleaseLinkUrl(res.htmlUrl)
                                     ? res.htmlUrl
                                     : UpdateChecker.REPO_RELEASES_URL;
@@ -3629,6 +3697,433 @@ public class MainActivity extends Activity implements
                         }
                     }
                 });
+    }
+
+    private void cancelAndDismissOtaDialog() {
+        if (activeOtaHandle != null) {
+            activeOtaHandle.cancel();
+            activeOtaHandle = null;
+        }
+        otaWaitingUnknownSources = false;
+        otaStatusViewRef = null;
+        otaInstallBtnRef = null;
+        if (otaDownloadDialog != null && otaDownloadDialog.isShowing()) {
+            try { otaDownloadDialog.dismiss(); } catch (Exception ignored) {}
+        }
+        otaDownloadDialog = null;
+    }
+
+    private String formatOtaError(OtaUpdateManager.ErrorCode code) {
+        if (code == null) return L10n.t(uiPrefs, "ota_err_network");
+        switch (code) {
+            case CANCELLED: return L10n.t(uiPrefs, "ota_cancelled");
+            case REDIRECT_BLOCKED:
+            case INVALID_URL: return L10n.t(uiPrefs, "ota_err_redirect");
+            case CHECKSUM_MISSING: return L10n.t(uiPrefs, "ota_err_checksum_missing");
+            case CHECKSUM_MISMATCH: return L10n.t(uiPrefs, "ota_err_checksum_mismatch");
+            case FILE_TOO_LARGE: return L10n.t(uiPrefs, "ota_err_too_large");
+            case INVALID_PACKAGE: return L10n.t(uiPrefs, "ota_err_invalid_pkg");
+            case IO_ERROR:
+            case NETWORK_ERROR:
+            default: return L10n.t(uiPrefs, "ota_err_network");
+        }
+    }
+
+    private TextView buildOtaModalButton(String label, float density, final Runnable onClick) {
+        final TextView btn = new TextView(this);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = Math.round(6 * density);
+        btn.setLayoutParams(bp);
+        btn.setText(label);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextColor(0xFFEAF0FA);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
+        btn.setTypeface(UiFonts.MEDIUM);
+        btn.setPadding(Math.round(16 * density), Math.round(11 * density),
+                Math.round(16 * density), Math.round(11 * density));
+        btn.setFocusable(true);
+        btn.setFocusableInTouchMode(false);
+        btn.setClickable(true);
+        btn.setDefaultFocusHighlightEnabled(false);
+
+        final GradientDrawable normalBg = new GradientDrawable();
+        normalBg.setColor(0x1CFFFFFF);
+        normalBg.setCornerRadius(Math.round(12 * density));
+        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x30FFFFFF);
+        final GradientDrawable focusBg = new GradientDrawable();
+        focusBg.setColor(0xFFF4F7FB);
+        focusBg.setCornerRadius(Math.round(12 * density));
+        btn.setBackground(normalBg);
+
+        btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                btn.setBackground(hasFocus ? focusBg : normalBg);
+                btn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+            }
+        });
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (onClick != null) onClick.run();
+            }
+        });
+        return btn;
+    }
+
+    private void showOtaDownloadDialog(final UpdateChecker.CheckResult res) {
+        if (res == null || !res.canInAppOta() || isFinishing() || isDestroyed()) return;
+        cancelAndDismissOtaDialog();
+
+        final float density = getResources().getDisplayMetrics().density;
+        final android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        otaDownloadDialog = dialog;
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int padH = Math.round(24 * density);
+        int padV = Math.round(22 * density);
+        container.setPadding(padH, padV, padH, padV);
+
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF5141924, 0xF20B0E16});
+        panelBg.setCornerRadius(Math.round(20 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
+        container.setBackground(panelBg);
+
+        TextView titleView = new TextView(this);
+        titleView.setText(L10n.t(uiPrefs, "ota_title"));
+        titleView.setTextColor(0xFFF8FAFC);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18.5f, 1.15f));
+        titleView.setTypeface(UiFonts.MEDIUM);
+        container.addView(titleView);
+
+        TextView subView = new TextView(this);
+        subView.setText(res.apkName + "  ·  v" + res.latestVersion);
+        subView.setTextColor(0xFF9BAAC0);
+        subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = Math.round(3 * density);
+        subView.setLayoutParams(sp);
+        container.addView(subView);
+
+        final TextView statusTv = new TextView(this);
+        statusTv.setText(L10n.t(uiPrefs, "ota_phase_checksum"));
+        statusTv.setTextColor(0xFFEAF0FA);
+        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(14f, 1.15f));
+        statusTv.setTypeface(UiFonts.MEDIUM);
+        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stp.topMargin = Math.round(16 * density);
+        statusTv.setLayoutParams(stp);
+        container.addView(statusTv);
+        otaStatusViewRef = statusTv;
+
+        // Zero-dependency smooth horizontal progress bar using weighted LinearLayout
+        LinearLayout progressTrack = new LinearLayout(this);
+        progressTrack.setOrientation(LinearLayout.HORIZONTAL);
+        progressTrack.setWeightSum(100f);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(10 * density));
+        tp.topMargin = Math.round(10 * density);
+        progressTrack.setLayoutParams(tp);
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setColor(0x22FFFFFF);
+        trackBg.setCornerRadius(Math.round(5 * density));
+        progressTrack.setBackground(trackBg);
+
+        final View fillBar = new View(this);
+        fillBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 5f));
+        GradientDrawable fillBg = new GradientDrawable();
+        fillBg.setColor(uiPrefs.getAccentColor());
+        fillBg.setCornerRadius(Math.round(5 * density));
+        fillBar.setBackground(fillBg);
+
+        final View emptyBar = new View(this);
+        emptyBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 95f));
+        progressTrack.addView(fillBar);
+        progressTrack.addView(emptyBar);
+        container.addView(progressTrack);
+
+        final TextView detailTv = new TextView(this);
+        detailTv.setText("");
+        detailTv.setTextColor(0xFF9BAAC0);
+        detailTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
+        LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dtp.topMargin = Math.round(10 * density);
+        dtp.bottomMargin = Math.round(10 * density);
+        detailTv.setLayoutParams(dtp);
+        container.addView(detailTv);
+
+        final LinearLayout actionsLayout = new LinearLayout(this);
+        actionsLayout.setOrientation(LinearLayout.VERTICAL);
+        container.addView(actionsLayout);
+
+        final int[] currentPct = {5};
+        final Runnable applyBarWeight = new Runnable() {
+            @Override
+            public void run() {
+                float pct = Math.max(0f, Math.min(100f, currentPct[0]));
+                fillBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pct));
+                emptyBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100f - pct));
+            }
+        };
+
+        final boolean[] inProgress = {true};
+        final Runnable cleanupTempAsync = new Runnable() {
+            @Override
+            public void run() {
+                final Context appCtx = getApplicationContext();
+                if (!bgExecutor.isShutdown()) {
+                    bgExecutor.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            OtaUpdateManager.deleteAllOtaFiles(appCtx);
+                        }
+                    });
+                }
+            }
+        };
+
+        final Runnable[] startPipelineHolder = new Runnable[1];
+        startPipelineHolder[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                inProgress[0] = true;
+                otaWaitingUnknownSources = false;
+                otaInstallBtnRef = null;
+                statusTv.setText(L10n.t(uiPrefs, "ota_phase_checksum"));
+                detailTv.setText("");
+                currentPct[0] = 5;
+                applyBarWeight.run();
+
+                actionsLayout.removeAllViews();
+                TextView cancelBtn = buildOtaModalButton(L10n.t(uiPrefs, "cancel"), density, new Runnable() {
+                    @Override
+                    public void run() {
+                        inProgress[0] = false;
+                        if (activeOtaHandle != null) {
+                            activeOtaHandle.cancel();
+                            activeOtaHandle = null;
+                        }
+                        cleanupTempAsync.run();
+                        Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "ota_cancelled"), Toast.LENGTH_SHORT).show();
+                        dialog.dismiss();
+                    }
+                });
+                actionsLayout.addView(cancelBtn);
+                cancelBtn.requestFocus();
+
+                activeOtaHandle = OtaUpdateManager.startDownloadAndVerify(
+                        MainActivity.this,
+                        res,
+                        new OtaUpdateManager.DownloadListener() {
+                            @Override
+                            public void onProgress(OtaUpdateManager.Phase phase, long downloadedBytes, long totalBytes) {
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing() || !inProgress[0]) return;
+                                if (phase == OtaUpdateManager.Phase.FETCHING_CHECKSUM) {
+                                    statusTv.setText(L10n.t(uiPrefs, "ota_phase_checksum"));
+                                    currentPct[0] = 8;
+                                    applyBarWeight.run();
+                                } else if (phase == OtaUpdateManager.Phase.DOWNLOADING_APK) {
+                                    int pct = OtaUpdateManager.computePercent(downloadedBytes, totalBytes);
+                                    String dlStr = String.format(Locale.US, "%.1f MB", downloadedBytes / (1024f * 1024f));
+                                    if (pct >= 0 && totalBytes > 0L) {
+                                        String totStr = String.format(Locale.US, "%.1f MB", totalBytes / (1024f * 1024f));
+                                        statusTv.setText(L10n.t(uiPrefs, "ota_phase_downloading")
+                                                + "  " + pct + "%  (" + dlStr + " / " + totStr + ")");
+                                        currentPct[0] = Math.max(10, Math.min(92, 10 + (pct * 82) / 100));
+                                    } else {
+                                        statusTv.setText(L10n.t(uiPrefs, "ota_phase_downloading") + "  (" + dlStr + ")");
+                                        currentPct[0] = 50;
+                                    }
+                                    applyBarWeight.run();
+                                } else if (phase == OtaUpdateManager.Phase.VERIFYING_SHA256) {
+                                    statusTv.setText(L10n.t(uiPrefs, "ota_phase_verifying"));
+                                    currentPct[0] = 95;
+                                    applyBarWeight.run();
+                                } else if (phase == OtaUpdateManager.Phase.READY_TO_INSTALL) {
+                                    currentPct[0] = 100;
+                                    applyBarWeight.run();
+                                }
+                            }
+
+                            @Override
+                            public void onVerified(File verifiedApk, String sha256Hex) {
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                                inProgress[0] = false;
+                                activeOtaHandle = null;
+                                currentPct[0] = 100;
+                                applyBarWeight.run();
+                                String shortHash = (sha256Hex != null && sha256Hex.length() >= 16)
+                                        ? ("SHA-256: " + sha256Hex.substring(0, 16) + "…")
+                                        : "";
+                                actionsLayout.removeAllViews();
+
+                                if (OtaUpdateManager.canInstallPackages(MainActivity.this)) {
+                                    boolean launched = OtaUpdateManager.launchPackageInstaller(MainActivity.this);
+                                    if (launched) {
+                                        statusTv.setText(L10n.t(uiPrefs, "ota_installing"));
+                                        detailTv.setText(shortHash);
+                                    } else {
+                                        statusTv.setText(L10n.t(uiPrefs, "ota_err_installer"));
+                                        detailTv.setText(shortHash);
+                                    }
+                                    TextView installBtn = buildOtaModalButton(
+                                            L10n.t(uiPrefs, "ota_install_now"), density, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    if (!OtaUpdateManager.launchPackageInstaller(MainActivity.this)) {
+                                                        Toast.makeText(MainActivity.this,
+                                                                L10n.t(uiPrefs, "ota_err_installer"),
+                                                                Toast.LENGTH_SHORT).show();
+                                                    }
+                                                }
+                                            });
+                                    TextView closeBtn = buildOtaModalButton(
+                                            L10n.t(uiPrefs, "close"), density, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    cleanupTempAsync.run();
+                                                    dialog.dismiss();
+                                                }
+                                            });
+                                    actionsLayout.addView(installBtn);
+                                    actionsLayout.addView(closeBtn);
+                                    otaInstallBtnRef = installBtn;
+                                    installBtn.requestFocus();
+                                } else {
+                                    otaWaitingUnknownSources = true;
+                                    statusTv.setText(L10n.t(uiPrefs, "ota_phase_verified"));
+                                    detailTv.setText(L10n.t(uiPrefs, "ota_unknown_sources_msg")
+                                            + (shortHash.isEmpty() ? "" : ("\n" + shortHash)));
+                                    TextView permBtn = buildOtaModalButton(
+                                            L10n.t(uiPrefs, "ota_open_unknown_sources"), density, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    OtaUpdateManager.openUnknownSourcesSettings(MainActivity.this);
+                                                }
+                                            });
+                                    TextView installBtn = buildOtaModalButton(
+                                            L10n.t(uiPrefs, "ota_install_now"), density, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    if (!OtaUpdateManager.canInstallPackages(MainActivity.this)) {
+                                                        OtaUpdateManager.openUnknownSourcesSettings(MainActivity.this);
+                                                        return;
+                                                    }
+                                                    if (!OtaUpdateManager.launchPackageInstaller(MainActivity.this)) {
+                                                        Toast.makeText(MainActivity.this,
+                                                                L10n.t(uiPrefs, "ota_err_installer"),
+                                                                Toast.LENGTH_SHORT).show();
+                                                    }
+                                                }
+                                            });
+                                    TextView closeBtn = buildOtaModalButton(
+                                            L10n.t(uiPrefs, "close"), density, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    cleanupTempAsync.run();
+                                                    dialog.dismiss();
+                                                }
+                                            });
+                                    actionsLayout.addView(permBtn);
+                                    actionsLayout.addView(installBtn);
+                                    actionsLayout.addView(closeBtn);
+                                    otaInstallBtnRef = installBtn;
+                                    permBtn.requestFocus();
+                                }
+                            }
+
+                            @Override
+                            public void onError(OtaUpdateManager.ErrorCode errorCode, String detail) {
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                                inProgress[0] = false;
+                                activeOtaHandle = null;
+                                if (errorCode == OtaUpdateManager.ErrorCode.CANCELLED) {
+                                    return;
+                                }
+                                currentPct[0] = 0;
+                                applyBarWeight.run();
+                                statusTv.setText(formatOtaError(errorCode));
+                                detailTv.setText("");
+                                actionsLayout.removeAllViews();
+
+                                TextView retryBtn = buildOtaModalButton(
+                                        L10n.t(uiPrefs, "ota_retry"), density, new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                startPipelineHolder[0].run();
+                                            }
+                                        });
+                                TextView closeBtn = buildOtaModalButton(
+                                        L10n.t(uiPrefs, "close"), density, new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                cleanupTempAsync.run();
+                                                dialog.dismiss();
+                                            }
+                                        });
+                                actionsLayout.addView(retryBtn);
+                                actionsLayout.addView(closeBtn);
+                                retryBtn.requestFocus();
+                            }
+                        });
+            }
+        };
+
+        dialog.setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
+            @Override
+            public void onCancel(android.content.DialogInterface d) {
+                if (inProgress[0]) {
+                    inProgress[0] = false;
+                    if (activeOtaHandle != null) {
+                        activeOtaHandle.cancel();
+                        activeOtaHandle = null;
+                    }
+                    cleanupTempAsync.run();
+                    Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "ota_cancelled"), Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface d) {
+                if (inProgress[0] && activeOtaHandle != null) {
+                    inProgress[0] = false;
+                    activeOtaHandle.cancel();
+                    activeOtaHandle = null;
+                    cleanupTempAsync.run();
+                }
+                if (otaDownloadDialog == dialog) {
+                    otaDownloadDialog = null;
+                }
+                otaWaitingUnknownSources = false;
+                otaStatusViewRef = null;
+                otaInstallBtnRef = null;
+            }
+        });
+
+        dialog.setContentView(container);
+        android.view.Window win = dialog.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            android.view.WindowManager.LayoutParams lp = win.getAttributes();
+            lp.width = Math.round(420 * density);
+            lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0.74f;
+            win.setAttributes(lp);
+            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dialog.show();
+        startPipelineHolder[0].run();
     }
 
     @Override
@@ -3656,10 +4151,12 @@ public class MainActivity extends Activity implements
                                 }
                                 profileManager.ensureDefaultKidsSeed(seed);
                                 profileManager.setKidsMode(true);
-                                Toast.makeText(MainActivity.this, "Çocuk Modu aktif", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "kids_mode_active_toast"), Toast.LENGTH_SHORT).show();
                             } else {
                                 profileManager.setKidsMode(false);
-                                Toast.makeText(MainActivity.this, "Standart Profil aktif", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "standard_profile_toast"), Toast.LENGTH_SHORT).show();
                             }
                             reloadWidgets();
                             reloadAppsGrid(false);
@@ -3682,7 +4179,7 @@ public class MainActivity extends Activity implements
         }
         TvDialogHelper.showListDialog(
                 this,
-                "Çocuk Modu Uygulamaları",
+                L10n.t(uiPrefs, "kids_mode_apps_title"),
                 allowed.size() + " " + L10n.t(uiPrefs, "apps"),
                 labels,
                 new TvDialogHelper.OnItemSelected() {
@@ -4173,8 +4670,8 @@ public class MainActivity extends Activity implements
         if (names.isEmpty()) {
             TvDialogHelper.showInputDialog(
                     this,
-                    "Yeni Klasör Oluştur",
-                    "Örn: Sinema, Spor, IPTV...",
+                    L10n.t(uiPrefs, "folder_create_title"),
+                    L10n.t(uiPrefs, "folder_create_hint"),
                     new TvDialogHelper.OnTextSubmitted() {
                         @Override
                         public void onSubmit(String text) {
@@ -4211,7 +4708,9 @@ public class MainActivity extends Activity implements
                             String fname = names.get(index);
                             boolean added = folderManager.togglePackageInFolder(fname, item.packageName);
                             Toast.makeText(MainActivity.this,
-                                    item.getDisplayLabel() + (added ? " eklendi: " : " çıkarıldı: ") + fname,
+                                    item.getDisplayLabel()
+                                            + L10n.t(uiPrefs, added ? "folder_added_mid" : "folder_removed_mid")
+                                            + fname,
                                     Toast.LENGTH_SHORT).show();
                         }
                     }
@@ -4219,7 +4718,12 @@ public class MainActivity extends Activity implements
     }
 
     private void showRemoteShortcutsDialog() {
-        final String[] keyNames = {"Kırmızı Tuş (RED)", "Yeşil Tuş (GREEN)", "Sarı Tuş (YELLOW)", "Mavi Tuş (BLUE)"};
+        final String[] keyNames = {
+                L10n.t(uiPrefs, "key_red"),
+                L10n.t(uiPrefs, "key_green"),
+                L10n.t(uiPrefs, "key_yellow"),
+                L10n.t(uiPrefs, "key_blue")
+        };
         List<String> opts = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             opts.add(keyNames[i] + "  →  " + uiPrefs.getKeyActionName(uiPrefs.getColorKeyAction(i)));
@@ -4227,7 +4731,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "remote_shortcuts"),
-                "Değiştirmek için bir tuş seçin",
+                L10n.t(uiPrefs, "remote_shortcuts_sub"),
                 opts,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -4247,32 +4751,35 @@ public class MainActivity extends Activity implements
         if (uiPrefs.isPinEnabled()) {
             TvDialogHelper.showPinDialog(
                     this,
-                    "Mevcut PIN'i Girin",
-                    "PIN kilidini kapatmak için",
+                    L10n.t(uiPrefs, "pin_enter_current"),
+                    L10n.t(uiPrefs, "pin_disable_sub"),
                     new TvDialogHelper.OnTextSubmitted() {
                         @Override
                         public void onSubmit(String entered) {
                             if (uiPrefs.verifyPin(entered)) {
                                 uiPrefs.setPinCode("");
-                                Toast.makeText(MainActivity.this, "PIN kilidi kapatıldı", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "pin_disabled_toast"), Toast.LENGTH_SHORT).show();
                                 if (settingsDrawer != null && settingsDrawer.isOpen()) {
                                     settingsDrawer.refreshCurrentPage();
                                 }
                             } else {
-                                Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(MainActivity.this,
+                                        L10n.t(uiPrefs, "pin_wrong"), Toast.LENGTH_SHORT).show();
                             }
                         }
                     });
         } else {
             TvDialogHelper.showPinDialog(
                     this,
-                    "4 Haneli PIN Belirle",
-                    "Ayarlar ve gizli uygulamalar için kilit",
+                    L10n.t(uiPrefs, "pin_set_title"),
+                    L10n.t(uiPrefs, "pin_set_sub"),
                     new TvDialogHelper.OnTextSubmitted() {
                         @Override
                         public void onSubmit(String pin) {
                             uiPrefs.setPinCode(pin);
-                            Toast.makeText(MainActivity.this, "4 haneli PIN kilidi etkinleştirildi", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "pin_enabled_toast"), Toast.LENGTH_SHORT).show();
                             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                                 settingsDrawer.refreshCurrentPage();
                             }
@@ -4300,15 +4807,16 @@ public class MainActivity extends Activity implements
         }
         TvDialogHelper.showPinDialog(
                 this,
-                "PIN Kilidi",
-                "Özelleştir menüsünü açmak için 4 haneli PIN girin",
+                L10n.t(uiPrefs, "pin_lock_title"),
+                L10n.t(uiPrefs, "pin_unlock_sub"),
                 new TvDialogHelper.OnTextSubmitted() {
                     @Override
                     public void onSubmit(String entered) {
                         if (uiPrefs.verifyPin(entered)) {
                             openAction.run();
                         } else {
-                            Toast.makeText(MainActivity.this, "Hatalı PIN", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "pin_wrong"), Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
@@ -4399,8 +4907,8 @@ public class MainActivity extends Activity implements
 
         TvDialogHelper.showListDialog(
                 this,
-                "Özel Grup Uygulamaları",
-                "2. Ana Ekran Bölümüne uygulama ekleyin veya çıkarın",
+                L10n.t(uiPrefs, "custom_group_apps"),
+                L10n.t(uiPrefs, "custom_group_sub"),
                 labels,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -4428,8 +4936,8 @@ public class MainActivity extends Activity implements
 
         TvDialogHelper.showListDialog(
                 this,
-                "OTT Kanallarını Düzenle",
-                "Ana sayfadaki şeride uygulama ekleyin veya çıkarın",
+                L10n.t(uiPrefs, "edit_ott"),
+                L10n.t(uiPrefs, "ott_picker_sub"),
                 labels,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -4446,19 +4954,19 @@ public class MainActivity extends Activity implements
         }
         final List<AppItem> hidden = repository.getHiddenAppItems(cachedAppsMap);
         if (hidden.isEmpty()) {
-            Toast.makeText(this, "Gizlenmiş uygulama yok", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, L10n.t(uiPrefs, "no_hidden_apps"), Toast.LENGTH_SHORT).show();
             return;
         }
         List<String> names = new ArrayList<>();
         for (AppItem h : hidden) {
-            names.add(h.getDisplayLabel() + " (Gizliliği Kaldır)");
+            names.add(h.getDisplayLabel() + L10n.t(uiPrefs, "unhide_suffix"));
         }
-        names.add("Tümünün Gizliliğini Kaldır");
+        names.add(L10n.t(uiPrefs, "unhide_all"));
 
         TvDialogHelper.showListDialog(
                 this,
-                "Gizli Uygulamalar",
-                hidden.size() + " uygulama gizli",
+                L10n.t(uiPrefs, "hidden_apps"),
+                hidden.size() + L10n.t(uiPrefs, "apps_hidden_suffix"),
                 names,
                 new TvDialogHelper.OnItemSelected() {
                     @Override

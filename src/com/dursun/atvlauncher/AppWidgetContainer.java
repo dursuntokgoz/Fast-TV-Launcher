@@ -53,9 +53,10 @@ public class AppWidgetContainer {
     }
 
     public void showWidgetPicker() {
+        UiPreferences prefs = new UiPreferences(activity);
         final List<AppWidgetProviderInfo> providers = widgetManager.getInstalledProviders();
         if (providers == null || providers.isEmpty()) {
-            Toast.makeText(activity, "TV'de yüklü Android widget bulunamadı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, L10n.t(prefs, "no_android_widgets"), Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -71,8 +72,8 @@ public class AppWidgetContainer {
 
         TvDialogHelper.showListDialog(
                 activity,
-                "Android Widget Seç",
-                providers.size() + " widget bulundu",
+                L10n.t(prefs, "pick_android_widget"),
+                providers.size() + L10n.t(prefs, "widgets_found_suffix"),
                 labels,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -99,7 +100,9 @@ public class AppWidgetContainer {
             } catch (Exception e) {
                 widgetHost.deleteAppWidgetId(pendingWidgetId);
                 pendingWidgetId = -1;
-                Toast.makeText(activity, "Widget bağlama izni açılamadı", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity,
+                        L10n.t(new UiPreferences(activity), "widget_bind_failed"),
+                        Toast.LENGTH_SHORT).show();
             }
         }
     }

@@ -356,10 +356,6 @@ public final class ColorExtractor {
         return getStudioPalette(pkg, drawable)[1];
     }
 
-    public static int getRefinedCardColor(String pkg, Drawable drawable) {
-        return getStudioBaseColor(pkg, drawable);
-    }
-
     public static int scaleColor(int color, float factor) {
         int r = clampByte(Math.round(Color.red(color) * factor));
         int g = clampByte(Math.round(Color.green(color) * factor));

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name (e.g. v12.2); leave empty to use AndroidManifest versionName'
+        description: 'Release tag name (e.g. v12.3); leave empty to use AndroidManifest versionName'
         required: false
         default: ''
 
@@ -19,12 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -84,7 +84,7 @@ jobs:
           cat release-dist/SHA256SUMS.txt
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: fast-tv-launcher-release-${{ steps.meta.outputs.tag_name }}
           path: release-dist/

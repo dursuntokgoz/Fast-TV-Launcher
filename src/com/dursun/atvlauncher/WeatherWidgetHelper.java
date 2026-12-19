@@ -95,10 +95,6 @@ public final class WeatherWidgetHelper {
 
     private WeatherWidgetHelper() {}
 
-    public static String formatTurkishDate(boolean shortForm) {
-        return formatLocalizedDate(null, shortForm);
-    }
-
     public static String formatLocalizedDate(UiPreferences uiPrefs, boolean shortForm) {
         Locale loc = L10n.getEffectiveLocale(uiPrefs);
         SimpleDateFormat sdf = new SimpleDateFormat(
@@ -320,8 +316,8 @@ public final class WeatherWidgetHelper {
             final WeatherCallback callback) {
 
         List<String> items = new ArrayList<>();
-        items.add((uiPrefs.isWeatherAutoLocation() ? "✓  " : "") + "Otomatik Konum (IP ile Tespit Et)");
-        items.add("Şehir Ara (Adını Yaz)...");
+        items.add((uiPrefs.isWeatherAutoLocation() ? "✓  " : "") + L10n.t(uiPrefs, "weather_auto_ip"));
+        items.add(L10n.t(uiPrefs, "weather_search_city_opt"));
         String currentCity = uiPrefs.getWeatherCity();
         for (String[] c : PRESET_CITIES) {
             boolean active = !uiPrefs.isWeatherAutoLocation() && c[0].equalsIgnoreCase(currentCity);
@@ -330,21 +326,23 @@ public final class WeatherWidgetHelper {
 
         TvDialogHelper.showListDialog(
                 ctx,
-                "Hava Durumu Konumu",
-                currentCity.isEmpty() ? "Konum seçin" : "Mevcut: " + currentCity,
+                L10n.t(uiPrefs, "weather_location"),
+                currentCity.isEmpty()
+                        ? L10n.t(uiPrefs, "weather_select_loc")
+                        : L10n.t(uiPrefs, "weather_current_prefix") + currentCity,
                 items,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
                     public void onSelect(int which) {
                         if (which == 0) {
                             uiPrefs.enableAutoLocationResetCache();
-                            Toast.makeText(ctx, "Konum otomatik algılanıyor...", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(ctx, L10n.t(uiPrefs, "weather_auto_detecting_toast"), Toast.LENGTH_SHORT).show();
                             ensureWeatherFresh(ctx, uiPrefs, true, callback);
                         } else if (which == 1) {
                             TvDialogHelper.showInputDialog(
                                     ctx,
-                                    "Şehir Ara",
-                                    "Örn: Kırıkkale, Antalya, Berlin...",
+                                    L10n.t(uiPrefs, "weather_search_city"),
+                                    L10n.t(uiPrefs, "weather_search_hint"),
                                     new TvDialogHelper.OnTextSubmitted() {
                                         @Override
                                         public void onSubmit(String query) {
@@ -372,9 +370,10 @@ public final class WeatherWidgetHelper {
             @Override
             public void run() {
                 try {
+                    String langCode = L10n.getEffectiveLocale(uiPrefs).getLanguage();
                     String url = "https://geocoding-api.open-meteo.com/v1/search?name="
                             + URLEncoder.encode(query, "UTF-8")
-                            + "&count=1&language=tr&format=json";
+                            + "&count=1&language=" + langCode + "&format=json";
                     String body = httpGet(url, 4000);
                     if (body != null) {
                         JSONObject root = new JSONObject(body);
@@ -388,7 +387,9 @@ public final class WeatherWidgetHelper {
                             h.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    Toast.makeText(ctx, "Konum: " + name, Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(ctx,
+                                            L10n.t(uiPrefs, "weather_location_set") + name,
+                                            Toast.LENGTH_SHORT).show();
                                     ensureWeatherFresh(ctx, uiPrefs, true, callback);
                                 }
                             });
@@ -399,7 +400,9 @@ public final class WeatherWidgetHelper {
                 h.post(new Runnable() {
                     @Override
                     public void run() {
-                        Toast.makeText(ctx, "Şehir bulunamadı: " + query, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(ctx,
+                                L10n.t(uiPrefs, "weather_city_not_found") + query,
+                                Toast.LENGTH_SHORT).show();
                     }
                 });
             }
@@ -542,7 +545,7 @@ public final class WeatherWidgetHelper {
             TextView rightMetaTv = new TextView(ctx);
             String humStr = (humidity >= 0)
                     ? (L10n.resolveEffectiveLang(uiPrefs) == L10n.LANG_TR
-                            ? ("Nem %" + humidity)
+                            ? (L10n.t(uiPrefs, "humidity") + humidity)
                             : (L10n.t(uiPrefs, "humidity") + humidity + "%"))
                     : L10n.t(uiPrefs, "live");
             rightMetaTv.setText(humStr);
@@ -791,7 +794,7 @@ public final class WeatherWidgetHelper {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "FastTVLauncher/12.2");
+            conn.setRequestProperty("User-Agent", "FastTVLauncher/12.3");
             if (conn.getResponseCode() != 200) return null;
             in = conn.getInputStream();
             ByteArrayOutputStream baos = new ByteArrayOutputStream();

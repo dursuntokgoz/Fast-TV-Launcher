@@ -1,7 +1,6 @@
 package com.dursun.atvlauncher;
 
 import android.content.Context;
-import android.content.pm.PackageInfo;
 import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
@@ -173,14 +172,6 @@ public final class CompanionWebServer {
         return sessionPin;
     }
 
-    public int getBoundPort() {
-        return boundPort;
-    }
-
-    public boolean isRunning() {
-        return running;
-    }
-
     public void stop() {
         running = false;
         mainHandler.removeCallbacks(idleShutdownTask);
@@ -269,7 +260,8 @@ public final class CompanionWebServer {
 
         if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
             resetIdleTimer();
-            sendResponse(out, 200, "text/html; charset=utf-8", buildWebUiHtml().getBytes("UTF-8"), null);
+            String html = buildWebUiHtmlForLang(L10n.resolveEffectiveLang(uiPrefs));
+            sendResponse(out, 200, "text/html; charset=utf-8", html.getBytes("UTF-8"), null);
             return;
         }
 
@@ -543,13 +535,7 @@ public final class CompanionWebServer {
     }
 
     private String resolveAppVersionName() {
-        try {
-            PackageInfo pi = appCtx.getPackageManager().getPackageInfo(appCtx.getPackageName(), 0);
-            if (pi != null && pi.versionName != null && !pi.versionName.isEmpty()) {
-                return pi.versionName;
-            }
-        } catch (Exception ignored) {}
-        return "12.2";
+        return UpdateChecker.getCurrentVersionName(appCtx);
     }
 
     private String buildStatusJson() throws Exception {
@@ -718,7 +704,32 @@ public final class CompanionWebServer {
     }
 
     static String buildWebUiHtml() {
-        return "<!doctype html><html><head><meta charset='utf-8'>"
+        return buildWebUiHtmlForLang(L10n.LANG_TR);
+    }
+
+    static String buildWebUiHtmlForLang(int lang) {
+        String langAttr = (lang == L10n.LANG_EN) ? "en" : (lang == L10n.LANG_DE ? "de" : "tr");
+        String enterPin = escapeHtml(L10n.tForLang(lang, "web_enter_pin"));
+        String pinPlaceholder = escapeHtml(L10n.tForLang(lang, "web_pin_placeholder"));
+        String connectLbl = escapeHtml(L10n.tForLang(lang, "web_connect"));
+        String quickActions = escapeHtml(L10n.tForLang(lang, "web_quick_actions"));
+        String boostRam = escapeHtml(L10n.tForLang(lang, "key_ram"));
+        String dlBackupLbl = escapeHtml(L10n.tForLang(lang, "web_download_backup"));
+        String uploadWp = escapeHtml(L10n.tForLang(lang, "web_upload_wp"));
+        String appsTitle = escapeHtml(L10n.tForLang(lang, "apps"));
+
+        String jsTooMany = escapeJs(L10n.tForLang(lang, "web_too_many_pins"));
+        String jsWrongPin = escapeJs(L10n.tForLang(lang, "pin_wrong"));
+        String jsFreeRam = escapeJs(L10n.tForLang(lang, "web_free_ram"));
+        String jsFavShort = escapeJs(L10n.tForLang(lang, "web_fav_short"));
+        String jsRenameBtn = escapeJs(L10n.tForLang(lang, "web_rename_btn"));
+        String jsShowBtn = escapeJs(L10n.tForLang(lang, "web_show_btn"));
+        String jsHideBtn = escapeJs(L10n.tForLang(lang, "web_hide_btn"));
+        String jsNewName = escapeJs(L10n.tForLang(lang, "web_new_name_prompt"));
+        String jsWpUpdated = escapeJs(L10n.tForLang(lang, "web_wp_updated"));
+        String jsInvalidImg = escapeJs(L10n.tForLang(lang, "web_invalid_img"));
+
+        return "<!doctype html><html lang='" + langAttr + "'><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<title>Fast TV Launcher (FTL) — Web Studio</title>"
                 + "<style>body{font-family:system-ui,sans-serif;background:#0b111d;color:#f1f5f9;margin:0;padding:18px}"
@@ -729,41 +740,59 @@ public final class CompanionWebServer {
                 + ".row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;gap:8px}"
                 + ".pkg{font-size:11px;color:#94a3b8}</style></head><body>"
                 + "<div class='card'><h1>Fast TV Launcher (FTL) — Web Studio</h1>"
-                + "<div id='meta'>TV ekranındaki 4 haneli PIN kodunu girin</div>"
-                + "<div style='margin-top:10px'><input id='pin' placeholder='4 Haneli PIN' maxlength='4' style='width:120px'>"
-                + " <button id='btnConnect'>Bağlan</button></div></div>"
+                + "<div id='meta'>" + enterPin + "</div>"
+                + "<div style='margin-top:10px'><input id='pin' placeholder='" + pinPlaceholder + "' maxlength='4' style='width:120px'>"
+                + " <button id='btnConnect'>" + connectLbl + "</button></div></div>"
                 + "<div id='panel' style='display:none'>"
-                + "<div class='card'><b>Hızlı İşlemler</b><div style='margin-top:8px'>"
-                + "<button id='btnBoost'>RAM Temizle</button>"
-                + "<button class='sec' id='btnBackup'>JSON Yedek İndir</button>"
-                + "</div><div style='margin-top:10px'>Duvar Kağıdı Yükle: <input id='wpFile' type='file' accept='image/*'></div></div>"
-                + "<div class='card'><b>Uygulamalar</b><div id='apps'></div></div></div>"
+                + "<div class='card'><b>" + quickActions + "</b><div style='margin-top:8px'>"
+                + "<button id='btnBoost'>" + boostRam + "</button>"
+                + "<button class='sec' id='btnBackup'>" + dlBackupLbl + "</button>"
+                + "</div><div style='margin-top:10px'>" + uploadWp + ": <input id='wpFile' type='file' accept='image/*'></div></div>"
+                + "<div class='card'><b>" + appsTitle + "</b><div id='apps'></div></div></div>"
                 + "<script>let P='';async function req(u,o){o=o||{};o.headers=Object.assign({'X-Pin':P},o.headers||{});return fetch(u,o);}"
                 + "function mkBtn(txt,cls,fn){let b=document.createElement('button');b.className=cls;b.textContent=txt;b.addEventListener('click',fn);return b;}"
                 + "async function load(){P=document.getElementById('pin').value.trim();let r=await req('/api/status');"
-                + "if(r.status===429){alert('Çok fazla hatalı PIN. 60 saniye bekleyin.');return;}"
-                + "if(!r.ok){alert('Hatalı PIN');return;}let d=await r.json();document.getElementById('panel').style.display='block';"
-                + "document.getElementById('meta').textContent='v'+d.version+' · Boş RAM: '+d.freeRamMb+'/'+d.totalRamMb+' MB · Favori: '+d.favoritesCount;"
+                + "if(r.status===429){alert('" + jsTooMany + "');return;}"
+                + "if(!r.ok){alert('" + jsWrongPin + "');return;}let d=await r.json();document.getElementById('panel').style.display='block';"
+                + "document.getElementById('meta').textContent='v'+d.version+' · " + jsFreeRam + ": '+d.freeRamMb+'/'+d.totalRamMb+' MB · " + jsFavShort + ": '+d.favoritesCount;"
                 + "let wrap=document.getElementById('apps');while(wrap.firstChild)wrap.removeChild(wrap.firstChild);"
                 + "for(let a of d.apps){let row=document.createElement('div');row.className='row';"
                 + "let left=document.createElement('div');let title=document.createElement('b');title.textContent=a.label;"
                 + "let sub=document.createElement('div');sub.className='pkg';sub.textContent=a.pkg;"
                 + "left.appendChild(title);left.appendChild(sub);"
                 + "let right=document.createElement('div');"
-                + "right.appendChild(mkBtn('Ad','sec',()=>ren(a.pkg,a.label)));"
+                + "right.appendChild(mkBtn('" + jsRenameBtn + "','sec',()=>ren(a.pkg,a.label)));"
                 + "right.appendChild(mkBtn(a.favorite?'★':'☆','sec',()=>act('/api/app/favorite?pkg='+encodeURIComponent(a.pkg))));"
-                + "right.appendChild(mkBtn(a.hidden?'Göster':'Gizle','sec',()=>act('/api/app/hide?pkg='+encodeURIComponent(a.pkg))));"
+                + "right.appendChild(mkBtn(a.hidden?'" + jsShowBtn + "':'" + jsHideBtn + "','sec',()=>act('/api/app/hide?pkg='+encodeURIComponent(a.pkg))));"
                 + "row.appendChild(left);row.appendChild(right);wrap.appendChild(row);}}"
                 + "async function act(u){await req(u,{method:'POST'});load();}"
-                + "async function ren(p,cur){let n=prompt('Yeni ad:',cur);if(n!==null){await req('/api/app/rename?pkg='+encodeURIComponent(p)+'&label='+encodeURIComponent(n),{method:'POST'});load();}}"
-                + "async function boost(){let r=await req('/api/ram-boost',{method:'POST'});if(!r.ok)return;let d=await r.json();alert('Boş RAM: '+d.availAfterMb+' MB (+'+d.freedMb+' MB)');load();}"
+                + "async function ren(p,cur){let n=prompt('" + jsNewName + "',cur);if(n!==null){await req('/api/app/rename?pkg='+encodeURIComponent(p)+'&label='+encodeURIComponent(n),{method:'POST'});load();}}"
+                + "async function boost(){let r=await req('/api/ram-boost',{method:'POST'});if(!r.ok)return;let d=await r.json();alert('" + jsFreeRam + ": '+d.availAfterMb+' MB (+'+d.freedMb+' MB)');load();}"
                 + "async function dlBackup(){let r=await req('/api/backup');if(!r.ok)return;let b=await r.blob();let u=URL.createObjectURL(b);"
                 + "let a=document.createElement('a');a.href=u;a.download='fast_tv_launcher_backup.json';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);}"
-                + "async function upWp(el){if(!el.files[0])return;let r=await req('/api/upload/wallpaper',{method:'POST',body:el.files[0]});if(r.ok)alert('Duvar kağıdı güncellendi!');else alert('Geçersiz görsel');}"
+                + "async function upWp(el){if(!el.files[0])return;let r=await req('/api/upload/wallpaper',{method:'POST',body:el.files[0]});if(r.ok)alert('" + jsWpUpdated + "');else alert('" + jsInvalidImg + "');}"
                 + "document.getElementById('btnConnect').addEventListener('click',load);"
                 + "document.getElementById('btnBoost').addEventListener('click',boost);"
                 + "document.getElementById('btnBackup').addEventListener('click',dlBackup);"
                 + "document.getElementById('wpFile').addEventListener('change',function(){upWp(this);});"
                 + "</script></body></html>";
+    }
+
+    private static String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("'", "&#39;")
+                .replace("\"", "&quot;");
+    }
+
+    private static String escapeJs(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\"", "\\\"")
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e");
     }
 }

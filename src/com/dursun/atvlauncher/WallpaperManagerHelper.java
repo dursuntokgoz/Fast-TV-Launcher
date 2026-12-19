@@ -69,15 +69,20 @@ public final class WallpaperManagerHelper {
             {0xFF000000, 0xFF050608, 0xFF000000}
     };
 
-    public static final String[] THEME_NAMES = {
-            "Işık Buketi (Bokeh)",
-            "Dağ Manzarası (Alacakaranlık)",
-            "Okyanus Kıyısı (Gün Batımı)",
-            "Sisli Orman",
-            "Koyu Mimari Dalgalar",
-            "Obsidyen (Düz Koyu)",
-            "Saf Siyah (OLED)"
+    private static final String[] THEME_KEYS = {
+            "wp_bokeh",
+            "wp_mountains",
+            "wp_ocean",
+            "wp_forest",
+            "wp_waves",
+            "wp_obsidian",
+            "wp_oled"
     };
+
+    public static String getThemeName(UiPreferences prefs, int idx) {
+        int safe = (idx < 0 || idx >= THEME_KEYS.length) ? 0 : idx;
+        return L10n.t(prefs, THEME_KEYS[safe]);
+    }
 
     private static final ExecutorService WP_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
@@ -99,7 +104,9 @@ public final class WallpaperManagerHelper {
             intent.setType("image/*");
             activity.startActivityForResult(intent, REQ_PICK_WALLPAPER);
         } catch (Exception e) {
-            Toast.makeText(activity, "Dosya seçici bulunamadı, TV & USB tarayıcıyı deneyin", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity,
+                    L10n.t(new UiPreferences(activity), "file_picker_missing"),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -116,9 +123,9 @@ public final class WallpaperManagerHelper {
         }
         Uri uri = data.getData();
         if (saveUriAsWallpaper(activity, uri, uiPrefs)) {
-            Toast.makeText(activity, "Özel duvar kağıdı uygulandı", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, L10n.t(uiPrefs, "wp_custom_applied"), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(activity, "Görsel yüklenemedi", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, L10n.t(uiPrefs, "img_load_failed"), Toast.LENGTH_SHORT).show();
         }
         return true;
     }
@@ -132,7 +139,7 @@ public final class WallpaperManagerHelper {
         if (found.isEmpty()) {
             Toast.makeText(
                     activity,
-                    "Download / Pictures / USB içinde görsel (.jpg/.png) bulunamadı",
+                    L10n.t(uiPrefs, "no_local_images"),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -145,18 +152,20 @@ public final class WallpaperManagerHelper {
 
         TvDialogHelper.showListDialog(
                 activity,
-                "TV & USB Görselleri",
-                found.size() + " görsel bulundu",
+                L10n.t(uiPrefs, "tv_usb_images"),
+                found.size() + L10n.t(uiPrefs, "images_found_suffix"),
                 labels,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
                     public void onSelect(int index) {
                         File selected = found.get(index);
                         if (saveFileAsWallpaper(selected, uiPrefs)) {
-                            Toast.makeText(activity, "Duvar kağıdı ayarlandı: " + selected.getName(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity,
+                                    L10n.t(uiPrefs, "wp_set_prefix") + selected.getName(),
+                                    Toast.LENGTH_SHORT).show();
                             if (onApplied != null) onApplied.run();
                         } else {
-                            Toast.makeText(activity, "Görsel okunamadı", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity, L10n.t(uiPrefs, "img_read_failed"), Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
@@ -245,7 +254,7 @@ public final class WallpaperManagerHelper {
         int idx = (dynMode == DynamicWallpaperEngine.MODE_TIME_OF_DAY)
                 ? DynamicWallpaperEngine.resolveTimeOfDayThemeIndex()
                 : repository.getThemeIndex();
-        if (idx < 0 || idx >= THEME_NAMES.length) idx = 0;
+        if (idx < 0 || idx >= WALLPAPER_RES.length) idx = 0;
 
         if (WALLPAPER_RES[idx] != 0) {
             final int resId = WALLPAPER_RES[idx];
@@ -495,17 +504,6 @@ public final class WallpaperManagerHelper {
             int g = Math.round(g1 + (g2 - g1) * f);
             int b = Math.round(b1 + (b2 - b1) * f);
             return 0xFF000000 | (r << 16) | (g << 8) | b;
-        }
-
-        public void setColorImmediate(int color) {
-            cancel();
-            fromColor = color;
-            currentColor = color;
-            targetColor = color;
-            blendProgress = 1f;
-            applyFromFilter(color);
-            applyToFilter(color);
-            invalidateSelf();
         }
 
         public void animateToColor(int newColor) {

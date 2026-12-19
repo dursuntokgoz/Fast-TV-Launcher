@@ -332,8 +332,8 @@ public class SettingsDrawer {
 
         String curTheme = uiPrefs.isCustomWallpaperEnabled()
                 ? L10n.t(uiPrefs, "custom_image")
-                : WallpaperManagerHelper.THEME_NAMES[
-                        repository.getThemeIndex() % WallpaperManagerHelper.THEME_NAMES.length];
+                : WallpaperManagerHelper.getThemeName(uiPrefs,
+                        repository.getThemeIndex() % WallpaperManagerHelper.WALLPAPER_RES.length);
         int parenIdx = curTheme.indexOf(" (");
         String shortTheme = parenIdx > 0 ? curTheme.substring(0, parenIdx) : curTheme;
         String scrimRaw = uiPrefs.getScrimLabel();
@@ -835,14 +835,14 @@ public class SettingsDrawer {
                     if (next) {
                         Toast.makeText(
                                 activity,
-                                "Gizli uygulamalar Tüm Uygulamalar'da gösteriliyor (uzun basıp gizliliği kaldırabilirsiniz)",
+                                L10n.t(uiPrefs, "hidden_shown_toast"),
                                 Toast.LENGTH_LONG).show();
                     }
                     renderPage(1);
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "hidden_apps"),
-                    hiddenCount > 0 ? (hiddenCount + " gizli") : L10n.t(uiPrefs, "off"),
+                    hiddenCount > 0 ? (hiddenCount + L10n.t(uiPrefs, "hidden_count_suffix")) : L10n.t(uiPrefs, "off"),
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -850,7 +850,8 @@ public class SettingsDrawer {
                 }
             }));
             long availRam = SystemStatusHelper.getAvailableRamMb(activity);
-            rows.add(new RowSpec(0, L10n.t(uiPrefs, "boost_ram"), "Boş: " + availRam + " MB",
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "boost_ram"),
+                    L10n.t(uiPrefs, "ram_free_prefix") + availRam + " MB",
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -874,7 +875,7 @@ public class SettingsDrawer {
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "pin_lock"),
-                    uiPrefs.isPinEnabled() ? "Aktif (4 Hane)" : L10n.t(uiPrefs, "off"),
+                    uiPrefs.isPinEnabled() ? L10n.t(uiPrefs, "pin_active_badge") : L10n.t(uiPrefs, "off"),
                     AccessoryType.PILL, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -887,7 +888,7 @@ public class SettingsDrawer {
                 public void run() {
                     repository.resetDrawerOrder();
                     callbacks.onAppearanceChanged();
-                    Toast.makeText(activity, "Uygulama sıralaması sıfırlandı", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity, L10n.t(uiPrefs, "order_reset_toast"), Toast.LENGTH_SHORT).show();
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "android_settings"), "Android",
@@ -1022,15 +1023,10 @@ public class SettingsDrawer {
         int cardH = Math.round(cardW * 0.44f);
         final int radius = Math.round(9 * density);
 
-        String[] shortLabels = {
-                "Işık Buketi",
-                "Dağ Manzarası",
-                "Okyanus Kıyısı",
-                "Sisli Orman",
-                "Koyu Dalgalar",
-                "Obsidyen",
-                "Saf Siyah OLED"
-        };
+        String[] shortLabels = new String[WallpaperManagerHelper.WALLPAPER_RES.length];
+        for (int i = 0; i < shortLabels.length; i++) {
+            shortLabels[i] = WallpaperManagerHelper.getThemeName(uiPrefs, i);
+        }
 
         View firstCard = null;
         View targetCard = null;

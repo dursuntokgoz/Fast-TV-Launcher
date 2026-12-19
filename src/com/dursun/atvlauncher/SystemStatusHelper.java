@@ -16,6 +16,7 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Live TV hardware status indicators (Bluetooth, USB storage), one-tap background RAM booster
@@ -34,11 +35,12 @@ public final class SystemStatusHelper {
             this.killedCount = killedCount;
         }
 
-        public String formatTurkishMessage() {
+        public String formatMessage(UiPreferences prefs) {
+            Locale loc = L10n.getEffectiveLocale(prefs);
             if (freedMb > 0) {
-                return "Bellek rahatlatıldı: +" + freedMb + " MB boş RAM (Toplam " + availableAfterMb + " MB boş)";
+                return String.format(loc, L10n.t(prefs, "ram_boosted_freed"), freedMb, availableAfterMb);
             }
-            return "Bellek rahatlatıldı (Toplam " + availableAfterMb + " MB boş RAM)";
+            return String.format(loc, L10n.t(prefs, "ram_boosted_total"), availableAfterMb);
         }
     }
 

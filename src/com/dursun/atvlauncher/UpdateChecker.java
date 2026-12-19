@@ -37,8 +37,8 @@ public final class UpdateChecker {
 
     static final int MAX_JSON_BYTES = 256 * 1024;
     private static final int MAX_NOTES_CHARS = 220;
-    private static final String FALLBACK_VERSION_NAME = "12.2";
-    private static final long FALLBACK_VERSION_CODE = 16L;
+    private static final String FALLBACK_VERSION_NAME = "12.3";
+    private static final long FALLBACK_VERSION_CODE = 17L;
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean CHECK_IN_FLIGHT = new AtomicBoolean(false);
@@ -60,6 +60,7 @@ public final class UpdateChecker {
         public final String apkName;
         public final String apkUrl;
         public final long apkSizeBytes;
+        public final String sha256SumsUrl;
         public final String publishedAt;
 
         public CheckResult(
@@ -73,6 +74,22 @@ public final class UpdateChecker {
                 String apkUrl,
                 long apkSizeBytes,
                 String publishedAt) {
+            this(status, currentVersion, latestVersion, releaseName, releaseNotes,
+                    htmlUrl, apkName, apkUrl, apkSizeBytes, "", publishedAt);
+        }
+
+        public CheckResult(
+                Status status,
+                String currentVersion,
+                String latestVersion,
+                String releaseName,
+                String releaseNotes,
+                String htmlUrl,
+                String apkName,
+                String apkUrl,
+                long apkSizeBytes,
+                String sha256SumsUrl,
+                String publishedAt) {
             this.status = status;
             this.currentVersion = currentVersion != null ? currentVersion : "";
             this.latestVersion = latestVersion != null ? latestVersion : "";
@@ -82,7 +99,15 @@ public final class UpdateChecker {
             this.apkName = apkName != null ? apkName : "";
             this.apkUrl = apkUrl != null ? apkUrl : "";
             this.apkSizeBytes = Math.max(0L, apkSizeBytes);
+            this.sha256SumsUrl = sha256SumsUrl != null ? sha256SumsUrl : "";
             this.publishedAt = publishedAt != null ? publishedAt : "";
+        }
+
+        public boolean canInAppOta() {
+            return status == Status.UPDATE_AVAILABLE
+                    && !apkName.isEmpty()
+                    && !apkUrl.isEmpty()
+                    && !sha256SumsUrl.isEmpty();
         }
     }
 
@@ -212,6 +237,7 @@ public final class UpdateChecker {
             String apkName = "";
             String apkUrl = "";
             long apkSize = 0L;
+            String sha256SumsUrl = "";
             JSONArray assets = root.optJSONArray("assets");
             if (assets != null) {
                 for (int i = 0; i < assets.length(); i++) {
@@ -219,18 +245,24 @@ public final class UpdateChecker {
                     if (asset == null) continue;
                     String aName = optStringSafe(asset, "name");
                     String aUrl = optStringSafe(asset, "browser_download_url");
-                    if (aName.toLowerCase(Locale.US).endsWith(".apk") && isAllowedReleaseLinkUrl(aUrl)) {
+                    if (apkUrl.isEmpty()
+                            && aName.toLowerCase(Locale.US).endsWith(".apk")
+                            && isAllowedReleaseLinkUrl(aUrl)) {
                         apkName = aName;
                         apkUrl = aUrl;
                         apkSize = asset.optLong("size", 0L);
-                        break;
+                    } else if (sha256SumsUrl.isEmpty()
+                            && "sha256sums.txt".equalsIgnoreCase(aName)
+                            && isAllowedReleaseLinkUrl(aUrl)) {
+                        sha256SumsUrl = aUrl;
                     }
                 }
             }
-            return buildReleaseInfo(tag, name, body, htmlUrl, apkName, apkUrl, apkSize, publishedAt, currentVersion);
+            return buildReleaseInfo(tag, name, body, htmlUrl, apkName, apkUrl, apkSize,
+                    sha256SumsUrl, publishedAt, currentVersion);
         } catch (Exception ignored) {
             return new CheckResult(Status.NETWORK_ERROR, currentVersion, "", "", "",
-                    REPO_RELEASES_URL, "", "", 0L, "");
+                    REPO_RELEASES_URL, "", "", 0L, "", "");
         }
     }
 
@@ -244,15 +276,31 @@ public final class UpdateChecker {
             long apkSizeBytes,
             String publishedAt,
             String currentVersion) {
+        return buildReleaseInfo(tagName, releaseName, body, htmlUrl, apkName, apkUrl,
+                apkSizeBytes, "", publishedAt, currentVersion);
+    }
+
+    static CheckResult buildReleaseInfo(
+            String tagName,
+            String releaseName,
+            String body,
+            String htmlUrl,
+            String apkName,
+            String apkUrl,
+            long apkSizeBytes,
+            String sha256SumsUrl,
+            String publishedAt,
+            String currentVersion) {
         String latest = normalizeVersionString(tagName);
         if (latest.isEmpty()) {
             return new CheckResult(Status.NO_RELEASE_YET, currentVersion, "", "", "",
-                    REPO_RELEASES_URL, "", "", 0L, "");
+                    REPO_RELEASES_URL, "", "", 0L, "", "");
         }
         String safeHtmlUrl = isAllowedReleaseLinkUrl(htmlUrl) ? htmlUrl.trim() : REPO_RELEASES_URL;
         String safeApkUrl = isAllowedReleaseLinkUrl(apkUrl) ? apkUrl.trim() : "";
         String safeApkName = safeApkUrl.isEmpty() ? "" : (apkName != null ? apkName.trim() : "");
         long safeApkSize = safeApkUrl.isEmpty() ? 0L : Math.max(0L, apkSizeBytes);
+        String safeSumsUrl = isAllowedReleaseLinkUrl(sha256SumsUrl) ? sha256SumsUrl.trim() : "";
         String cleanNotes = summarizeNotes(body);
 
         int cmp = compareVersions(latest, currentVersion);
@@ -267,6 +315,7 @@ public final class UpdateChecker {
                 safeApkName,
                 safeApkUrl,
                 safeApkSize,
+                safeSumsUrl,
                 publishedAt != null ? publishedAt.trim() : "");
     }
 
