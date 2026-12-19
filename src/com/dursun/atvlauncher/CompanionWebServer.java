@@ -792,6 +792,8 @@ public final class CompanionWebServer {
         return s.replace("\\", "\\\\")
                 .replace("'", "\\'")
                 .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
                 .replace("<", "\\u003c")
                 .replace(">", "\\u003e");
     }

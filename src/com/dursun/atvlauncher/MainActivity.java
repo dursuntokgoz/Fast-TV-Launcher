@@ -184,7 +184,10 @@ public class MainActivity extends Activity implements
     private OtaUpdateManager.DownloadHandle activeOtaHandle;
     private boolean otaWaitingUnknownSources = false;
     private TextView otaStatusViewRef;
+    private TextView otaDetailViewRef;
+    private TextView otaPermBtnRef;
     private TextView otaInstallBtnRef;
+    private String otaVerifiedShortHash = "";
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -280,13 +283,7 @@ public class MainActivity extends Activity implements
         registerPackageReceiver();
         reloadAllAsync(false);
         WeatherWidgetHelper.ensureWeatherFresh(this, uiPrefs, false, this);
-        final Context appCtx = getApplicationContext();
-        bgExecutor.execute(new Runnable() {
-            @Override
-            public void run() {
-                OtaUpdateManager.cleanupStaleFiles(appCtx);
-            }
-        });
+        OtaUpdateManager.cleanupStaleFilesAsync(this);
     }
 
     private void registerSystemReceiverCompat(BroadcastReceiver receiver, IntentFilter filter) {
@@ -832,6 +829,12 @@ public class MainActivity extends Activity implements
             otaWaitingUnknownSources = false;
             if (otaStatusViewRef != null) {
                 otaStatusViewRef.setText(L10n.t(uiPrefs, "ota_permission_granted"));
+            }
+            if (otaDetailViewRef != null) {
+                otaDetailViewRef.setText(otaVerifiedShortHash);
+            }
+            if (otaPermBtnRef != null) {
+                otaPermBtnRef.setVisibility(View.GONE);
             }
             if (otaInstallBtnRef != null) {
                 otaInstallBtnRef.requestFocus();
@@ -3599,7 +3602,7 @@ public class MainActivity extends Activity implements
         TvDialogHelper.showListDialog(
                 this,
                 L10n.t(uiPrefs, "perf_diagnostics"),
-                "v" + appVer + " Hardened TV Engine",
+                "v" + appVer + "  ·  " + L10n.t(uiPrefs, "diag_engine_subtitle"),
                 lines,
                 new TvDialogHelper.OnItemSelected() {
                     @Override
@@ -3706,7 +3709,10 @@ public class MainActivity extends Activity implements
         }
         otaWaitingUnknownSources = false;
         otaStatusViewRef = null;
+        otaDetailViewRef = null;
+        otaPermBtnRef = null;
         otaInstallBtnRef = null;
+        otaVerifiedShortHash = "";
         if (otaDownloadDialog != null && otaDownloadDialog.isShowing()) {
             try { otaDownloadDialog.dismiss(); } catch (Exception ignored) {}
         }
@@ -3859,6 +3865,7 @@ public class MainActivity extends Activity implements
         dtp.bottomMargin = Math.round(10 * density);
         detailTv.setLayoutParams(dtp);
         container.addView(detailTv);
+        otaDetailViewRef = detailTv;
 
         final LinearLayout actionsLayout = new LinearLayout(this);
         actionsLayout.setOrientation(LinearLayout.VERTICAL);
@@ -3878,15 +3885,7 @@ public class MainActivity extends Activity implements
         final Runnable cleanupTempAsync = new Runnable() {
             @Override
             public void run() {
-                final Context appCtx = getApplicationContext();
-                if (!bgExecutor.isShutdown()) {
-                    bgExecutor.execute(new Runnable() {
-                        @Override
-                        public void run() {
-                            OtaUpdateManager.deleteAllOtaFiles(appCtx);
-                        }
-                    });
-                }
+                OtaUpdateManager.deleteAllOtaFilesAsync(getApplicationContext());
             }
         };
 
@@ -3895,9 +3894,15 @@ public class MainActivity extends Activity implements
             @Override
             public void run() {
                 if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                if (activeOtaHandle != null) {
+                    activeOtaHandle.cancel();
+                    activeOtaHandle = null;
+                }
                 inProgress[0] = true;
                 otaWaitingUnknownSources = false;
+                otaPermBtnRef = null;
                 otaInstallBtnRef = null;
+                otaVerifiedShortHash = "";
                 statusTv.setText(L10n.t(uiPrefs, "ota_phase_checksum"));
                 detailTv.setText("");
                 currentPct[0] = 5;
@@ -3920,13 +3925,15 @@ public class MainActivity extends Activity implements
                 actionsLayout.addView(cancelBtn);
                 cancelBtn.requestFocus();
 
-                activeOtaHandle = OtaUpdateManager.startDownloadAndVerify(
+                final OtaUpdateManager.DownloadHandle[] myHandle = new OtaUpdateManager.DownloadHandle[1];
+                myHandle[0] = OtaUpdateManager.startDownloadAndVerify(
                         MainActivity.this,
                         res,
                         new OtaUpdateManager.DownloadListener() {
                             @Override
                             public void onProgress(OtaUpdateManager.Phase phase, long downloadedBytes, long totalBytes) {
-                                if (isFinishing() || isDestroyed() || !dialog.isShowing() || !inProgress[0]) return;
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing()
+                                        || !inProgress[0] || activeOtaHandle != myHandle[0]) return;
                                 if (phase == OtaUpdateManager.Phase.FETCHING_CHECKSUM) {
                                     statusTv.setText(L10n.t(uiPrefs, "ota_phase_checksum"));
                                     currentPct[0] = 8;
@@ -3956,7 +3963,8 @@ public class MainActivity extends Activity implements
 
                             @Override
                             public void onVerified(File verifiedApk, String sha256Hex) {
-                                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing()
+                                        || activeOtaHandle != myHandle[0]) return;
                                 inProgress[0] = false;
                                 activeOtaHandle = null;
                                 currentPct[0] = 100;
@@ -3964,6 +3972,7 @@ public class MainActivity extends Activity implements
                                 String shortHash = (sha256Hex != null && sha256Hex.length() >= 16)
                                         ? ("SHA-256: " + sha256Hex.substring(0, 16) + "…")
                                         : "";
+                                otaVerifiedShortHash = shortHash;
                                 actionsLayout.removeAllViews();
 
                                 if (OtaUpdateManager.canInstallPackages(MainActivity.this)) {
@@ -3996,6 +4005,7 @@ public class MainActivity extends Activity implements
                                             });
                                     actionsLayout.addView(installBtn);
                                     actionsLayout.addView(closeBtn);
+                                    otaPermBtnRef = null;
                                     otaInstallBtnRef = installBtn;
                                     installBtn.requestFocus();
                                 } else {
@@ -4036,6 +4046,7 @@ public class MainActivity extends Activity implements
                                     actionsLayout.addView(permBtn);
                                     actionsLayout.addView(installBtn);
                                     actionsLayout.addView(closeBtn);
+                                    otaPermBtnRef = permBtn;
                                     otaInstallBtnRef = installBtn;
                                     permBtn.requestFocus();
                                 }
@@ -4043,7 +4054,8 @@ public class MainActivity extends Activity implements
 
                             @Override
                             public void onError(OtaUpdateManager.ErrorCode errorCode, String detail) {
-                                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                                if (isFinishing() || isDestroyed() || !dialog.isShowing()
+                                        || activeOtaHandle != myHandle[0]) return;
                                 inProgress[0] = false;
                                 activeOtaHandle = null;
                                 if (errorCode == OtaUpdateManager.ErrorCode.CANCELLED) {
@@ -4075,6 +4087,7 @@ public class MainActivity extends Activity implements
                                 retryBtn.requestFocus();
                             }
                         });
+                activeOtaHandle = myHandle[0];
             }
         };
 
@@ -4089,6 +4102,8 @@ public class MainActivity extends Activity implements
                     }
                     cleanupTempAsync.run();
                     Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "ota_cancelled"), Toast.LENGTH_SHORT).show();
+                } else {
+                    cleanupTempAsync.run();
                 }
             }
         });
@@ -4106,7 +4121,10 @@ public class MainActivity extends Activity implements
                 }
                 otaWaitingUnknownSources = false;
                 otaStatusViewRef = null;
+                otaDetailViewRef = null;
+                otaPermBtnRef = null;
                 otaInstallBtnRef = null;
+                otaVerifiedShortHash = "";
             }
         });
 

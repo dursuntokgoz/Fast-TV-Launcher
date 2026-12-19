@@ -37,7 +37,9 @@ public final class OtaApkFileProvider extends ContentProvider {
     };
 
     public static File getOtaDir(Context ctx) {
-        return new File(ctx.getApplicationContext().getCacheDir(), OTA_DIR_NAME);
+        Context app = ctx.getApplicationContext();
+        if (app == null) app = ctx;
+        return new File(app.getCacheDir(), OTA_DIR_NAME);
     }
 
     public static File getVerifiedApkFile(Context ctx) {
@@ -65,7 +67,8 @@ public final class OtaApkFileProvider extends ContentProvider {
         if (dir == null || candidate == null) return false;
         try {
             File canonicalDir = dir.getCanonicalFile();
-            File expected = new File(canonicalDir, OTA_APK_FILENAME).getCanonicalFile();
+            // Do NOT canonicalize expected: reject any symlink even if it points inside canonicalDir.
+            File expected = new File(canonicalDir, OTA_APK_FILENAME);
             File actual = candidate.getCanonicalFile();
             return actual.equals(expected)
                     && actual.getPath().startsWith(canonicalDir.getPath() + File.separator);

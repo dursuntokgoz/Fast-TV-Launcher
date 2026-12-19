@@ -423,9 +423,12 @@ public final class TvDialogHelper {
                 bp.setMargins(Math.round(3 * density), 0, Math.round(3 * density), 0);
                 btn.setLayoutParams(bp);
                 btn.setText(key);
+                btn.setSingleLine(true);
+                btn.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 btn.setGravity(Gravity.CENTER);
                 btn.setTextColor(0xFFEAF0FA);
-                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, key.length() == 1 ? 16f : 12.5f);
+                btn.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                        key.length() == 1 ? 16f : (key.length() > 6 ? 11f : 12.5f));
                 btn.setTypeface(UiFonts.MEDIUM);
                 btn.setFocusable(true);
                 btn.setFocusableInTouchMode(false);

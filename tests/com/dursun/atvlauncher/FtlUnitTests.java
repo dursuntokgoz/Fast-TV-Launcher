@@ -8,11 +8,20 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * Zero-dependency JVM unit & security regression test suite for Fast TV Launcher (FTL).
@@ -216,6 +225,8 @@ public final class FtlUnitTests {
                 validHash.equals(OtaUpdateManager.parseExpectedSha256(validHash + " *Fast-TV-Launcher-v12.3.apk", "Fast-TV-Launcher-v12.3.apk")));
         check("parse sha256sum dot-slash",
                 validHash.equals(OtaUpdateManager.parseExpectedSha256(validHash + "  ./Fast-TV-Launcher-v12.3.apk", "Fast-TV-Launcher-v12.3.apk")));
+        check("parse sha256sum utf8 BOM",
+                validHash.equals(OtaUpdateManager.parseExpectedSha256("\uFEFF" + validHash + "  Fast-TV-Launcher-v12.3.apk\n", "Fast-TV-Launcher-v12.3.apk")));
         check("parse sha256sum wrong filename -> null",
                 OtaUpdateManager.parseExpectedSha256(sums1, "missing.apk") == null);
         check("parse sha256sum malformed hash -> null",
@@ -272,6 +283,8 @@ public final class FtlUnitTests {
         check("provider mode null rejected", !OtaApkFileProvider.isValidOpenMode(null));
 
         File tmpDir = Files.createTempDirectory("ftl-provider-test").toFile();
+        File secretInDir = new File(tmpDir, "secret.txt");
+        File symlinkFile = new File(tmpDir, OtaApkFileProvider.OTA_APK_FILENAME);
         try {
             File okFile = new File(tmpDir, OtaApkFileProvider.OTA_APK_FILENAME);
             File otherFile = new File(tmpDir, "other.apk");
@@ -279,7 +292,17 @@ public final class FtlUnitTests {
             check("provider canonical child ok", OtaApkFileProvider.isCanonicalChildFile(tmpDir, okFile));
             check("provider canonical reject sibling", !OtaApkFileProvider.isCanonicalChildFile(tmpDir, otherFile));
             check("provider canonical reject escape", !OtaApkFileProvider.isCanonicalChildFile(tmpDir, escapeFile));
+
+            // Symlink inside otaDir pointing to another file inside otaDir MUST be rejected
+            try (FileOutputStream fos = new FileOutputStream(secretInDir)) {
+                fos.write("secret".getBytes("UTF-8"));
+            }
+            Path symPath = Files.createSymbolicLink(symlinkFile.toPath(), secretInDir.toPath());
+            check("provider canonical reject intra-dir symlink",
+                    !OtaApkFileProvider.isCanonicalChildFile(tmpDir, symPath.toFile()));
         } finally {
+            symlinkFile.delete();
+            secretInDir.delete();
             tmpDir.delete();
         }
     }
@@ -302,6 +325,7 @@ public final class FtlUnitTests {
         final ServerSocket server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
         final int port = server.getLocalPort();
         final AtomicBoolean running = new AtomicBoolean(true);
+        final AtomicReference<String> lastAcceptEncoding = new AtomicReference<>("");
 
         Thread serverThread = new Thread(new Runnable() {
             @Override
@@ -320,7 +344,14 @@ public final class FtlUnitTests {
                                     break;
                                 }
                             }
-                            String firstLine = req.toString().split("\r\n")[0];
+                            String reqStr = req.toString();
+                            String[] reqLines = reqStr.split("\r\n");
+                            for (String rl : reqLines) {
+                                if (rl.toLowerCase().startsWith("accept-encoding:")) {
+                                    lastAcceptEncoding.set(rl.substring("accept-encoding:".length()).trim());
+                                }
+                            }
+                            String firstLine = reqLines[0];
                             String path = firstLine.split(" ").length > 1 ? firstLine.split(" ")[1] : "/";
                             OutputStream out = s.getOutputStream();
 
@@ -332,6 +363,14 @@ public final class FtlUnitTests {
                                 String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n";
                                 out.write(hdr.getBytes("UTF-8"));
                                 out.write(b);
+                            } else if ("/sums-503".equals(path)) {
+                                String resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                                out.write(resp.getBytes("UTF-8"));
+                            } else if ("/sums-huge".equals(path)) {
+                                int sz = OtaUpdateManager.MAX_SHA256SUMS_BYTES + 4096;
+                                String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + sz + "\r\nConnection: close\r\n\r\n";
+                                out.write(hdr.getBytes("UTF-8"));
+                                out.write(new byte[sz]);
                             } else if ("/apk".equals(path)) {
                                 String resp = "HTTP/1.1 302 Found\r\nLocation: /apk-hop2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                                 out.write(resp.getBytes("UTF-8"));
@@ -417,7 +456,8 @@ public final class FtlUnitTests {
                             && phases.contains(OtaUpdateManager.Phase.VERIFYING_SHA256)
                             && phases.contains(OtaUpdateManager.Phase.READY_TO_INSTALL));
 
-            // 2. Tampered APK -> CHECKSUM_MISMATCH + tmp cleanup
+            // 2. Tampered APK -> CHECKSUM_MISMATCH + tmp cleanup + stale finalApk purged
+            check("ota e2e sends Accept-Encoding identity", "identity".equalsIgnoreCase(lastAcceptEncoding.get()));
             OtaUpdateManager.OtaPipelineResult badHashRes = OtaUpdateManager.executeDownloadAndVerifySync(
                     otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk-tampered", tamperedApkBytes.length,
                     baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
@@ -425,6 +465,8 @@ public final class FtlUnitTests {
             check("ota e2e tampered apk rejected",
                     !badHashRes.success && badHashRes.errorCode == OtaUpdateManager.ErrorCode.CHECKSUM_MISMATCH);
             check("ota e2e tampered tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+            check("ota e2e stale final apk purged on failed download",
+                    !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME).exists());
 
             // 3. Blocked redirect host -> REDIRECT_BLOCKED
             OtaUpdateManager.OtaPipelineResult redirBlocked = OtaUpdateManager.executeDownloadAndVerifySync(
@@ -469,7 +511,7 @@ public final class FtlUnitTests {
                     !wrongPkg.success && wrongPkg.errorCode == OtaUpdateManager.ErrorCode.INVALID_PACKAGE);
             check("ota e2e mismatched pkg tmp deleted", !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
 
-            // 7. Missing SHA256SUMS.txt -> CHECKSUM_MISSING
+            // 7. Missing SHA256SUMS.txt (404) -> CHECKSUM_MISSING; 503 -> NETWORK_ERROR; oversized -> FILE_TOO_LARGE
             OtaUpdateManager.OtaPipelineResult missingSums = OtaUpdateManager.executeDownloadAndVerifySync(
                     otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
                     baseUrl + "/missing-sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
@@ -477,7 +519,21 @@ public final class FtlUnitTests {
             check("ota e2e missing sums rejected",
                     !missingSums.success && missingSums.errorCode == OtaUpdateManager.ErrorCode.CHECKSUM_MISSING);
 
-            // 8. Cancelled handle -> CANCELLED
+            OtaUpdateManager.OtaPipelineResult sums503 = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums-503", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e 503 sums maps to NETWORK_ERROR",
+                    !sums503.success && sums503.errorCode == OtaUpdateManager.ErrorCode.NETWORK_ERROR);
+
+            OtaUpdateManager.OtaPipelineResult sumsHuge = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums-huge", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, passPkg, new OtaUpdateManager.DownloadHandle(), null);
+            check("ota e2e oversized sums maps to FILE_TOO_LARGE",
+                    !sumsHuge.success && sumsHuge.errorCode == OtaUpdateManager.ErrorCode.FILE_TOO_LARGE);
+
+            // 8. Cancelled handle -> CANCELLED (pre-cancelled AND cancelled during pkgVerifier before promote)
             OtaUpdateManager.DownloadHandle cancelledHandle = new OtaUpdateManager.DownloadHandle();
             cancelledHandle.cancel();
             OtaUpdateManager.OtaPipelineResult cancelledRes = OtaUpdateManager.executeDownloadAndVerifySync(
@@ -486,6 +542,82 @@ public final class FtlUnitTests {
                     localOnlyValidator, passPkg, cancelledHandle, null);
             check("ota e2e cancelled handle rejected",
                     !cancelledRes.success && cancelledRes.errorCode == OtaUpdateManager.ErrorCode.CANCELLED);
+
+            final OtaUpdateManager.DownloadHandle cancelMidVerify = new OtaUpdateManager.DownloadHandle();
+            OtaUpdateManager.PackageArchiveVerifier cancellingVerifier = new OtaUpdateManager.PackageArchiveVerifier() {
+                @Override
+                public boolean isExpectedPackage(File apkFile) {
+                    cancelMidVerify.cancel();
+                    return true;
+                }
+            };
+            OtaUpdateManager.OtaPipelineResult cancelledBeforePromote = OtaUpdateManager.executeDownloadAndVerifySync(
+                    otaDir, "Fast-TV-Launcher-v12.3.apk", baseUrl + "/apk", goodApkBytes.length,
+                    baseUrl + "/sums", "FTL-Test/12.3", OtaUpdateManager.MAX_APK_BYTES,
+                    localOnlyValidator, cancellingVerifier, cancelMidVerify, null);
+            check("ota e2e cancel before promote returns CANCELLED",
+                    !cancelledBeforePromote.success
+                            && cancelledBeforePromote.errorCode == OtaUpdateManager.ErrorCode.CANCELLED);
+            check("ota e2e cancel before promote does not create final apk",
+                    !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME).exists()
+                            && !new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp").exists());
+
+            // 9. Mid-stream stalled socket cancellation unblocks promptly (<1s vs 10s stall)
+            final ServerSocket stallServer = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+            ExecutorService stallExec = Executors.newCachedThreadPool();
+            try {
+                final CountDownLatch connected = new CountDownLatch(1);
+                stallExec.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try (Socket acc = stallServer.accept()) {
+                            acc.getOutputStream().write(new byte[]{1, 2, 3, 4});
+                            acc.getOutputStream().flush();
+                            connected.countDown();
+                            Thread.sleep(10000L);
+                        } catch (Exception ignored) {}
+                    }
+                });
+                final OtaUpdateManager.DownloadHandle sockHandle = new OtaUpdateManager.DownloadHandle();
+                final Socket clientSock = new Socket("127.0.0.1", stallServer.getLocalPort());
+                clientSock.setSoTimeout(10000);
+                sockHandle.setActiveSocket(clientSock);
+                Future<Boolean> readerDone = stallExec.submit(new java.util.concurrent.Callable<Boolean>() {
+                    @Override
+                    public Boolean call() {
+                        try {
+                            InputStream is = clientSock.getInputStream();
+                            byte[] b = new byte[64];
+                            while (is.read(b) != -1) {}
+                            return false;
+                        } catch (Exception e) {
+                            return sockHandle.isCancelled();
+                        }
+                    }
+                });
+                connected.await(3, TimeUnit.SECONDS);
+                Thread.sleep(100L);
+                long tCancel = System.nanoTime();
+                sockHandle.cancel();
+                boolean aborted = readerDone.get(3, TimeUnit.SECONDS);
+                long abortMs = (System.nanoTime() - tCancel) / 1000000L;
+                check("ota stalled socket cancel unblocks promptly (<1000ms)", aborted && abortMs < 1000L);
+
+                // TrackingSSLSocketFactory rejects new socket creation once handle is cancelled
+                OtaUpdateManager.TrackingSSLSocketFactory tsf = new OtaUpdateManager.TrackingSSLSocketFactory(
+                        HttpsURLConnection.getDefaultSSLSocketFactory(), sockHandle);
+                boolean threwOnCancelled = false;
+                try {
+                    Socket s = tsf.createSocket();
+                    s.close();
+                } catch (Exception expected) {
+                    threwOnCancelled = true;
+                }
+                check("ota TrackingSSLSocketFactory rejects cancelled handle", threwOnCancelled);
+            } finally {
+                try { stallServer.close(); } catch (Exception ignored) {}
+                stallExec.shutdownNow();
+            }
         } finally {
             running.set(false);
             try { server.close(); } catch (Exception ignored) {}

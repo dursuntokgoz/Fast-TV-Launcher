@@ -503,6 +503,7 @@ public final class L10n {
         put("weather_city_not_found", "Şehir bulunamadı: ", "City not found: ", "Stadt nicht gefunden: ");
 
         // Diagnostics, Kids Mode, Folders, Remote Shortcuts, PIN, Pickers
+        put("diag_engine_subtitle", "Güvenli TV Motoru", "Hardened TV Engine", "Gehärtete TV-Engine");
         put("diag_version", "Sürüm", "Version", "Version");
         put("diag_turbo_engine", "Turbo Motor", "Turbo Engine", "Turbo-Engine");
         put("diag_active_tag", "[Aktif]", "[Active]", "[Aktiv]");

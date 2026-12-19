@@ -21,14 +21,20 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Zero-dependency In-App OTA APK Downloader, SHA-256 Verifier, and Package Installer launcher.
@@ -108,11 +114,19 @@ public final class OtaUpdateManager {
     public static final class DownloadHandle {
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
         private volatile HttpURLConnection activeConnection;
+        private volatile Socket activeSocket;
 
         void setActiveConnection(HttpURLConnection conn) {
             this.activeConnection = conn;
             if (cancelled.get() && conn != null) {
                 disconnectAsync(conn);
+            }
+        }
+
+        void setActiveSocket(Socket sock) {
+            this.activeSocket = sock;
+            if (cancelled.get() && sock != null) {
+                closeSocketAsync(sock);
             }
         }
 
@@ -122,11 +136,26 @@ public final class OtaUpdateManager {
 
         public void cancel() {
             if (cancelled.compareAndSet(false, true)) {
+                Socket sock = activeSocket;
+                if (sock != null) {
+                    closeSocketAsync(sock);
+                }
                 HttpURLConnection conn = activeConnection;
                 if (conn != null) {
                     disconnectAsync(conn);
                 }
             }
+        }
+
+        private static void closeSocketAsync(final Socket sock) {
+            CANCEL_EXECUTOR.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        sock.close();
+                    } catch (Throwable ignored) {}
+                }
+            });
         }
 
         private static void disconnectAsync(final HttpURLConnection conn) {
@@ -138,6 +167,83 @@ public final class OtaUpdateManager {
                     } catch (Throwable ignored) {}
                 }
             });
+        }
+    }
+
+    /**
+     * Zero-reflection SSLSocketFactory delegate that records the raw Socket on DownloadHandle
+     * while returning the exact unwrapped SSLSocket so Conscrypt SNI/ALPN/hostname checks remain intact.
+     */
+    static final class TrackingSSLSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        private final DownloadHandle handle;
+
+        TrackingSSLSocketFactory(SSLSocketFactory delegate, DownloadHandle handle) {
+            this.delegate = delegate;
+            this.handle = handle;
+        }
+
+        private Socket track(Socket sock) throws IOException {
+            if (handle != null) {
+                handle.setActiveSocket(sock);
+                if (handle.isCancelled()) {
+                    try { sock.close(); } catch (Throwable ignored) {}
+                    throw new IOException("cancelled");
+                }
+            }
+            return sock;
+        }
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+
+        @Override
+        public Socket createSocket() throws IOException {
+            return track(delegate.createSocket());
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return track(delegate.createSocket(s, host, port, autoClose));
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException, UnknownHostException {
+            return track(delegate.createSocket(host, port));
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort)
+                throws IOException, UnknownHostException {
+            return track(delegate.createSocket(host, port, localHost, localPort));
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return track(delegate.createSocket(host, port));
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort)
+                throws IOException {
+            return track(delegate.createSocket(address, port, localAddress, localPort));
+        }
+    }
+
+    private static final class TextFetchResult {
+        final String text;
+        final ErrorCode errorCode;
+
+        TextFetchResult(String text, ErrorCode errorCode) {
+            this.text = text;
+            this.errorCode = errorCode;
         }
     }
 
@@ -284,6 +390,7 @@ public final class OtaUpdateManager {
         File tmpFile = new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME + ".tmp");
         File finalApk = new File(otaDir, OtaApkFileProvider.OTA_APK_FILENAME);
         deleteQuietly(tmpFile);
+        deleteQuietly(finalApk);
         boolean promoted = false;
 
         try {
@@ -291,15 +398,18 @@ public final class OtaUpdateManager {
             if (progressListener != null) {
                 progressListener.onProgress(Phase.FETCHING_CHECKSUM, 0L, 0L);
             }
-            String sumsText = downloadSmallTextWithRedirects(
+            TextFetchResult sumsFetch = downloadSmallTextWithRedirects(
                     sha256SumsUrl, MAX_SHA256SUMS_BYTES, userAgent, validator, handle);
             if (handle != null && handle.isCancelled()) {
                 return OtaPipelineResult.fail(ErrorCode.CANCELLED, "");
             }
-            if (sumsText == null) {
+            if (sumsFetch.errorCode != null) {
+                return OtaPipelineResult.fail(sumsFetch.errorCode, "");
+            }
+            if (sumsFetch.text == null) {
                 return OtaPipelineResult.fail(ErrorCode.CHECKSUM_MISSING, "");
             }
-            String expectedSha256 = parseExpectedSha256(sumsText, apkName);
+            String expectedSha256 = parseExpectedSha256(sumsFetch.text, apkName);
             if (expectedSha256 == null) {
                 return OtaPipelineResult.fail(ErrorCode.CHECKSUM_MISSING, apkName);
             }
@@ -335,10 +445,14 @@ public final class OtaUpdateManager {
                 return OtaPipelineResult.fail(ErrorCode.CHECKSUM_MISMATCH, "");
             }
 
-            // Phase 4: Verify downloaded APK archive belongs to our package
+            // Phase 4: Verify downloaded APK archive belongs to our package and is not a downgrade
             if (pkgVerifier != null && !pkgVerifier.isExpectedPackage(tmpFile)) {
                 deleteQuietly(tmpFile);
                 return OtaPipelineResult.fail(ErrorCode.INVALID_PACKAGE, "");
+            }
+            if (handle != null && handle.isCancelled()) {
+                deleteQuietly(tmpFile);
+                return OtaPipelineResult.fail(ErrorCode.CANCELLED, "");
             }
 
             // Phase 5: Atomic promotion .tmp -> ftl-update.apk
@@ -368,6 +482,7 @@ public final class OtaUpdateManager {
                 deleteQuietly(tmpFile);
             }
             if (handle != null) {
+                handle.setActiveSocket(null);
                 handle.setActiveConnection(null);
             }
         }
@@ -393,6 +508,11 @@ public final class OtaUpdateManager {
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestProperty("User-Agent", userAgent);
             conn.setRequestProperty("Accept", "*/*");
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            if (handle != null && conn instanceof HttpsURLConnection) {
+                ((HttpsURLConnection) conn).setSSLSocketFactory(
+                        new TrackingSSLSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), handle));
+            }
             if (handle != null) {
                 handle.setActiveConnection(conn);
             }
@@ -402,6 +522,10 @@ public final class OtaUpdateManager {
                 code = conn.getResponseCode();
             } catch (IOException ioe) {
                 conn.disconnect();
+                if (handle != null) {
+                    handle.setActiveSocket(null);
+                    handle.setActiveConnection(null);
+                }
                 throw ioe;
             }
 
@@ -409,6 +533,7 @@ public final class OtaUpdateManager {
                 String location = conn.getHeaderField("Location");
                 conn.disconnect();
                 if (handle != null) {
+                    handle.setActiveSocket(null);
                     handle.setActiveConnection(null);
                 }
                 if (hop >= MAX_REDIRECTS) {
@@ -426,7 +551,7 @@ public final class OtaUpdateManager {
         throw new RedirectException("too many redirects");
     }
 
-    private static String downloadSmallTextWithRedirects(
+    private static TextFetchResult downloadSmallTextWithRedirects(
             String url,
             int maxBytes,
             String userAgent,
@@ -436,12 +561,16 @@ public final class OtaUpdateManager {
         HttpURLConnection conn = openValidatedConnection(url, userAgent, validator, handle);
         InputStream in = null;
         try {
-            if (conn.getResponseCode() != 200) {
-                return null;
+            int code = conn.getResponseCode();
+            if (code == 404) {
+                return new TextFetchResult(null, ErrorCode.CHECKSUM_MISSING);
+            }
+            if (code != 200) {
+                return new TextFetchResult(null, ErrorCode.NETWORK_ERROR);
             }
             long cl = conn.getContentLengthLong();
             if (cl > maxBytes) {
-                return null;
+                return new TextFetchResult(null, ErrorCode.FILE_TOO_LARGE);
             }
             in = conn.getInputStream();
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -450,21 +579,22 @@ public final class OtaUpdateManager {
             int n;
             while ((n = in.read(buf)) != -1) {
                 if (handle != null && handle.isCancelled()) {
-                    return null;
+                    return new TextFetchResult(null, ErrorCode.CANCELLED);
                 }
                 total += n;
                 if (total > maxBytes) {
-                    return null;
+                    return new TextFetchResult(null, ErrorCode.FILE_TOO_LARGE);
                 }
                 baos.write(buf, 0, n);
             }
-            return new String(baos.toByteArray(), "UTF-8");
+            return new TextFetchResult(new String(baos.toByteArray(), "UTF-8"), null);
         } finally {
             if (in != null) {
                 try { in.close(); } catch (Exception ignored) {}
             }
             conn.disconnect();
             if (handle != null) {
+                handle.setActiveSocket(null);
                 handle.setActiveConnection(null);
             }
         }
@@ -542,6 +672,7 @@ public final class OtaUpdateManager {
             }
             conn.disconnect();
             if (handle != null) {
+                handle.setActiveSocket(null);
                 handle.setActiveConnection(null);
             }
         }
@@ -592,6 +723,9 @@ public final class OtaUpdateManager {
         String[] lines = sumsText.split("\\r?\\n");
         for (String rawLine : lines) {
             if (rawLine == null) continue;
+            if (!rawLine.isEmpty() && rawLine.charAt(0) == '\uFEFF') {
+                rawLine = rawLine.substring(1);
+            }
             String line = rawLine.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
 
@@ -694,7 +828,12 @@ public final class OtaUpdateManager {
             PackageManager pm = ctx.getPackageManager();
             if (pm == null) return false;
             PackageInfo pi = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-            return pi != null && ctx.getPackageName().equals(pi.packageName);
+            if (pi == null || !ctx.getPackageName().equals(pi.packageName)) {
+                return false;
+            }
+            long currentCode = UpdateChecker.getCurrentVersionCode(ctx);
+            long archiveCode = getArchiveVersionCode(pi);
+            return archiveCode >= currentCode;
         } catch (Exception ignored) {
             return false;
         }
@@ -811,6 +950,28 @@ public final class OtaUpdateManager {
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    public static void cleanupStaleFilesAsync(Context ctx) {
+        if (ctx == null) return;
+        final Context appCtx = ctx.getApplicationContext();
+        DOWNLOAD_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                cleanupStaleFiles(appCtx != null ? appCtx : ctx);
+            }
+        });
+    }
+
+    public static void deleteAllOtaFilesAsync(Context ctx) {
+        if (ctx == null) return;
+        final Context appCtx = ctx.getApplicationContext();
+        DOWNLOAD_EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                deleteAllOtaFiles(appCtx != null ? appCtx : ctx);
+            }
+        });
     }
 
     public static void deleteAllOtaFiles(Context ctx) {

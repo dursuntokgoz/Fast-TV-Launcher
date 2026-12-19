@@ -1576,6 +1576,24 @@ assert "com.dursun.atvlauncher.ota.provider" in txt, "Missing OtaApkFileProvider
 print("STAGE 26A MANIFEST PERMISSION & OTA PROVIDER REGISTRATION OK")
 PYEOF
 
+# 26A2: Verify Android TV resolves our PackageInstaller & Unknown Sources/Settings fallback intents
+VIEW_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.VIEW -t application/vnd.android.package-archive 2>&1 || true)"
+INSTALL_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.INSTALL_PACKAGE 2>&1 || true)"
+UNKNOWN_SRC_RESOLVE="$(adb shell cmd package resolve-activity -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:com.dursun.atvlauncher 2>&1 || true)"
+SEC_SETTINGS_RESOLVE="$(adb shell cmd package resolve-activity -a android.settings.SECURITY_SETTINGS 2>&1 || true)"
+echo "STAGE 26A2 VIEW_APK: $(printf '%s' "$VIEW_APK_RESOLVE" | tr '\n' ' ' | head -c 160)"
+echo "STAGE 26A2 INSTALL_APK: $(printf '%s' "$INSTALL_APK_RESOLVE" | tr '\n' ' ' | head -c 160)"
+echo "STAGE 26A2 UNKNOWN_SRC: $(printf '%s' "$UNKNOWN_SRC_RESOLVE" | tr '\n' ' ' | head -c 160)"
+if ! printf '%s\n%s' "$VIEW_APK_RESOLVE" "$INSTALL_APK_RESOLVE" | grep -Eqi "packageinstaller|InstallStart"; then
+    echo "ASSERTION FAILED: Android TV did not resolve PackageInstaller intent!"
+    exit 1
+fi
+if ! printf '%s\n%s' "$UNKNOWN_SRC_RESOLVE" "$SEC_SETTINGS_RESOLVE" | grep -Eqi "settings|Activity"; then
+    echo "ASSERTION FAILED: Android TV did not resolve Unknown Sources / Security Settings fallback!"
+    exit 1
+fi
+echo "STAGE 26A2 PACKAGE INSTALLER & SETTINGS INTENT RESOLUTION OK"
+
 # 26B: Verify exported=false blocks direct third-party/shell reads of OtaApkFileProvider
 PROVIDER_OUT="$(adb shell content read --uri content://com.dursun.atvlauncher.ota.provider/apk/ftl-update.apk 2>&1 || true)"
 echo "STAGE 26B PROVIDER PROBE: $(printf '%s' "$PROVIDER_OUT" | head -c 220)"
@@ -1595,8 +1613,34 @@ assert_ui_contains /tmp/ui_stage26_ota_tr.xml "Güncellemeyi İndir ve Kur"
 assert_ui_contains /tmp/ui_stage26_ota_tr.xml "APK Paketi"
 assert_ui_contains /tmp/ui_stage26_ota_tr.xml "GitHub Sürüm Sayfasını Aç"
 assert_ui_contains /tmp/ui_stage26_ota_tr.xml "Tekrar Denetle"
+
+# 26C2: Click "Güncellemeyi İndir ve Kur" (Row 4) to exercise live showOtaDownloadDialog(),
+# TrackingSSLSocketFactory + Android Conscrypt TLS/SNI, error recovery UI, and BACK cleanup.
+for _ in 1 2 3 4; do
+    adb shell input keyevent 20
+    sleep 0.18
+done
+adb shell input keyevent 23
+OTA_MODAL_READY=0
+for _ in 1 2 3 4 5 6 7 8; do
+    sleep 1.0
+    dump_ui /tmp/ui_stage26_ota_modal.xml
+    if grep -Fq "Tekrar Dene" /tmp/ui_stage26_ota_modal.xml; then
+        OTA_MODAL_READY=1
+        break
+    fi
+done
+if [ "$OTA_MODAL_READY" -ne 1 ]; then
+    echo "ASSERTION FAILED: Live OTA download modal did not reach error/recovery state!"
+    cat /tmp/ui_stage26_ota_modal.xml
+    exit 1
+fi
+assert_ui_contains /tmp/ui_stage26_ota_modal.xml "Uygulama İçi Güncelleme (OTA)"
+assert_ui_contains /tmp/ui_stage26_ota_modal.xml "Tekrar Dene"
+assert_ui_contains /tmp/ui_stage26_ota_modal.xml "Kapat"
 adb shell input keyevent 4
-sleep 0.5
+sleep 0.6
+echo "STAGE 26C2 LIVE OTA DOWNLOAD MODAL + TLS + RECOVERY + BACK CLEANUP OK"
 
 # 26D: Complete EN & DE i18n verification (zero Turkish leaks in Appearance, System, Backup & OTA dialogs)
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
@@ -1664,6 +1708,20 @@ dump_ui /tmp/ui_stage26_sys_de.xml
 assert_ui_contains /tmp/ui_stage26_sys_de.xml "Deutsch"
 assert_ui_contains /tmp/ui_stage26_sys_de.xml "Frei:"
 assert_ui_not_contains /tmp/ui_stage26_sys_de.xml "Boş:"
+
+# Verify German PIN dialog renders localized Delete/Cancel keys cleanly (Row 9 Language -> UP 3 -> Row 6 PIN Lock)
+for _ in 1 2 3; do
+    adb shell input keyevent 19
+    sleep 0.16
+done
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage26_pin_de.xml
+assert_ui_contains /tmp/ui_stage26_pin_de.xml "4-stellige PIN festlegen"
+assert_ui_contains /tmp/ui_stage26_pin_de.xml "Lösch"
+assert_ui_contains /tmp/ui_stage26_pin_de.xml "Abbrechen"
+adb shell input keyevent 4
+sleep 0.4
 
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_appearance true
 sleep 1.0
