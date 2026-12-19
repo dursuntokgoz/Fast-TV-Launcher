@@ -1577,8 +1577,8 @@ print("STAGE 26A MANIFEST PERMISSION & OTA PROVIDER REGISTRATION OK")
 PYEOF
 
 # 26A2: Verify Android TV resolves our PackageInstaller & Unknown Sources/Settings fallback intents
-VIEW_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.VIEW -t application/vnd.android.package-archive 2>&1 || true)"
-INSTALL_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.INSTALL_PACKAGE 2>&1 || true)"
+VIEW_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.VIEW -d content://com.dursun.atvlauncher.ota.provider/apk/ftl-update.apk -t application/vnd.android.package-archive 2>&1 || true)"
+INSTALL_APK_RESOLVE="$(adb shell cmd package resolve-activity -a android.intent.action.INSTALL_PACKAGE -d content://com.dursun.atvlauncher.ota.provider/apk/ftl-update.apk 2>&1 || true)"
 UNKNOWN_SRC_RESOLVE="$(adb shell cmd package resolve-activity -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:com.dursun.atvlauncher 2>&1 || true)"
 SEC_SETTINGS_RESOLVE="$(adb shell cmd package resolve-activity -a android.settings.SECURITY_SETTINGS 2>&1 || true)"
 echo "STAGE 26A2 VIEW_APK: $(printf '%s' "$VIEW_APK_RESOLVE" | tr '\n' ' ' | head -c 160)"
