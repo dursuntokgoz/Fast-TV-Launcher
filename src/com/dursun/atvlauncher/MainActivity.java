@@ -1229,7 +1229,7 @@ public class MainActivity extends Activity implements
     private void buildUi() {
         float density = getResources().getDisplayMetrics().density;
         int padH = Math.round(44 * density);
-        int padTop = Math.round(16 * density);
+        int padTop = Math.round(14 * density);
 
         rootFrame = new FrameLayout(this);
         rootFrame.setLayoutParams(new ViewGroup.LayoutParams(
@@ -1296,7 +1296,7 @@ public class MainActivity extends Activity implements
         ImageView brandMark = new ImageView(this);
         int markSz = Math.round(26 * density);
         LinearLayout.LayoutParams bmp = new LinearLayout.LayoutParams(markSz, markSz);
-        bmp.rightMargin = Math.round(14 * density);
+        bmp.rightMargin = Math.round(12 * density);
         brandMark.setLayoutParams(bmp);
         brandMark.setImageResource(R.drawable.ic_launcher_mark);
         brandMark.setFocusable(false);
@@ -1306,6 +1306,23 @@ public class MainActivity extends Activity implements
         leftTopCluster.addView(brandMark);
 
         topCapsuleLabels.clear();
+
+        LinearLayout leftActionRail = new LinearLayout(this);
+        leftActionRail.setOrientation(LinearLayout.HORIZONTAL);
+        leftActionRail.setGravity(Gravity.CENTER_VERTICAL);
+        leftActionRail.setClipChildren(false);
+        leftActionRail.setClipToPadding(false);
+        leftActionRail.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        leftActionRail.setPadding(
+                Math.round(3 * density), Math.round(2 * density),
+                Math.round(3 * density), Math.round(2 * density));
+        GradientDrawable railBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x28070B12, 0x3805080F});
+        railBg.setCornerRadius(Math.round(16 * density));
+        railBg.setStroke(Math.max(1, Math.round(0.85f * density)), 0x16FFFFFF);
+        leftActionRail.setBackground(railBg);
 
         ImageView[] toggleIconHolder = new ImageView[1];
         TextView[] toggleLabelHolder = new TextView[1];
@@ -1320,26 +1337,26 @@ public class MainActivity extends Activity implements
                 setStage(!isAllAppsOpen, true);
             }
         });
-        leftTopCluster.addView(appsToggleBtn);
+        leftActionRail.addView(appsToggleBtn);
 
         TextView[] micLabelHolder = new TextView[1];
         View micBtn = createBorderlessActionButton(
                 R.drawable.ic_mic, L10n.t(uiPrefs, "assistant"), density, null, micLabelHolder);
         micBtnLabel = micLabelHolder[0];
-        ((LinearLayout.LayoutParams) micBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        ((LinearLayout.LayoutParams) micBtn.getLayoutParams()).leftMargin = Math.round(2 * density);
         micBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 AssistantHelper.launchAssistant(MainActivity.this);
             }
         });
-        leftTopCluster.addView(micBtn);
+        leftActionRail.addView(micBtn);
 
         TextView[] hdmiLabelHolder = new TextView[1];
         hdmiBtn = createBorderlessActionButton(
                 R.drawable.ic_hdmi, L10n.t(uiPrefs, "inputs"), density, null, hdmiLabelHolder);
         hdmiBtnLabel = hdmiLabelHolder[0];
-        ((LinearLayout.LayoutParams) hdmiBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        ((LinearLayout.LayoutParams) hdmiBtn.getLayoutParams()).leftMargin = Math.round(2 * density);
         hdmiBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1348,13 +1365,13 @@ public class MainActivity extends Activity implements
             }
         });
         hdmiBtn.setVisibility(TvInputHelper.hasPassthroughInputs(this) ? View.VISIBLE : View.GONE);
-        leftTopCluster.addView(hdmiBtn);
+        leftActionRail.addView(hdmiBtn);
 
         TextView[] settingsLabelHolder = new TextView[1];
         View settingsBtn = createBorderlessActionButton(
                 R.drawable.ic_settings, L10n.t(uiPrefs, "customize"), density, null, settingsLabelHolder);
         settingsBtnLabel = settingsLabelHolder[0];
-        ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        ((LinearLayout.LayoutParams) settingsBtn.getLayoutParams()).leftMargin = Math.round(2 * density);
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1368,49 +1385,56 @@ public class MainActivity extends Activity implements
                 }
             }
         });
-        leftTopCluster.addView(settingsBtn);
+        leftActionRail.addView(settingsBtn);
 
+        leftTopCluster.addView(leftActionRail);
         topBar.addView(leftTopCluster);
 
         // Center Live Move Mode HUD pill
         FrameLayout centerBannerSlot = new FrameLayout(this);
         centerBannerSlot.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        centerBannerSlot.setClipChildren(false);
+        centerBannerSlot.setClipToPadding(false);
         moveModeBanner = new LinearLayout(this);
         moveModeBanner.setOrientation(LinearLayout.HORIZONTAL);
         moveModeBanner.setGravity(Gravity.CENTER_VERTICAL);
         moveModeBanner.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         moveModeBanner.setPadding(
-                Math.round(14 * density), Math.round(6 * density),
-                Math.round(16 * density), Math.round(6 * density));
-        moveModeBanner.setElevation(Math.round(10 * density));
-        GradientDrawable hudBg = new GradientDrawable();
-        hudBg.setColor(0xE811151F);
-        hudBg.setCornerRadius(Math.round(20 * density));
-        hudBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+                Math.round(13 * density), Math.round(5.5f * density),
+                Math.round(15 * density), Math.round(5.5f * density));
+        moveModeBanner.setElevation(Math.round(6 * density));
+        GradientDrawable hudBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xE80C1018, 0xF0080B11});
+        hudBg.setCornerRadius(Math.round(16 * density));
+        hudBg.setStroke(Math.max(1, Math.round(0.9f * density)), 0x28FFFFFF);
         moveModeBanner.setBackground(hudBg);
         moveModeBanner.setVisibility(View.GONE);
 
         moveDotIndicator = new View(this);
-        int dotSize = Math.round(7 * density);
+        int dotSize = Math.round(6 * density);
         LinearLayout.LayoutParams mdp = new LinearLayout.LayoutParams(dotSize, dotSize);
-        mdp.rightMargin = Math.round(9 * density);
+        mdp.rightMargin = Math.round(8.5f * density);
         moveDotIndicator.setLayoutParams(mdp);
         updateMoveDotColor();
         moveModeBanner.addView(moveDotIndicator);
 
         moveHudTextView = new TextView(this);
-        moveHudTextView.setText(L10n.t(uiPrefs, "move_hud"));
-        moveHudTextView.setTextColor(0xFFF4F7FB);
-        moveHudTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
+        moveHudTextView.setTextColor(0xD4CBD5E1);
+        moveHudTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
         moveHudTextView.setTypeface(UiFonts.MEDIUM);
+        moveHudTextView.setLetterSpacing(0.015f);
+        moveHudTextView.setIncludeFontPadding(false);
+        moveHudTextView.setSingleLine(true);
+        applyMoveHudText();
         moveModeBanner.addView(moveHudTextView);
 
         centerBannerSlot.addView(moveModeBanner);
         topBar.addView(centerBannerSlot);
 
-        // Right borderless status cluster: [USB] [BT] [Wi-Fi] | 13:06  PERŞEMBE / 10 ARALIK 2026
+        // Right whisper-glass status & clock capsule: [USB] [BT] [Wi-Fi] | 13:06  PERŞEMBE / 10 ARALIK 2026
         LinearLayout rightInfo = new LinearLayout(this);
         rightInfo.setOrientation(LinearLayout.HORIZONTAL);
         rightInfo.setGravity(Gravity.CENTER_VERTICAL);
@@ -1418,41 +1442,51 @@ public class MainActivity extends Activity implements
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.rightMargin = Math.round(6 * density);
         rightInfo.setLayoutParams(rlp);
+        rightInfo.setMinimumHeight(Math.round(32 * density));
+        rightInfo.setPadding(
+                Math.round(12 * density), Math.round(4.5f * density),
+                Math.round(13 * density), Math.round(4.5f * density));
+        GradientDrawable rightCapsuleBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x28070B12, 0x3A05080F});
+        rightCapsuleBg.setCornerRadius(Math.round(16 * density));
+        rightCapsuleBg.setStroke(Math.max(1, Math.round(0.85f * density)), 0x16FFFFFF);
+        rightInfo.setBackground(rightCapsuleBg);
 
-        int hwIconSize = Math.round(16 * density);
+        int hwIconSize = Math.round(15.5f * density);
         usbIconView = new ImageView(this);
         LinearLayout.LayoutParams usbp = new LinearLayout.LayoutParams(hwIconSize, hwIconSize);
-        usbp.rightMargin = Math.round(9 * density);
+        usbp.rightMargin = Math.round(8 * density);
         usbIconView.setLayoutParams(usbp);
         usbIconView.setImageResource(R.drawable.ic_usb);
-        usbIconView.setColorFilter(0xE0FFFFFF);
-        usbIconView.setAlpha(0.85f);
+        usbIconView.setColorFilter(0xEEF1F5F9);
+        usbIconView.setAlpha(0.94f);
         usbIconView.setVisibility(View.GONE);
         rightInfo.addView(usbIconView);
 
         btIconView = new ImageView(this);
         LinearLayout.LayoutParams btp = new LinearLayout.LayoutParams(hwIconSize, hwIconSize);
-        btp.rightMargin = Math.round(9 * density);
+        btp.rightMargin = Math.round(8 * density);
         btIconView.setLayoutParams(btp);
         btIconView.setImageResource(R.drawable.ic_bluetooth);
-        btIconView.setColorFilter(0xE0FFFFFF);
-        btIconView.setAlpha(0.85f);
+        btIconView.setColorFilter(0xEEF1F5F9);
+        btIconView.setAlpha(0.94f);
         btIconView.setVisibility(View.GONE);
         rightInfo.addView(btIconView);
 
         netIconView = new ImageView(this);
-        int netSize = Math.round(17 * density);
+        int netSize = Math.round(16 * density);
         netIconView.setLayoutParams(new LinearLayout.LayoutParams(netSize, netSize));
-        netIconView.setAlpha(0.85f);
+        netIconView.setAlpha(0.94f);
         rightInfo.addView(netIconView);
 
         topRightDivider = new View(this);
         LinearLayout.LayoutParams divP = new LinearLayout.LayoutParams(
-                Math.max(1, Math.round(1 * density)), Math.round(18 * density));
-        divP.leftMargin = Math.round(11 * density);
-        divP.rightMargin = Math.round(11 * density);
+                Math.max(1, Math.round(0.9f * density)), Math.round(15 * density));
+        divP.leftMargin = Math.round(10 * density);
+        divP.rightMargin = Math.round(10 * density);
         topRightDivider.setLayoutParams(divP);
-        topRightDivider.setBackgroundColor(0x45FFFFFF);
+        topRightDivider.setBackgroundColor(0x26FFFFFF);
         rightInfo.addView(topRightDivider);
 
         compactClockBox = new LinearLayout(this);
@@ -1468,12 +1502,12 @@ public class MainActivity extends Activity implements
         String topClockFmt = uiPrefs.getClockFormatPattern();
         compactTimeClock.setFormat12Hour(topClockFmt);
         compactTimeClock.setFormat24Hour(topClockFmt);
-        compactTimeClock.setTextColor(0xF0FFFFFF);
+        compactTimeClock.setTextColor(0xF8F8FAFC);
         compactTimeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(19f, 1.14f));
         compactTimeClock.setTypeface(UiFonts.LIGHT);
         compactTimeClock.setFontFeatureSettings("tnum");
         compactTimeClock.setIncludeFontPadding(false);
-        compactTimeClock.setShadowLayer(6f, 0f, 1.5f, 0x70000000);
+        compactTimeClock.setShadowLayer(4f, 0f, 1f, 0x80000000);
         compactClockBox.addView(compactTimeClock);
 
         LinearLayout stackedDateCol = new LinearLayout(this);
@@ -1486,22 +1520,24 @@ public class MainActivity extends Activity implements
 
         compactWeekdayTv = new TextView(this);
         compactWeekdayTv.setText(WeatherWidgetHelper.formatTopBarWeekday(uiPrefs));
-        compactWeekdayTv.setTextColor(0xDCFFFFFF);
+        compactWeekdayTv.setTextColor(0xEBEEF2F7);
         compactWeekdayTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
         compactWeekdayTv.setTypeface(UiFonts.MEDIUM);
         compactWeekdayTv.setLetterSpacing(0.06f);
         compactWeekdayTv.setIncludeFontPadding(false);
-        compactWeekdayTv.setShadowLayer(4f, 0f, 1f, 0x70000000);
+        compactWeekdayTv.setSingleLine(true);
+        compactWeekdayTv.setShadowLayer(3f, 0f, 1f, 0x80000000);
         stackedDateCol.addView(compactWeekdayTv);
 
         compactDateTv = new TextView(this);
         compactDateTv.setText(WeatherWidgetHelper.formatTopBarDateLine(uiPrefs));
-        compactDateTv.setTextColor(0xB8FFFFFF);
+        compactDateTv.setTextColor(0xD0DAE3F0);
         compactDateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
         compactDateTv.setLetterSpacing(0.04f);
         compactDateTv.setFontFeatureSettings("tnum");
         compactDateTv.setIncludeFontPadding(false);
-        compactDateTv.setShadowLayer(4f, 0f, 1f, 0x70000000);
+        compactDateTv.setSingleLine(true);
+        compactDateTv.setShadowLayer(3f, 0f, 1f, 0x80000000);
         LinearLayout.LayoutParams dtp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dtp2.topMargin = Math.round(1.5f * density);
@@ -1892,9 +1928,9 @@ public class MainActivity extends Activity implements
             ImageView[] iconOut,
             TextView[] labelOut) {
 
-        int minWidth = Math.round(34 * density);
-        int height = Math.round(30 * density);
-        int iconSize = Math.round(17 * density);
+        int minWidth = Math.round(32 * density);
+        int height = Math.round(28 * density);
+        int iconSize = Math.round(16 * density);
 
         final LinearLayout btn = new LinearLayout(this);
         btn.setOrientation(LinearLayout.HORIZONTAL);
@@ -1902,21 +1938,22 @@ public class MainActivity extends Activity implements
         btn.setMinimumWidth(minWidth);
         btn.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, height));
-        btn.setPadding(Math.round(9 * density), 0, Math.round(9 * density), 0);
+        btn.setPadding(Math.round(9.5f * density), 0, Math.round(9.5f * density), 0);
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(false);
         btn.setClickable(true);
         btn.setDefaultFocusHighlightEnabled(false);
 
-        final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setColor(0xF2FFFFFF);
-        focusBg.setCornerRadius(Math.round(15 * density));
-        btn.setBackgroundColor(Color.TRANSPARENT);
+        final GradientDrawable focusBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xCC162033, 0xE20B101B});
+        focusBg.setCornerRadius(Math.round(14 * density));
+        btn.setBackground(null);
 
         final ImageView icon = new ImageView(this);
         icon.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
         icon.setImageResource(drawableRes);
-        icon.setColorFilter(0xD8FFFFFF);
+        icon.setColorFilter(0xE8F1F5F9);
         btn.addView(icon);
 
         final TextView lbl = new TextView(this);
@@ -1925,9 +1962,12 @@ public class MainActivity extends Activity implements
         lp.leftMargin = Math.round(6 * density);
         lbl.setLayoutParams(lp);
         lbl.setText(labelText);
-        lbl.setTextColor(0xFF0B0E14);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.14f));
+        lbl.setTextColor(0xFFF8FAFC);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
         lbl.setTypeface(UiFonts.MEDIUM);
+        lbl.setLetterSpacing(0.01f);
+        lbl.setSingleLine(true);
+        lbl.setIncludeFontPadding(false);
         lbl.setVisibility(View.GONE);
         btn.addView(lbl);
         topCapsuleLabels.add(lbl);
@@ -1939,17 +1979,22 @@ public class MainActivity extends Activity implements
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 if (hasFocus) {
+                    int accent = uiPrefs.getAccentColor();
+                    int rimColor = (accent == Color.WHITE)
+                            ? 0xD8F8FAFC
+                            : ((accent & 0x00FFFFFF) | 0xE6000000);
+                    focusBg.setStroke(Math.max(1, Math.round(1.25f * density)), rimColor);
                     btn.setBackground(focusBg);
                     lbl.setVisibility(View.VISIBLE);
                 } else {
-                    btn.setBackgroundColor(Color.TRANSPARENT);
+                    btn.setBackground(null);
                     lbl.setVisibility(View.GONE);
                 }
-                icon.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xD8FFFFFF);
+                icon.setColorFilter(hasFocus ? 0xFFFFFFFF : 0xE8F1F5F9);
                 v.animate()
-                        .scaleX(hasFocus ? 1.06f : 1f)
-                        .scaleY(hasFocus ? 1.06f : 1f)
-                        .setDuration(130)
+                        .scaleX(hasFocus ? 1.03f : 1f)
+                        .scaleY(hasFocus ? 1.03f : 1f)
+                        .setDuration(140)
                         .setInterpolator(STAGE_INTERPOLATOR)
                         .start();
             }
@@ -1960,7 +2005,7 @@ public class MainActivity extends Activity implements
 
     private void updateTopBarTypography() {
         for (TextView lbl : topCapsuleLabels) {
-            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.14f));
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
         }
         if (compactTimeClock != null) {
             compactTimeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(19f, 1.14f));
@@ -1972,7 +2017,7 @@ public class MainActivity extends Activity implements
             compactDateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
         }
         if (moveHudTextView != null) {
-            moveHudTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.15f));
+            moveHudTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
         }
         if (allAppsTitleTv != null) {
             allAppsTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(15f));
@@ -1982,10 +2027,37 @@ public class MainActivity extends Activity implements
         }
     }
 
+    private void applyMoveHudText() {
+        if (moveHudTextView == null) return;
+        String raw = L10n.t(uiPrefs, "move_hud");
+        String sep = "  ·  ";
+        SpannableString ss = new SpannableString(raw);
+        int firstSep = raw.indexOf(sep);
+        if (firstSep < 0) {
+            ss.setSpan(new ForegroundColorSpan(0xFFF1F5F9), 0, raw.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else {
+            ss.setSpan(new ForegroundColorSpan(0xFFF1F5F9), 0, firstSep, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int pos = firstSep;
+            while (pos < raw.length()) {
+                int nextSep = raw.indexOf(sep, pos);
+                if (nextSep == pos) {
+                    ss.setSpan(new ForegroundColorSpan(0xFF64748B), pos, pos + sep.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    pos += sep.length();
+                } else {
+                    int end = (nextSep >= 0) ? nextSep : raw.length();
+                    ss.setSpan(new ForegroundColorSpan(0xD4CBD5E1), pos, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    pos = end;
+                }
+            }
+        }
+        moveHudTextView.setText(ss);
+    }
+
     private void updateMoveDotColor() {
         if (moveDotIndicator == null) return;
         int accent = uiPrefs.getAccentColor();
-        int dotColor = (accent == Color.WHITE) ? PremiumTileView.MOVE_RING_DEFAULT : accent;
+        int base = (accent == Color.WHITE) ? 0xFF93C5FD : accent;
+        int dotColor = (base & 0x00FFFFFF) | 0xCC000000;
         GradientDrawable dg = new GradientDrawable();
         dg.setShape(GradientDrawable.OVAL);
         dg.setColor(dotColor);
@@ -2123,11 +2195,11 @@ public class MainActivity extends Activity implements
                 if (caps != null) {
                     if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
                         netIconView.setImageResource(R.drawable.ic_ethernet);
-                        netIconView.setColorFilter(0xE0FFFFFF);
+                        netIconView.setColorFilter(0xEEF1F5F9);
                         return;
                     } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
                         netIconView.setImageResource(R.drawable.ic_wifi);
-                        netIconView.setColorFilter(0xE0FFFFFF);
+                        netIconView.setColorFilter(0xEEF1F5F9);
                         return;
                     }
                 }
@@ -2406,13 +2478,7 @@ public class MainActivity extends Activity implements
             extraEstPx += Math.round((dualCards ? 126f : (98f * Math.min(1.12f, fontScale))) * density);
         }
         if (uiPrefs.isMediaBarEnabled() && MediaControlBarHelper.isMediaPlaying(this)) {
-            View mediaPill = MediaControlBarHelper.buildMediaPill(this, uiPrefs, density);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            mp.leftMargin = Math.round(7 * density);
-            mp.bottomMargin = Math.round(8 * density);
-            mediaPill.setLayoutParams(mp);
-            widgetAreaContainer.addView(mediaPill);
+            extraEstPx += Math.round(46 * density);
         }
 
         if (repository.isSysInfoWidgetEnabled()) {
@@ -3556,7 +3622,7 @@ public class MainActivity extends Activity implements
         if (micBtnLabel != null) micBtnLabel.setText(L10n.t(uiPrefs, "assistant"));
         if (hdmiBtnLabel != null) hdmiBtnLabel.setText(L10n.t(uiPrefs, "inputs"));
         if (settingsBtnLabel != null) settingsBtnLabel.setText(L10n.t(uiPrefs, "customize"));
-        if (moveHudTextView != null) moveHudTextView.setText(L10n.t(uiPrefs, "move_hud"));
+        applyMoveHudText();
         if (allAppsSearchInput != null) allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
         if (hiddenModeBadgeTv != null) hiddenModeBadgeTv.setText(L10n.t(uiPrefs, "hidden_on"));
         if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());

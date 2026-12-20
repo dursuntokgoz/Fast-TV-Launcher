@@ -10,6 +10,9 @@ import android.media.tv.TvContract;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.StatFs;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -188,15 +191,18 @@ public final class TvChannelWidgetHelper {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = Math.round(7 * density);
-        lp.bottomMargin = Math.round(10 * density);
+        lp.leftMargin = Math.round(6 * density);
+        lp.bottomMargin = Math.round(8 * density);
         pill.setLayoutParams(lp);
-        pill.setPadding(Math.round(14 * density), Math.round(7 * density), Math.round(14 * density), Math.round(7 * density));
+        pill.setPadding(
+                Math.round(13 * density), Math.round(5.5f * density),
+                Math.round(13 * density), Math.round(5.5f * density));
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x18FFFFFF);
-        bg.setCornerRadius(Math.round(10 * density));
-        bg.setStroke(Math.max(1, Math.round(1 * density)), 0x1EFFFFFF);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x44070B12, 0x5405080F});
+        bg.setCornerRadius(Math.round(14 * density));
+        bg.setStroke(Math.max(1, Math.round(0.9f * density)), 0x1EFFFFFF);
         pill.setBackground(bg);
 
         UiPreferences prefs = new UiPreferences(ctx);
@@ -206,11 +212,27 @@ public final class TvChannelWidgetHelper {
                 ? String.format(loc, "%.1f GB", freeStorageMb / 1024f) + freeSuffix
                 : freeStorageMb + " MB" + freeSuffix;
 
+        String ramPart = L10n.t(prefs, "sys_ram_label") + ": " + availMb + " / " + totalMb + " MB";
+        String storagePart = L10n.t(prefs, "sys_storage_label") + ": " + storageStr;
+        String sep = "  ·  ";
+        String fullText = ramPart + sep + storagePart;
+        SpannableString ss = new SpannableString(fullText);
+        int sepStart = ramPart.length();
+        int sepEnd = sepStart + sep.length();
+        ss.setSpan(new ForegroundColorSpan(0xDCE2E8F0), 0, sepStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(0xFF94A3B8), sepStart, sepEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new ForegroundColorSpan(0xDCE2E8F0), sepEnd, fullText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
         TextView tv = new TextView(ctx);
-        tv.setText(L10n.t(prefs, "sys_ram_label") + ": " + availMb + " / " + totalMb + " MB   •   "
-                + L10n.t(prefs, "sys_storage_label") + ": " + storageStr);
-        tv.setTextColor(0xFFA1A1AA);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setText(ss);
+        tv.setTextColor(0xDCE2E8F0);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.spClamped(11.5f, 1.12f));
+        tv.setTypeface(UiFonts.MEDIUM);
+        tv.setFontFeatureSettings("tnum");
+        tv.setLetterSpacing(0.015f);
+        tv.setIncludeFontPadding(false);
+        tv.setSingleLine(true);
+        tv.setShadowLayer(3f, 0f, 1f, 0x70000000);
         pill.addView(tv);
 
         return pill;
