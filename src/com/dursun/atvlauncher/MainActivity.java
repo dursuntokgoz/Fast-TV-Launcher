@@ -22,6 +22,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
@@ -4383,29 +4384,70 @@ public class MainActivity extends Activity implements
 
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(Math.round(24 * density), Math.round(20 * density),
-                Math.round(24 * density), Math.round(20 * density));
+        container.setPadding(Math.round(26 * density), Math.round(22 * density),
+                Math.round(26 * density), Math.round(22 * density));
+        final int strokePx = Math.max(1, Math.round(1f * density));
         GradientDrawable panelBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF7161F30, 0xF80B101A});
-        panelBg.setCornerRadius(Math.round(22 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x34FFFFFF);
+                new int[]{0xFA141820, 0xFC0B0E14});
+        panelBg.setCornerRadius(Math.round(20 * density));
+        panelBg.setStroke(strokePx, 0x22FFFFFF);
         container.setBackground(panelBg);
 
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setFocusable(false);
+        headerRow.setClickable(false);
+        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hrp.leftMargin = Math.round(6 * density);
+        hrp.rightMargin = Math.round(6 * density);
+        headerRow.setLayoutParams(hrp);
+
         TextView titleTv = new TextView(this);
-        titleTv.setText(folderName + "  ·  " + items.size() + " " + L10n.t(uiPrefs, "apps_count_unit"));
+        titleTv.setText(folderName);
         titleTv.setTextColor(0xFFF8FAFC);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(18f, 1.15f));
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(19f, 1.15f));
         titleTv.setTypeface(UiFonts.MEDIUM);
-        container.addView(titleTv);
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setFocusable(false);
+        titleTv.setClickable(false);
+        titleTv.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        headerRow.addView(titleTv);
+
+        TextView countBadgeTv = new TextView(this);
+        countBadgeTv.setText(items.size() + " " + L10n.t(uiPrefs, "apps_count_unit"));
+        countBadgeTv.setTextColor(0xFF94A3B8);
+        countBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12f, 1.12f));
+        countBadgeTv.setTypeface(UiFonts.MEDIUM);
+        countBadgeTv.setFocusable(false);
+        countBadgeTv.setClickable(false);
+        countBadgeTv.setPadding(Math.round(10 * density), Math.round(4 * density),
+                Math.round(10 * density), Math.round(4 * density));
+        GradientDrawable countBadgeBg = new GradientDrawable();
+        countBadgeBg.setColor(0x14FFFFFF);
+        countBadgeBg.setCornerRadius(Math.round(8 * density));
+        countBadgeBg.setStroke(strokePx, 0x1CFFFFFF);
+        countBadgeTv.setBackground(countBadgeBg);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbp.leftMargin = Math.round(10 * density);
+        countBadgeTv.setLayoutParams(cbp);
+        headerRow.addView(countBadgeTv);
+        container.addView(headerRow);
 
         View divider = new View(this);
         LinearLayout.LayoutParams dvp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(1 * density)));
-        dvp.topMargin = Math.round(12 * density);
-        dvp.bottomMargin = Math.round(14 * density);
+                ViewGroup.LayoutParams.MATCH_PARENT, strokePx);
+        dvp.leftMargin = Math.round(6 * density);
+        dvp.rightMargin = Math.round(6 * density);
+        dvp.topMargin = Math.round(14 * density);
+        dvp.bottomMargin = Math.round(16 * density);
         divider.setLayoutParams(dvp);
-        divider.setBackgroundColor(0x22FFFFFF);
+        divider.setBackgroundColor(0x14FFFFFF);
         container.addView(divider);
 
         ScrollView scroll = new ScrollView(this);
@@ -4466,7 +4508,9 @@ public class MainActivity extends Activity implements
         actionRow.setGravity(Gravity.END);
         LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        arp.topMargin = Math.round(16 * density);
+        arp.topMargin = Math.round(18 * density);
+        arp.leftMargin = Math.round(6 * density);
+        arp.rightMargin = Math.round(6 * density);
         actionRow.setLayoutParams(arp);
 
         View manageBtn = createDialogPillButton(L10n.t(uiPrefs, "folder_manage_apps"), density, new Runnable() {
@@ -4478,7 +4522,7 @@ public class MainActivity extends Activity implements
         });
         actionRow.addView(manageBtn);
 
-        View deleteBtn = createDialogPillButton(L10n.t(uiPrefs, "folder_delete"), density, new Runnable() {
+        View deleteBtn = createDialogPillButton(L10n.t(uiPrefs, "folder_delete"), density, true, new Runnable() {
             @Override
             public void run() {
                 dialog.dismiss();
@@ -4499,7 +4543,7 @@ public class MainActivity extends Activity implements
             lp.width = Math.round(640 * density);
             lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.CENTER;
-            lp.dimAmount = 0.72f;
+            lp.dimAmount = 0.76f;
             win.setAttributes(lp);
             win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -4512,13 +4556,22 @@ public class MainActivity extends Activity implements
     }
 
     private View createDialogPillButton(String text, final float density, final Runnable onClick) {
+        return createDialogPillButton(text, density, false, onClick);
+    }
+
+    private View createDialogPillButton(String text, final float density, final boolean destructive, final Runnable onClick) {
+        final int normalTextColor = destructive ? 0xFFFCA5A5 : 0xFFE2E8F0;
+        final int focusTextColor = destructive ? 0xFFFFFFFF : 0xFF0B0E14;
+        final int strokePx = Math.max(1, Math.round(1f * density));
+
         final TextView btn = new TextView(this);
         btn.setText(text);
-        btn.setTextColor(0xFFEAF0FA);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextColor(normalTextColor);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13f, 1.14f));
         btn.setTypeface(UiFonts.MEDIUM);
-        btn.setPadding(Math.round(16 * density), Math.round(9 * density),
-                Math.round(16 * density), Math.round(9 * density));
+        btn.setPadding(Math.round(18 * density), Math.round(9.5f * density),
+                Math.round(18 * density), Math.round(9.5f * density));
         btn.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         btn.setFocusable(true);
@@ -4527,24 +4580,21 @@ public class MainActivity extends Activity implements
         btn.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setColor(0x1EFFFFFF);
-        normalBg.setCornerRadius(Math.round(12 * density));
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x30FFFFFF);
+        normalBg.setColor(destructive ? 0x18EF4444 : 0x16FFFFFF);
+        normalBg.setCornerRadius(Math.round(10 * density));
+        normalBg.setStroke(strokePx, destructive ? 0x30F87171 : 0x24FFFFFF);
 
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setColor(0xFFF8FAFC);
-        focusBg.setCornerRadius(Math.round(12 * density));
-        focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+        focusBg.setColor(destructive ? 0xFFDC2626 : 0xFFF8FAFC);
+        focusBg.setCornerRadius(Math.round(10 * density));
+        focusBg.setStroke(strokePx, destructive ? 0x66FECACA : 0xFFFFFFFF);
 
         btn.setBackground(normalBg);
         btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                if (hasFocus) {
-                    focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
-                }
                 btn.setBackground(hasFocus ? focusBg : normalBg);
-                btn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+                btn.setTextColor(hasFocus ? focusTextColor : normalTextColor);
             }
         });
         btn.setOnClickListener(new View.OnClickListener() {
@@ -4613,36 +4663,39 @@ public class MainActivity extends Activity implements
         webStudioDialog = dialog;
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
 
+        final int strokePx = Math.max(1, Math.round(1f * density));
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(Math.round(30 * density), Math.round(24 * density),
-                Math.round(30 * density), Math.round(24 * density));
+        box.setPadding(Math.round(32 * density), Math.round(26 * density),
+                Math.round(32 * density), Math.round(26 * density));
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF7161F30, 0xF80B101A});
-        bg.setCornerRadius(Math.round(22 * density));
-        bg.setStroke(Math.max(1, Math.round(1.4f * density)), 0x38FFFFFF);
+                new int[]{0xFA141820, 0xFC0A0D12});
+        bg.setCornerRadius(Math.round(20 * density));
+        bg.setStroke(strokePx, 0x22FFFFFF);
         box.setBackground(bg);
 
         TextView lanBadgeTv = new TextView(this);
         lanBadgeTv.setText(L10n.t(uiPrefs, "web_studio_lan_badge") + "  ·  :" + companionWebServer.getBoundPort());
-        lanBadgeTv.setTextColor(0xFF34D399);
-        lanBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        lanBadgeTv.setTextColor(0xFF74C69D);
+        lanBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         lanBadgeTv.setTypeface(UiFonts.MEDIUM);
+        lanBadgeTv.setGravity(Gravity.CENTER);
         lanBadgeTv.setPadding(
-                Math.round(12 * density), Math.round(4 * density),
-                Math.round(12 * density), Math.round(4 * density));
+                Math.round(11 * density), Math.round(4 * density),
+                Math.round(11 * density), Math.round(4 * density));
         GradientDrawable lanBadgeBg = new GradientDrawable();
-        lanBadgeBg.setColor(0x2210B981);
-        lanBadgeBg.setCornerRadius(Math.round(12 * density));
-        lanBadgeBg.setStroke(Math.max(1, Math.round(1 * density)), 0x5510B981);
+        lanBadgeBg.setColor(0x14FFFFFF);
+        lanBadgeBg.setCornerRadius(Math.round(14 * density));
+        lanBadgeBg.setStroke(strokePx, 0x20FFFFFF);
         lanBadgeTv.setBackground(lanBadgeBg);
         lanBadgeTv.setFocusable(false);
         lanBadgeTv.setClickable(false);
         LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lbp.bottomMargin = Math.round(10 * density);
+        lbp.bottomMargin = Math.round(14 * density);
         lanBadgeTv.setLayoutParams(lbp);
         box.addView(lanBadgeTv);
 
@@ -4651,49 +4704,62 @@ public class MainActivity extends Activity implements
         titleTv.setTextColor(0xFFF8FAFC);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
         titleTv.setTypeface(UiFonts.MEDIUM);
+        titleTv.setGravity(Gravity.CENTER_HORIZONTAL);
+        titleTv.setFocusable(false);
+        titleTv.setClickable(false);
+        titleTv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(titleTv);
 
         TextView subTv = new TextView(this);
         subTv.setText(L10n.t(uiPrefs, "web_studio_sub"));
-        subTv.setTextColor(0xFF94A3B8);
+        subTv.setTextColor(0xFF8E9BAE);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.5f, 1.14f));
+        subTv.setTypeface(UiFonts.REGULAR);
+        subTv.setGravity(Gravity.CENTER_HORIZONTAL);
+        subTv.setFocusable(false);
+        subTv.setClickable(false);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.topMargin = Math.round(6 * density);
+        sp.topMargin = Math.round(5 * density);
         subTv.setLayoutParams(sp);
         box.addView(subTv);
 
         TextView urlTv = new TextView(this);
         urlTv.setText(url);
-        urlTv.setTextColor(0xFF38BDF8);
-        urlTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
+        urlTv.setTextColor(0xFFEEF2F6);
+        urlTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.5f);
         urlTv.setTypeface(UiFonts.MEDIUM);
+        urlTv.setLetterSpacing(0.015f);
+        urlTv.setGravity(Gravity.CENTER);
         urlTv.setPadding(
-                Math.round(18 * density), Math.round(8 * density),
-                Math.round(18 * density), Math.round(8 * density));
+                Math.round(20 * density), Math.round(9 * density),
+                Math.round(20 * density), Math.round(9 * density));
         GradientDrawable urlCapsuleBg = new GradientDrawable();
-        urlCapsuleBg.setColor(0x99080D16);
-        urlCapsuleBg.setCornerRadius(Math.round(12 * density));
-        urlCapsuleBg.setStroke(Math.max(1, Math.round(1 * density)), 0x4038BDF8);
+        urlCapsuleBg.setColor(0xCC07090E);
+        urlCapsuleBg.setCornerRadius(Math.round(10 * density));
+        urlCapsuleBg.setStroke(strokePx, 0x22FFFFFF);
         urlTv.setBackground(urlCapsuleBg);
         urlTv.setFocusable(false);
         urlTv.setClickable(false);
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        up.topMargin = Math.round(16 * density);
+        up.topMargin = Math.round(18 * density);
         urlTv.setLayoutParams(up);
         box.addView(urlTv);
 
         TextView pinTv = new TextView(this);
         pinTv.setText(L10n.t(uiPrefs, "web_studio_pin") + ":  " + pin);
-        pinTv.setTextColor(0xFFFDE68A);
-        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        pinTv.setTextColor(0xFF94A3B8);
+        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         pinTv.setTypeface(UiFonts.MEDIUM);
+        pinTv.setLetterSpacing(0.02f);
+        pinTv.setGravity(Gravity.CENTER_HORIZONTAL);
         pinTv.setFocusable(false);
         pinTv.setClickable(false);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pp.topMargin = Math.round(14 * density);
+        pp.topMargin = Math.round(18 * density);
         pp.bottomMargin = Math.round(10 * density);
         pinTv.setLayoutParams(pp);
         box.addView(pinTv);
@@ -4705,32 +4771,32 @@ public class MainActivity extends Activity implements
         pinKeycapsRow.setClickable(false);
         LinearLayout.LayoutParams pkrp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pkrp.bottomMargin = Math.round(20 * density);
+        pkrp.bottomMargin = Math.round(22 * density);
         pinKeycapsRow.setLayoutParams(pkrp);
         for (int i = 0; i < pin.length(); i++) {
             TextView keycap = new TextView(this);
             keycap.setText(String.valueOf(pin.charAt(i)));
             keycap.setGravity(Gravity.CENTER);
-            keycap.setTextColor(0xFFFEF3C7);
-            keycap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-            keycap.setTypeface(UiFonts.MEDIUM_BOLD);
+            keycap.setTextColor(0xFFF8FAFC);
+            keycap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
+            keycap.setTypeface(UiFonts.MEDIUM);
             keycap.setFocusable(false);
             keycap.setClickable(false);
             GradientDrawable kcBg = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x28FBBF24, 0x14F59E0B});
+                    new int[]{0xFF1E2430, 0xFF12161F});
             kcBg.setCornerRadius(Math.round(10 * density));
-            kcBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x77FBBF24);
+            kcBg.setStroke(strokePx, 0x2EFFFFFF);
             keycap.setBackground(kcBg);
             LinearLayout.LayoutParams kcp = new LinearLayout.LayoutParams(
-                    Math.round(40 * density), Math.round(44 * density));
-            if (i > 0) kcp.leftMargin = Math.round(6 * density);
+                    Math.round(44 * density), Math.round(48 * density));
+            if (i > 0) kcp.leftMargin = Math.round(8 * density);
             keycap.setLayoutParams(kcp);
             pinKeycapsRow.addView(keycap);
         }
         box.addView(pinKeycapsRow);
 
-        View stopBtn = createDialogPillButton(L10n.t(uiPrefs, "web_studio_stop"), density, new Runnable() {
+        View stopBtn = createDialogPillButton(L10n.t(uiPrefs, "web_studio_stop"), density, false, new Runnable() {
             @Override
             public void run() {
                 dialog.dismiss();
@@ -4754,10 +4820,10 @@ public class MainActivity extends Activity implements
         if (win != null) {
             win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             android.view.WindowManager.LayoutParams lp = win.getAttributes();
-            lp.width = Math.round(480 * density);
+            lp.width = Math.round(468 * density);
             lp.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.CENTER;
-            lp.dimAmount = 0.72f;
+            lp.dimAmount = 0.76f;
             win.setAttributes(lp);
             win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
