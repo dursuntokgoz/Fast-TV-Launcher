@@ -1471,6 +1471,7 @@ public class MainActivity extends Activity implements
         compactTimeClock.setTextColor(0xF0FFFFFF);
         compactTimeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(19f, 1.14f));
         compactTimeClock.setTypeface(UiFonts.LIGHT);
+        compactTimeClock.setFontFeatureSettings("tnum");
         compactTimeClock.setIncludeFontPadding(false);
         compactTimeClock.setShadowLayer(6f, 0f, 1.5f, 0x70000000);
         compactClockBox.addView(compactTimeClock);
@@ -1498,6 +1499,7 @@ public class MainActivity extends Activity implements
         compactDateTv.setTextColor(0xB8FFFFFF);
         compactDateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(8.2f, 1.14f));
         compactDateTv.setLetterSpacing(0.04f);
+        compactDateTv.setFontFeatureSettings("tnum");
         compactDateTv.setIncludeFontPadding(false);
         compactDateTv.setShadowLayer(4f, 0f, 1f, 0x70000000);
         LinearLayout.LayoutParams dtp2 = new LinearLayout.LayoutParams(
@@ -2795,12 +2797,12 @@ public class MainActivity extends Activity implements
         accentBar.setFocusable(false);
         accentBar.setClickable(false);
         LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
-                Math.round(3.5f * density), Math.round(14f * density));
-        abp.rightMargin = Math.round(9 * density);
+                Math.max(2, Math.round(2.5f * density)), Math.round(13f * density));
+        abp.rightMargin = Math.round(8.5f * density);
         accentBar.setLayoutParams(abp);
         GradientDrawable abBg = new GradientDrawable();
-        abBg.setColor(uiPrefs.getAccentColor());
-        abBg.setCornerRadius(Math.round(2 * density));
+        abBg.setColor((uiPrefs.getAccentColor() & 0x00FFFFFF) | 0xCC000000);
+        abBg.setCornerRadius(1.25f * density);
         accentBar.setBackground(abBg);
         row.addView(accentBar);
 
