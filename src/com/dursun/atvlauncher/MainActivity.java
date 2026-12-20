@@ -1117,6 +1117,7 @@ public class MainActivity extends Activity implements
 
         if (openAllApps) {
             if (allAppsDirty) {
+                rebuildFilterChips(density, false);
                 rebuildAllAppsGridOnly(false);
                 allAppsDirty = false;
             }
@@ -1657,16 +1658,20 @@ public class MainActivity extends Activity implements
         allAppsSortChip.setClickable(true);
         allAppsSortChip.setDefaultFocusHighlightEnabled(false);
         final GradientDrawable sortNormBg = new GradientDrawable();
-        sortNormBg.setColor(0x22FFFFFF);
+        sortNormBg.setColor(0x200B111E);
         sortNormBg.setCornerRadius(Math.round(14 * density));
-        sortNormBg.setStroke(Math.max(1, Math.round(1 * density)), 0x36FFFFFF);
+        sortNormBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
         final GradientDrawable sortFocusBg = new GradientDrawable();
-        sortFocusBg.setColor(0xFFF4F7FB);
+        sortFocusBg.setColor(0xFFF8FAFC);
         sortFocusBg.setCornerRadius(Math.round(14 * density));
+        sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
         allAppsSortChip.setBackground(sortNormBg);
         allAppsSortChip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+                }
                 allAppsSortChip.setBackground(hasFocus ? sortFocusBg : sortNormBg);
                 allAppsSortChip.setTextColor(hasFocus ? 0xFF0B0E14 : 0xE0DCE6F2);
             }
@@ -1697,14 +1702,14 @@ public class MainActivity extends Activity implements
         allAppsSearchBox.setPadding(Math.round(11 * density), 0, Math.round(8 * density), 0);
 
         final GradientDrawable searchNormalBg = new GradientDrawable();
-        searchNormalBg.setColor(0x520B131E);
+        searchNormalBg.setColor(0x8A0A101C);
         searchNormalBg.setCornerRadius(Math.round(17 * density));
-        searchNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+        searchNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x42FFFFFF);
 
         final GradientDrawable searchFocusBg = new GradientDrawable();
-        searchFocusBg.setColor(0xA80B131E);
+        searchFocusBg.setColor(0xCC0D1526);
         searchFocusBg.setCornerRadius(Math.round(17 * density));
-        searchFocusBg.setStroke(Math.round(2 * density), 0xFFFFFFFF);
+        searchFocusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
         allAppsSearchBox.setBackground(searchNormalBg);
 
         ImageView searchIv = new ImageView(this);
@@ -1713,7 +1718,7 @@ public class MainActivity extends Activity implements
         sip.rightMargin = Math.round(8 * density);
         searchIv.setLayoutParams(sip);
         searchIv.setImageResource(R.drawable.ic_search);
-        searchIv.setColorFilter(0xCCFFFFFF);
+        searchIv.setColorFilter(0xDCE2E8F0);
         allAppsSearchBox.addView(searchIv);
 
         allAppsSearchInput = new EditText(this);
@@ -2773,13 +2778,34 @@ public class MainActivity extends Activity implements
     }
 
     private void addSectionHeader(LinearLayout parent, String title, String countText, float density) {
-        TextView tv = new TextView(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setFocusable(false);
+        row.setClickable(false);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Math.round(2 * density);
-        lp.bottomMargin = Math.round(5 * density);
-        lp.leftMargin = Math.round(6 * density);
-        tv.setLayoutParams(lp);
+        rlp.topMargin = Math.round(2 * density);
+        rlp.bottomMargin = Math.round(5 * density);
+        rlp.leftMargin = Math.round(6 * density);
+        row.setLayoutParams(rlp);
+
+        View accentBar = new View(this);
+        accentBar.setFocusable(false);
+        accentBar.setClickable(false);
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
+                Math.round(3.5f * density), Math.round(14f * density));
+        abp.rightMargin = Math.round(9 * density);
+        accentBar.setLayoutParams(abp);
+        GradientDrawable abBg = new GradientDrawable();
+        abBg.setColor(uiPrefs.getAccentColor());
+        abBg.setCornerRadius(Math.round(2 * density));
+        accentBar.setBackground(abBg);
+        row.addView(accentBar);
+
+        TextView tv = new TextView(this);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (countText != null) {
             String suffix = "  ·  " + countText;
@@ -2796,7 +2822,8 @@ public class MainActivity extends Activity implements
         tv.setTypeface(UiFonts.MEDIUM);
         tv.setLetterSpacing(0.02f);
         tv.setShadowLayer(6f, 0f, 1.5f, 0x99000000);
-        parent.addView(tv);
+        row.addView(tv);
+        parent.addView(row);
     }
 
     private View createFilterChip(
@@ -2813,7 +2840,7 @@ public class MainActivity extends Activity implements
         chip.setText(label);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.14f));
         chip.setTypeface(active ? UiFonts.MEDIUM : UiFonts.REGULAR);
-        chip.setTextColor(active ? 0xFFFFFFFF : 0xCCDCE6F2);
+        chip.setTextColor(active ? 0xFFFFFFFF : 0xC8CBD5E1);
         chip.setPadding(Math.round(12 * density), Math.round(5 * density),
                 Math.round(12 * density), Math.round(5 * density));
         chip.setFocusable(true);
@@ -2821,21 +2848,35 @@ public class MainActivity extends Activity implements
         chip.setClickable(true);
         chip.setDefaultFocusHighlightEnabled(false);
 
-        final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setColor(active ? 0x3CFFFFFF : 0x1AFFFFFF);
-        normalBg.setCornerRadius(Math.round(16 * density));
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), active ? 0x64FFFFFF : 0x22FFFFFF);
+        final GradientDrawable normalBg;
+        if (active) {
+            normalBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x44FFFFFF, 0x26FFFFFF});
+            normalBg.setCornerRadius(Math.round(15 * density));
+            normalBg.setStroke(Math.max(1, Math.round(1.4f * density)), uiPrefs.getAccentColor());
+        } else {
+            normalBg = new GradientDrawable();
+            normalBg.setColor(0x180A101C);
+            normalBg.setCornerRadius(Math.round(15 * density));
+            normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x28FFFFFF);
+        }
 
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setColor(0xFFF4F7FB);
-        focusBg.setCornerRadius(Math.round(16 * density));
+        focusBg.setColor(0xFFF8FAFC);
+        focusBg.setCornerRadius(Math.round(15 * density));
+        focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
 
         chip.setBackground(normalBg);
         chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+                }
                 chip.setBackground(hasFocus ? focusBg : normalBg);
-                chip.setTextColor(hasFocus ? 0xFF0B0E14 : (active ? 0xFFFFFFFF : 0xCCDCE6F2));
+                chip.setTextColor(hasFocus ? 0xFF0B0E14 : (active ? 0xFFFFFFFF : 0xC8CBD5E1));
+                chip.setTypeface(hasFocus ? UiFonts.MEDIUM : (active ? UiFonts.MEDIUM : UiFonts.REGULAR));
             }
         });
         chip.setOnClickListener(new View.OnClickListener() {
@@ -4346,9 +4387,9 @@ public class MainActivity extends Activity implements
                 Math.round(24 * density), Math.round(20 * density));
         GradientDrawable panelBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF4141B29, 0xF20B0F18});
-        panelBg.setCornerRadius(Math.round(18 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x30FFFFFF);
+                new int[]{0xF7161F30, 0xF80B101A});
+        panelBg.setCornerRadius(Math.round(22 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x34FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleTv = new TextView(this);
@@ -4369,6 +4410,8 @@ public class MainActivity extends Activity implements
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(false);
+        scroll.setClipToPadding(false);
         LinearLayout gridBox = new LinearLayout(this);
         gridBox.setOrientation(LinearLayout.VERTICAL);
         gridBox.setClipChildren(false);
@@ -4489,13 +4532,17 @@ public class MainActivity extends Activity implements
         normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x30FFFFFF);
 
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setColor(0xFFF4F7FB);
+        focusBg.setColor(0xFFF8FAFC);
         focusBg.setCornerRadius(Math.round(12 * density));
+        focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
 
         btn.setBackground(normalBg);
         btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+                }
                 btn.setBackground(hasFocus ? focusBg : normalBg);
                 btn.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
             }
@@ -4573,10 +4620,31 @@ public class MainActivity extends Activity implements
                 Math.round(30 * density), Math.round(24 * density));
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF6141C2B, 0xF40B0F18});
-        bg.setCornerRadius(Math.round(20 * density));
-        bg.setStroke(Math.max(1, Math.round(1.5f * density)), 0x38FFFFFF);
+                new int[]{0xF7161F30, 0xF80B101A});
+        bg.setCornerRadius(Math.round(22 * density));
+        bg.setStroke(Math.max(1, Math.round(1.4f * density)), 0x38FFFFFF);
         box.setBackground(bg);
+
+        TextView lanBadgeTv = new TextView(this);
+        lanBadgeTv.setText(L10n.t(uiPrefs, "web_studio_lan_badge") + "  ·  :" + companionWebServer.getBoundPort());
+        lanBadgeTv.setTextColor(0xFF34D399);
+        lanBadgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        lanBadgeTv.setTypeface(UiFonts.MEDIUM);
+        lanBadgeTv.setPadding(
+                Math.round(12 * density), Math.round(4 * density),
+                Math.round(12 * density), Math.round(4 * density));
+        GradientDrawable lanBadgeBg = new GradientDrawable();
+        lanBadgeBg.setColor(0x2210B981);
+        lanBadgeBg.setCornerRadius(Math.round(12 * density));
+        lanBadgeBg.setStroke(Math.max(1, Math.round(1 * density)), 0x5510B981);
+        lanBadgeTv.setBackground(lanBadgeBg);
+        lanBadgeTv.setFocusable(false);
+        lanBadgeTv.setClickable(false);
+        LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lbp.bottomMargin = Math.round(10 * density);
+        lanBadgeTv.setLayoutParams(lbp);
+        box.addView(lanBadgeTv);
 
         TextView titleTv = new TextView(this);
         titleTv.setText(L10n.t(uiPrefs, "web_studio"));
@@ -4598,25 +4666,69 @@ public class MainActivity extends Activity implements
         TextView urlTv = new TextView(this);
         urlTv.setText(url);
         urlTv.setTextColor(0xFF38BDF8);
-        urlTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
+        urlTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
         urlTv.setTypeface(UiFonts.MEDIUM);
+        urlTv.setPadding(
+                Math.round(18 * density), Math.round(8 * density),
+                Math.round(18 * density), Math.round(8 * density));
+        GradientDrawable urlCapsuleBg = new GradientDrawable();
+        urlCapsuleBg.setColor(0x99080D16);
+        urlCapsuleBg.setCornerRadius(Math.round(12 * density));
+        urlCapsuleBg.setStroke(Math.max(1, Math.round(1 * density)), 0x4038BDF8);
+        urlTv.setBackground(urlCapsuleBg);
+        urlTv.setFocusable(false);
+        urlTv.setClickable(false);
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        up.topMargin = Math.round(18 * density);
+        up.topMargin = Math.round(16 * density);
         urlTv.setLayoutParams(up);
         box.addView(urlTv);
 
         TextView pinTv = new TextView(this);
         pinTv.setText(L10n.t(uiPrefs, "web_studio_pin") + ":  " + pin);
         pinTv.setTextColor(0xFFFDE68A);
-        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
+        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         pinTv.setTypeface(UiFonts.MEDIUM);
+        pinTv.setFocusable(false);
+        pinTv.setClickable(false);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pp.topMargin = Math.round(10 * density);
-        pp.bottomMargin = Math.round(20 * density);
+        pp.topMargin = Math.round(14 * density);
+        pp.bottomMargin = Math.round(10 * density);
         pinTv.setLayoutParams(pp);
         box.addView(pinTv);
+
+        LinearLayout pinKeycapsRow = new LinearLayout(this);
+        pinKeycapsRow.setOrientation(LinearLayout.HORIZONTAL);
+        pinKeycapsRow.setGravity(Gravity.CENTER);
+        pinKeycapsRow.setFocusable(false);
+        pinKeycapsRow.setClickable(false);
+        LinearLayout.LayoutParams pkrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pkrp.bottomMargin = Math.round(20 * density);
+        pinKeycapsRow.setLayoutParams(pkrp);
+        for (int i = 0; i < pin.length(); i++) {
+            TextView keycap = new TextView(this);
+            keycap.setText(String.valueOf(pin.charAt(i)));
+            keycap.setGravity(Gravity.CENTER);
+            keycap.setTextColor(0xFFFEF3C7);
+            keycap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+            keycap.setTypeface(UiFonts.MEDIUM_BOLD);
+            keycap.setFocusable(false);
+            keycap.setClickable(false);
+            GradientDrawable kcBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x28FBBF24, 0x14F59E0B});
+            kcBg.setCornerRadius(Math.round(10 * density));
+            kcBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x77FBBF24);
+            keycap.setBackground(kcBg);
+            LinearLayout.LayoutParams kcp = new LinearLayout.LayoutParams(
+                    Math.round(40 * density), Math.round(44 * density));
+            if (i > 0) kcp.leftMargin = Math.round(6 * density);
+            keycap.setLayoutParams(kcp);
+            pinKeycapsRow.addView(keycap);
+        }
+        box.addView(pinKeycapsRow);
 
         View stopBtn = createDialogPillButton(L10n.t(uiPrefs, "web_studio_stop"), density, new Runnable() {
             @Override

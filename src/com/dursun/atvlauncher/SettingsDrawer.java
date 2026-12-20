@@ -1200,10 +1200,12 @@ public class SettingsDrawer {
             int badgeSize = Math.round(34 * density);
             iconBadge = new FrameLayout(activity);
             iconBadge.setLayoutParams(new LinearLayout.LayoutParams(badgeSize, badgeSize));
-            iconNormalBg.setColor(0x18FFFFFF);
+            iconNormalBg.setColor(0x1EFFFFFF);
             iconNormalBg.setCornerRadius(Math.round(9 * density));
-            iconFocusBg.setColor(0x140B0E14);
+            iconNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x28FFFFFF);
+            iconFocusBg.setColor(0x160B0E14);
             iconFocusBg.setCornerRadius(Math.round(9 * density));
+            iconFocusBg.setStroke(Math.max(1, Math.round(1 * density)), 0x220B0E14);
             iconBadge.setBackground(iconNormalBg);
 
             iconIv = new ImageView(activity);

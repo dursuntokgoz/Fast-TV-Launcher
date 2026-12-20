@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ColorExtractor {
 
-    public static final int STYLE_SCHEMA_VERSION = 3;
+    public static final int STYLE_SCHEMA_VERSION = 4;
 
     public static final class TileColorStyle {
         public final int topColor;

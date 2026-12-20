@@ -210,6 +210,7 @@ public final class L10n {
                 "Open from your phone browser on the same Wi-Fi",
                 "Im Smartphone-Browser im selben WLAN öffnen");
         put("web_studio_pin", "Oturum PIN Kodu", "Session PIN Code", "Sitzungs-PIN");
+        put("web_studio_lan_badge", "●  Yerel Ağ HTTP Aktif", "●  Local LAN HTTP Active", "●  Lokales LAN-HTTP Aktiv");
         put("web_studio_stop", "Sunucuyu Durdur ve Kapat", "Stop Server & Close", "Server stoppen & schließen");
         put("web_studio_err", "Web sunucusu başlatılamadı", "Could not start Web Studio", "Web-Studio konnte nicht starten");
         put("folder_create", "+ Yeni Klasör Oluştur", "+ Create New Folder", "+ Neuen Ordner erstellen");

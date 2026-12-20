@@ -58,12 +58,35 @@ public final class IconQualityInspector {
             new ColorExtractor.TileColorStyle(0xFF0F766E, 0xFF115E59, 0xFF2DD4BF, false, false);
 
     private static final ColorExtractor.TileColorStyle[] MONOGRAM_STYLES = {
-            new ColorExtractor.TileColorStyle(0xFF2B3B4E, 0xFF1A2533, 0xFF60A5FA, false, false),
-            new ColorExtractor.TileColorStyle(0xFF312E81, 0xFF1E1B4B, 0xFF818CF8, false, false),
-            new ColorExtractor.TileColorStyle(0xFF155E75, 0xFF0E3A4A, 0xFF38BDF8, false, false),
-            new ColorExtractor.TileColorStyle(0xFF3F3F46, 0xFF27272A, 0xFFA1A1AA, false, false),
-            new ColorExtractor.TileColorStyle(0xFF4C1D95, 0xFF2E1065, 0xFFA78BFA, false, false)
+            new ColorExtractor.TileColorStyle(0xFF1E3A5F, 0xFF102238, 0xFF60A5FA, false, false), // Deep Sapphire
+            new ColorExtractor.TileColorStyle(0xFF312E81, 0xFF1E1B4B, 0xFF818CF8, false, false), // Royal Indigo
+            new ColorExtractor.TileColorStyle(0xFF155E75, 0xFF0C3647, 0xFF38BDF8, false, false), // Ocean Teal
+            new ColorExtractor.TileColorStyle(0xFF4C1D95, 0xFF2E1065, 0xFFA78BFA, false, false), // Amethyst Plum
+            new ColorExtractor.TileColorStyle(0xFF134E4A, 0xFF0A2E2C, 0xFF2DD4BF, false, false), // Deep Teal-Pine
+            new ColorExtractor.TileColorStyle(0xFF1E40AF, 0xFF112466, 0xFF60A5FA, false, false), // Midnight Cobalt
+            new ColorExtractor.TileColorStyle(0xFF6B1D2F, 0xFF3F0F1B, 0xFFFB7185, false, false), // Crimson Wine
+            new ColorExtractor.TileColorStyle(0xFF5C3415, 0xFF361D0A, 0xFFFBBF24, false, false)  // Warm Bronze-Slate
     };
+
+    static int getMonogramStyleCount() {
+        return MONOGRAM_STYLES.length;
+    }
+
+    static ColorExtractor.TileColorStyle getMonogramStyleAt(int idx) {
+        return MONOGRAM_STYLES[idx];
+    }
+
+    public static String extractMonogramText(String label) {
+        if (label == null) return "?";
+        String trimmed = label.trim();
+        if (trimmed.isEmpty()) return "?";
+        String[] parts = trimmed.split("\\s+");
+        if (parts.length >= 2 && !parts[0].isEmpty() && !parts[1].isEmpty()) {
+            return "" + Character.toUpperCase(parts[0].charAt(0))
+                    + Character.toUpperCase(parts[1].charAt(0));
+        }
+        return String.valueOf(Character.toUpperCase(trimmed.charAt(0)));
+    }
 
     private static volatile int[] cachedDefaultRobotPixels = null;
     private static volatile int[] cachedDefaultRobotFgPixels = null;

@@ -62,13 +62,34 @@ public final class OttWidgetFactory {
 
         int totalCount = ottApps.size() + (liveChannels != null ? liveChannels.size() : 0);
 
-        // Airy 10-foot readable editorial section header
-        TextView headerTv = new TextView(ctx);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+        // Airy 10-foot readable editorial section header with vertical accent bar
+        LinearLayout headerRow = new LinearLayout(ctx);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setFocusable(false);
+        headerRow.setClickable(false);
+        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hp.leftMargin = Math.round(7 * density);
-        hp.bottomMargin = Math.round(7 * density);
-        headerTv.setLayoutParams(hp);
+        hrp.leftMargin = Math.round(7 * density);
+        hrp.bottomMargin = Math.round(7 * density);
+        headerRow.setLayoutParams(hrp);
+
+        View accentBar = new View(ctx);
+        accentBar.setFocusable(false);
+        accentBar.setClickable(false);
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
+                Math.round(3.5f * density), Math.round(13.5f * density));
+        abp.rightMargin = Math.round(9 * density);
+        accentBar.setLayoutParams(abp);
+        GradientDrawable abBg = new GradientDrawable();
+        abBg.setColor(uiPrefs.getAccentColor());
+        abBg.setCornerRadius(Math.round(2 * density));
+        accentBar.setBackground(abBg);
+        headerRow.addView(accentBar);
+
+        TextView headerTv = new TextView(ctx);
+        headerTv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         String prefix = L10n.t(uiPrefs, "ott_channels");
         String suffix = "  ·  " + totalCount;
         SpannableString span = new SpannableString(prefix + suffix);
@@ -79,7 +100,8 @@ public final class OttWidgetFactory {
         headerTv.setTypeface(UiFonts.MEDIUM);
         headerTv.setLetterSpacing(0.03f);
         headerTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
-        section.addView(headerTv);
+        headerRow.addView(headerTv);
+        section.addView(headerRow);
 
         final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -226,11 +248,13 @@ public final class OttWidgetFactory {
             mono.setLayoutParams(new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             mono.setGravity(Gravity.CENTER);
-            String dl = item.getDisplayLabel();
-            mono.setText((dl != null && !dl.isEmpty()) ? String.valueOf(Character.toUpperCase(dl.charAt(0))) : "?");
+            String initials = IconQualityInspector.extractMonogramText(item.getDisplayLabel());
+            mono.setText(initials);
+            mono.setSingleLine(true);
             mono.setTextColor(Color.WHITE);
-            mono.setTextSize(TypedValue.COMPLEX_UNIT_PX, iconBoxSize * 0.44f);
+            mono.setTextSize(TypedValue.COMPLEX_UNIT_PX, iconBoxSize * (initials.length() > 1 ? 0.37f : 0.44f));
             mono.setTypeface(UiFonts.MEDIUM_BOLD);
+            mono.setLetterSpacing(-0.02f);
             iconHolder.addView(mono);
         }
         pill.addView(iconHolder);

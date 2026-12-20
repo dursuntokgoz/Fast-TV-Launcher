@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v12.3
+# Fast TV Launcher (FTL) — v13.0
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -6,10 +6,13 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 556 JVM birim testi, 26 aşamalı arayüz/fonksiyonel/güvenlik/i18n doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 622 JVM birim testi, 27 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
+
+### v13.0 Görsel Mükemmellik — Mücevher Tonlu Monogramlar, Kırpılmayan Dış Odak Halesi & Yüksek Kontrastlı Tüm Uygulamalar (Stage 27)
+![v13.0 Görsel Mükemmellik](screenshots/stage27_visual_polish.png)
 
 ### v12.3 Uygulama İçi OTA Güncelleme & SHA-256 Doğrulama (Stage 26)
 ![v12.3 Uygulama İçi OTA Güncelleme](screenshots/stage26_ota_update.png)
@@ -67,7 +70,20 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v12.3)
+## Sürüm Geçmişi (v7.0 → v13.0)
+
+### v13.0 — "Visual Excellence" (Mücevher Tonlu Monogramlar, Sıfır-Tahsis Dış Odak Halesi & Stüdyo Kalitesinde Diyaloglar)
+- **8 Mücevher Tonlu Mimari Monogram Paleti & Katmanlı Cam Amblem (`ColorExtractor` v4 + `IconQualityInspector` + `PremiumTileView` + `OttWidgetFactory`):**
+  - Renk önbellek şeması `STYLE_SCHEMA_VERSION = 4` sürümüne yükseltildi; nötr gri monogram kartı kaldırılarak *Deep Sapphire, Royal Indigo, Ocean Teal, Amethyst Plum, Deep Teal-Pine, Midnight Cobalt, Crimson Wine, Warm Bronze-Slate* olmak üzere 8 zengin koyu mücevher tonlu palet eklendi (`g <= 95` ile yeşil robot koruması tam).
+  - Ortak `IconQualityInspector.extractMonogramText()` yardımcı metoduyla tek ve çift kelimeli baş harfler hem 16:9 kartlarda hem de OTT haplarında tutarlı, 2 duraklı dikey cam degrade amblem (`0x42FFFFFF → 0x18FFFFFF`) içinde sunulur.
+- **Sıfır-Tahsis Kırpılmayan Dış Odak Halesi (`PremiumTileView.RimOverlayView`):**
+  - `RimOverlayView` artık kırpılan `surface` yerine doğrudan `PremiumTileView` köküne `-6dp` dış taşma marjıyla bağlanır ve odak animasyonundaki gereksiz `.withLayer()` FBO kırpması kaldırılarak hem yumuşak dış ışık halesi hem de düşük RAM'li TV'lerde VRAM tasarrufu sağlanır; `onDraw` içinde odak değişiminde sıfır bellek tahsisi yapılır.
+- **Yüksek Kontrastlı Tüm Uygulamalar Başlığı & Bölüm Vurgu Çubukları (`MainActivity` + `OttWidgetFactory`):**
+  - Arama kapsülü, Akıllı Sıralama hapı ve 3 durumlu kategori filtre çipleri (etkin vurgu çerçeveli, odaklı parlak kapsül, pasif koyu cam) aktif vurgu rengiyle canlı güncellenir; Ana Ekran ve OTT bölüm başlıklarına sıfır dikey yükseklik maliyetli dikey vurgu çubuğu eklendi.
+- **Stüdyo Kalitesinde Buzlu Cam Modallar, Ayar Çekmecesi, Klasörler & Web Stüdyosu PIN Tuşları (`TvDialogHelper`, `SettingsDrawer`, `FolderTileView`, `MainActivity`, `L10n`):**
+  - Tüm diyaloglar derin gece mavisi buzlu cam yüzey (`#161F30 → #0B101A`) ve vurgu çerçeveli odak satırlarına yükseltildi; Ayarlar çekmecesi ikon rozetleri cam plakayla, klasör sayaçları hap rozetiyle ve klasör grid kaydırması kırpılmayan odak halesiyle güçlendirildi.
+  - Telefondan Wi-Fi Web Stüdyosu penceresine TR/EN/DE çevirili canlı **`● Yerel Ağ HTTP Aktif · :8787`** durum rozeti, cam URL kapsülü ve 4 amber cam PIN tuş kutucuğu eklendi.
+- **Genişletilmiş Doğrulama:** **622 JVM birim testi** (`scripts/run_tests.sh`) ve mücevher tonlu piksel kromasını + Web Stüdyosu PIN tuşlarını doğrulayan **27 aşamalı** `tv_1080p` emülatör CI (`Stage 27`) eklendi.
 
 ### v12.3 — "In-App OTA & Complete Global i18n" (Uygulama İçi SHA-256 Doğrulamalı OTA Güncelleyici & Tam TR/EN/DE Çeviri)
 - **Bağımlılıksız Uygulama İçi OTA APK İndirici, SHA-256 Doğrulayıcı & Paket Yükleyici (`OtaUpdateManager` + `OtaApkFileProvider`):**

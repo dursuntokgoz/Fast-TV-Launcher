@@ -72,13 +72,13 @@ public final class FolderTileView {
 
         final GradientDrawable normalBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xCC1E293B, 0xD80F172A});
+                new int[]{0xDC1E2B40, 0xE6101827});
         normalBg.setCornerRadius(cornerRadius);
-        normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
+        normalBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x42FFFFFF);
 
         final GradientDrawable focusBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xDC27354A, 0xE6142033});
+                new int[]{0xEA273852, 0xF0142033});
         focusBg.setCornerRadius(cornerRadius);
         focusBg.setStroke(Math.round(2.5f * density), accentColor);
 
@@ -189,12 +189,19 @@ public final class FolderTileView {
         int count = (appsInFolder != null) ? appsInFolder.size() : 0;
         TextView countTv = new TextView(ctx);
         countTv.setText(count + " " + L10n.t(uiPrefs, "apps_count_unit"));
-        countTv.setTextColor(0xB8CBD5E1);
+        countTv.setTextColor(0xDCE2E8F0);
         countTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.14f));
-        countTv.setTypeface(UiFonts.REGULAR);
+        countTv.setTypeface(UiFonts.MEDIUM);
+        countTv.setPadding(
+                Math.round(7 * density), Math.round(2 * density),
+                Math.round(7 * density), Math.round(2 * density));
+        GradientDrawable countPillBg = new GradientDrawable();
+        countPillBg.setColor(0x22FFFFFF);
+        countPillBg.setCornerRadius(Math.round(8 * density));
+        countTv.setBackground(countPillBg);
         LinearLayout.LayoutParams ctp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ctp.topMargin = Math.round(2 * density);
+        ctp.topMargin = Math.round(4 * density);
         countTv.setLayoutParams(ctp);
         textCol.addView(countTv);
 

@@ -55,7 +55,7 @@ jobs:
           fi
           ls -la /dev/kvm || true
 
-      - name: Run 1080p Android TV Emulator & 26-Stage E2E Verification
+      - name: Run 1080p Android TV Emulator & 27-Stage E2E Verification
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30

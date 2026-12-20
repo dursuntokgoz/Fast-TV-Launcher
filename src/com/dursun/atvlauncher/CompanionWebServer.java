@@ -172,6 +172,10 @@ public final class CompanionWebServer {
         return sessionPin;
     }
 
+    public int getBoundPort() {
+        return boundPort;
+    }
+
     public void stop() {
         running = false;
         mainHandler.removeCallbacks(idleShutdownTask);

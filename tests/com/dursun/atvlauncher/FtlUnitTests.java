@@ -57,6 +57,7 @@ public final class FtlUnitTests {
         testOemAppFilterHeuristics();
         testLabelNormalizer();
         testL10nCompleteness();
+        testVisualExcellencePalettesAndMonograms();
 
         System.out.println("FTL JVM Unit Tests: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) {
@@ -788,5 +789,54 @@ public final class FtlUnitTests {
                 check("l10n TR/EN/DE complete for '" + k + "'", ok);
             }
         }
+    }
+
+    private static void testVisualExcellencePalettesAndMonograms() {
+        check("v13 schema version == 4", ColorExtractor.STYLE_SCHEMA_VERSION == 4);
+        int count = IconQualityInspector.getMonogramStyleCount();
+        check("v13 monogram palette count == 8", count == 8);
+        for (int i = 0; i < count; i++) {
+            ColorExtractor.TileColorStyle s = IconQualityInspector.getMonogramStyleAt(i);
+            check("palette[" + i + "] non-null", s != null);
+            if (s == null) continue;
+            check("palette[" + i + "] dark surface", !s.lightSurface);
+            check("palette[" + i + "] no icon plate", !s.needsIconPlate);
+
+            int tr = (s.topColor >> 16) & 0xFF;
+            int tg = (s.topColor >> 8) & 0xFF;
+            int tb = s.topColor & 0xFF;
+            int tMax = Math.max(tr, Math.max(tg, tb));
+            int tMin = Math.min(tr, Math.min(tg, tb));
+            check("palette[" + i + "] top jewel chroma >= 20", (tMax - tMin) >= 20);
+            check("palette[" + i + "] top green <= 95", tg <= 95);
+
+            int br = (s.bottomColor >> 16) & 0xFF;
+            int bg = (s.bottomColor >> 8) & 0xFF;
+            int bb = s.bottomColor & 0xFF;
+            int bMax = Math.max(br, Math.max(bg, bb));
+            int bMin = Math.min(br, Math.min(bg, bb));
+            check("palette[" + i + "] bottom jewel chroma >= 20", (bMax - bMin) >= 20);
+
+            int sr = Math.min(255, Math.round(tr * 1.08f));
+            int sg = Math.min(255, Math.round(tg * 1.08f));
+            int sb = Math.min(255, Math.round(tb * 1.08f));
+            boolean triggersGreenRobot = (sg > 110 && (sg - sr) > 35 && (sg - sb) > 35);
+            check("palette[" + i + "] green-robot immune after 1.08x focus scale", !triggersGreenRobot && sg <= 110);
+        }
+
+        check("monogram null -> ?", "?".equals(IconQualityInspector.extractMonogramText(null)));
+        check("monogram empty -> ?", "?".equals(IconQualityInspector.extractMonogramText("")));
+        check("monogram spaces -> ?", "?".equals(IconQualityInspector.extractMonogramText("   ")));
+        check("monogram Camera -> C", "C".equals(IconQualityInspector.extractMonogramText("Camera")));
+        check("monogram İnat BOX -> İB", "İB".equals(IconQualityInspector.extractMonogramText("İnat BOX")));
+        check("monogram Live TV -> LT", "LT".equals(IconQualityInspector.extractMonogramText("  Live   TV  ")));
+
+        Map<String, String[]> table = L10n.getTableSnapshotForTest();
+        String[] lanBadge = (table != null) ? table.get("web_studio_lan_badge") : null;
+        check("l10n web_studio_lan_badge present in TR/EN/DE",
+                lanBadge != null && lanBadge.length == 3
+                        && !lanBadge[0].trim().isEmpty()
+                        && !lanBadge[1].trim().isEmpty()
+                        && !lanBadge[2].trim().isEmpty());
     }
 }

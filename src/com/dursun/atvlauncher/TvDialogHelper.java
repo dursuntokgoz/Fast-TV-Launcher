@@ -56,9 +56,9 @@ public final class TvDialogHelper {
 
         GradientDrawable panelBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF5141924, 0xF20B0E16});
-        panelBg.setCornerRadius(Math.round(20 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
+                new int[]{0xF7161F30, 0xF80B101A});
+        panelBg.setCornerRadius(Math.round(22 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x34FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleView = new TextView(ctx);
@@ -116,12 +116,14 @@ public final class TvDialogHelper {
             row.setDefaultFocusHighlightEnabled(false);
 
             final GradientDrawable normalBg = new GradientDrawable();
-            normalBg.setColor(0x0DFFFFFF);
+            normalBg.setColor(0x12FFFFFF);
             normalBg.setCornerRadius(Math.round(12 * density));
+            normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x1AFFFFFF);
 
             final GradientDrawable focusBg = new GradientDrawable();
-            focusBg.setColor(0xFFF4F7FB);
+            focusBg.setColor(0xFFF8FAFC);
             focusBg.setCornerRadius(Math.round(12 * density));
+            focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
 
             row.setBackground(normalBg);
             row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
@@ -196,9 +198,9 @@ public final class TvDialogHelper {
 
         GradientDrawable panelBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF5141924, 0xF20B0E16});
-        panelBg.setCornerRadius(Math.round(20 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
+                new int[]{0xF7161F30, 0xF80B101A});
+        panelBg.setCornerRadius(Math.round(22 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x34FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleView = new TextView(ctx);
@@ -257,8 +259,9 @@ public final class TvDialogHelper {
         okNormalBg.setCornerRadius(Math.round(12 * density));
         okNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x34FFFFFF);
         final GradientDrawable okFocusBg = new GradientDrawable();
-        okFocusBg.setColor(0xFFF4F7FB);
+        okFocusBg.setColor(0xFFF8FAFC);
         okFocusBg.setCornerRadius(Math.round(12 * density));
+        okFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
         okBtn.setBackground(okNormalBg);
         okBtn.setFocusable(true);
         okBtn.setFocusableInTouchMode(false);
@@ -341,9 +344,9 @@ public final class TvDialogHelper {
 
         GradientDrawable panelBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF5141924, 0xF20B0E16});
-        panelBg.setCornerRadius(Math.round(20 * density));
-        panelBg.setStroke(Math.max(1, Math.round(1 * density)), 0x26FFFFFF);
+                new int[]{0xF7161F30, 0xF80B101A});
+        panelBg.setCornerRadius(Math.round(22 * density));
+        panelBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x34FFFFFF);
         container.setBackground(panelBg);
 
         TextView titleView = new TextView(ctx);
@@ -438,9 +441,11 @@ public final class TvDialogHelper {
                 final GradientDrawable normalBg = new GradientDrawable();
                 normalBg.setColor(0x18FFFFFF);
                 normalBg.setCornerRadius(Math.round(10 * density));
+                normalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x1EFFFFFF);
                 final GradientDrawable focusBg = new GradientDrawable();
-                focusBg.setColor(0xFFF4F7FB);
+                focusBg.setColor(0xFFF8FAFC);
                 focusBg.setCornerRadius(Math.round(10 * density));
+                focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
                 btn.setBackground(normalBg);
 
                 btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {

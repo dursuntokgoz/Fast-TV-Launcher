@@ -1763,13 +1763,164 @@ sleep 0.3
 adb shell input keyevent 4
 sleep 0.5
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 26 stages
+echo "Stage 27: v13.0 Visual Excellence (Jewel-Toned Monograms, Unclipped Halo & Web Studio Keycaps)..."
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.5
+CAMERA_FOCUSED=0
+for step in 0 1 2 3 4; do
+    dump_ui /tmp/ui_stage27_allapps.xml
+    if python3 - /tmp/ui_stage27_allapps.xml <<'PYEOF'
+import sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focused') == 'true':
+        texts = [c.attrib.get('text', '') for c in el.iter('node')]
+        if any('Camera' in t for t in texts):
+            sys.exit(0)
+sys.exit(1)
+PYEOF
+    then
+        CAMERA_FOCUSED=1
+        break
+    fi
+    adb shell input keyevent 22
+    sleep 0.5
+done
+if [ "$CAMERA_FOCUSED" -ne 1 ]; then
+    echo "ASSERTION FAILED: Could not focus 'Camera' tile in Stage 27"
+    log_focused_node /tmp/ui_stage27_allapps.xml
+    exit 1
+fi
+sleep 0.6
+adb exec-out screencap -p > screenshots/stage27_visual_polish.png
+dump_ui /tmp/ui_stage27_allapps.xml
+assert_focused_contains /tmp/ui_stage27_allapps.xml "Camera"
+
+python3 - /tmp/ui_stage27_allapps.xml screenshots/stage27_visual_polish.png <<'PYEOF'
+import re, struct, sys, zlib, xml.etree.ElementTree as ET
+
+def decode_png_rgba(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    assert data[:8] == b'\x89PNG\r\n\x1a\n', "Invalid PNG"
+    pos = 8
+    idat = bytearray()
+    w = h = bit_depth = color_type = 0
+    while pos < len(data):
+        length = struct.unpack('>I', data[pos:pos+4])[0]
+        ctype = data[pos+4:pos+8]
+        chunk = data[pos+8:pos+8+length]
+        pos += 12 + length
+        if ctype == b'IHDR':
+            w, h, bit_depth, color_type = struct.unpack('>IIBB', chunk[:10])
+        elif ctype == b'IDAT':
+            idat.extend(chunk)
+        elif ctype == b'IEND':
+            break
+    bpp = 4 if color_type == 6 else 3
+    raw = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    out = bytearray(h * stride)
+    for y in range(h):
+        ftype = raw[y * (stride + 1)]
+        row_start = y * (stride + 1) + 1
+        out_start = y * stride
+        for x in range(stride):
+            v = raw[row_start + x]
+            a = out[out_start + x - bpp] if x >= bpp else 0
+            b = out[out_start - stride + x] if y > 0 else 0
+            c = out[out_start - stride + x - bpp] if (x >= bpp and y > 0) else 0
+            if ftype == 0:
+                recon = v
+            elif ftype == 1:
+                recon = (v + a) & 0xFF
+            elif ftype == 2:
+                recon = (v + b) & 0xFF
+            elif ftype == 3:
+                recon = (v + ((a + b) >> 1)) & 0xFF
+            elif ftype == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                recon = (v + pr) & 0xFF
+            else:
+                raise ValueError(f"Unknown filter {ftype}")
+            out[out_start + x] = recon
+    return w, h, bpp, out
+
+tree = ET.parse(sys.argv[1])
+tile_bounds = None
+for el in tree.getroot().iter('node'):
+    if el.attrib.get('focused') == 'true':
+        texts = [c.attrib.get('text', '') for c in el.iter('node')]
+        if any('Camera' in t for t in texts):
+            m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', el.attrib.get('bounds', ''))
+            if m:
+                tile_bounds = tuple(map(int, m.groups()))
+                break
+
+assert tile_bounds, "Stage 27 FAILED: Could not locate focused 'Camera' tile bounds"
+x1, y1, x2, y2 = tile_bounds
+w, h, bpp, pixels = decode_png_rgba(sys.argv[2])
+
+chroma_sum = 0.0
+bright_fg_count = 0
+total = 0
+for py in range(max(0, y1 + 14), min(h, y2 - 14), 2):
+    for px in range(max(0, x1 + 14), min(w, x2 - 14), 2):
+        idx = (py * w + px) * bpp
+        r, g, b = pixels[idx], pixels[idx + 1], pixels[idx + 2]
+        chroma = max(r, g, b) - min(r, g, b)
+        lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        chroma_sum += chroma
+        if lum > 0.78:
+            bright_fg_count += 1
+        total += 1
+
+avg_chroma = chroma_sum / max(1, total)
+print(f"STAGE 27 CAMERA JEWEL CHECK: bounds={tile_bounds} avg_chroma={avg_chroma:.2f} bright_fg={bright_fg_count} samples={total}")
+assert avg_chroma >= 18.0, f"Stage 27 FAILED: Camera tile lacks jewel-tone chroma (avg_chroma={avg_chroma:.2f})"
+assert bright_fg_count >= 30, f"Stage 27 FAILED: Camera monogram/label bright foreground missing (bright_fg={bright_fg_count})"
+print("STAGE 27A CAMERA JEWEL-TONE & MONOGRAM PIXEL CHECK OK")
+PYEOF
+
+# 27B: Verify Web Studio status badge, PIN regex, 4 keycap digit nodes & single-click dismissal
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_web_studio true
+sleep 1.2
+dump_ui /tmp/ui_stage27_web.xml
+assert_ui_contains /tmp/ui_stage27_web.xml "Yerel Ağ HTTP Aktif"
+assert_ui_contains /tmp/ui_stage27_web.xml "Oturum PIN Kodu:"
+python3 - /tmp/ui_stage27_web.xml <<'PYEOF'
+import re, sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+pin = None
+single_digits = []
+for el in tree.getroot().iter('node'):
+    txt = el.attrib.get('text', '')
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    if m:
+        pin = m.group(1)
+    if re.fullmatch(r'\d', txt) and el.attrib.get('focusable') == 'false':
+        single_digits.append(txt)
+assert pin, "Stage 27B FAILED: Could not extract 4-digit PIN from Web Studio dialog"
+assert len(single_digits) >= 4, f"Stage 27B FAILED: Expected 4 non-focusable PIN keycap nodes, found {single_digits}"
+assert "".join(single_digits[:4]) == pin, f"Stage 27B FAILED: Keycap digits {single_digits[:4]} != PIN {pin}"
+print(f"STAGE 27B WEB STUDIO BADGE + 4 AMBER KEYCAPS OK: pin={pin} keycaps={single_digits[:4]}")
+PYEOF
+adb shell input keyevent 23
+sleep 0.8
+dump_ui /tmp/ui_stage27_after_dismiss.xml
+assert_ui_not_contains /tmp/ui_stage27_after_dismiss.xml "Yerel Ağ HTTP Aktif"
+assert_ui_contains /tmp/ui_stage27_after_dismiss.xml "Favoriler"
+echo "STAGE 27B WEB STUDIO SINGLE-CLICK DISMISS & HOME RETURN OK"
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 27 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 26 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 27 stages."
 
 file screenshots/*.png
 ls -lh screenshots/
