@@ -52,6 +52,8 @@ public class SettingsDrawer {
         void onOpenKidsMode();
         void onOpenDiagnostics();
         void onOpenWebStudio();
+        void onOpenIptvSetup();
+        int getIptvChannelCount();
         void onCheckForUpdates();
         String getAppDisplayLabel(String packageName);
         int getInstalledHiddenCount();
@@ -811,6 +813,17 @@ public class SettingsDrawer {
                     uiPrefs.setMediaBarEnabled(!uiPrefs.isMediaBarEnabled());
                     callbacks.onWidgetsChanged();
                     renderPage(14);
+                }
+            }));
+            int iptvCount = callbacks.getIptvChannelCount();
+            String iptvVal = iptvCount > 0
+                    ? (iptvCount + L10n.t(uiPrefs, "iptv_channels_suffix"))
+                    : L10n.t(uiPrefs, "off");
+            rows.add(new RowSpec(0, L10n.t(uiPrefs, "iptv_title"), iptvVal,
+                    AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
+                @Override
+                public void run() {
+                    callbacks.onOpenIptvSetup();
                 }
             }));
         } else if (currentPage == PAGE_SYSTEM) {

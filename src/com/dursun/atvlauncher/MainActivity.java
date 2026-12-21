@@ -114,6 +114,7 @@ public class MainActivity extends Activity implements
     private FrameLayout rootFrame;
     private LiveShaderWallpaperView liveShaderView;
     private CompanionWebServer companionWebServer;
+    private IptvRepository iptvRepository;
     private android.app.Dialog webStudioDialog;
     private android.app.Dialog visualFolderDialog;
     private ImageView wallpaperView;
@@ -264,6 +265,7 @@ public class MainActivity extends Activity implements
         folderManager = new FolderManager(this);
         profileManager = new ProfileManager(this);
         widgetContainer = new AppWidgetContainer(this, repository);
+        iptvRepository = IptvRepository.getInstance(this);
 
         buildUi();
         settingsDrawer = new SettingsDrawer(
@@ -682,6 +684,17 @@ public class MainActivity extends Activity implements
             }
             setStage(false, false);
             onOpenWebStudio();
+            return true;
+        }
+        if (intent.getBooleanExtra("demo_iptv_player", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            openIptvPlayer(null);
             return true;
         }
         if (intent.getBooleanExtra("demo_cinema_ambient", false)) {
@@ -2363,7 +2376,23 @@ public class MainActivity extends Activity implements
             if (profileManager != null && profileManager.isKidsMode()) {
                 ottApps = profileManager.filterForCurrentProfile(ottApps);
             }
-            List<TvChannelWidgetHelper.ChannelItem> liveCh = TvChannelWidgetHelper.loadOnlyLiveTvChannels(this, 8);
+            List<TvChannelWidgetHelper.ChannelItem> liveCh = new ArrayList<>();
+            if (iptvRepository != null) {
+                List<IptvChannel> iptvTop = iptvRepository.getFavoriteOrTopChannels(8);
+                for (IptvChannel ch : iptvTop) {
+                    Intent playIntent = new Intent(this, IptvPlayerActivity.class);
+                    playIntent.putExtra(IptvPlayerActivity.EXTRA_CHANNEL_ID, ch.id);
+                    liveCh.add(new TvChannelWidgetHelper.ChannelItem(
+                            ch.streamId,
+                            String.valueOf(ch.number),
+                            ch.name,
+                            playIntent));
+                }
+            }
+            List<TvChannelWidgetHelper.ChannelItem> tvCh = TvChannelWidgetHelper.loadOnlyLiveTvChannels(this, 8);
+            if (tvCh != null) {
+                liveCh.addAll(tvCh);
+            }
             String movingOtt = (moveZone == MoveZone.OTT) ? movingPkg : null;
             View ottWidget = OttWidgetFactory.buildOttWidget(
                     this, ottApps, liveCh, uiPrefs, movingOtt, density, this);
@@ -4683,6 +4712,186 @@ public class MainActivity extends Activity implements
             try { webStudioDialog.dismiss(); } catch (Exception ignored) {}
         }
         webStudioDialog = null;
+    }
+
+    @Override
+    public int getIptvChannelCount() {
+        return (iptvRepository != null) ? iptvRepository.getChannelCount() : 0;
+    }
+
+    @Override
+    public void onOpenIptvSetup() {
+        if (iptvRepository == null) return;
+        int count = iptvRepository.getChannelCount();
+        String host = iptvRepository.getSafeServerHost();
+        String sub = count > 0
+                ? (count + L10n.t(uiPrefs, "iptv_channels_suffix")
+                        + (!host.isEmpty() ? (" · " + host) : ""))
+                : L10n.t(uiPrefs, "iptv_no_channels");
+
+        List<String> items = new ArrayList<>();
+        items.add(L10n.t(uiPrefs, "iptv_enter_m3u"));
+        items.add(L10n.t(uiPrefs, "iptv_enter_xtream"));
+        items.add(L10n.t(uiPrefs, "iptv_open_player"));
+        items.add(L10n.t(uiPrefs, "iptv_sync_now"));
+        items.add(L10n.t(uiPrefs, "iptv_format_prefix")
+                + (iptvRepository.isUseHls() ? "HLS (.m3u8)" : "MPEG-TS (.ts)"));
+        items.add(L10n.t(uiPrefs, "iptv_via_web"));
+        items.add(L10n.t(uiPrefs, "iptv_clear"));
+
+        TvDialogHelper.showListDialog(
+                this,
+                L10n.t(uiPrefs, "iptv_title"),
+                sub,
+                items,
+                new TvDialogHelper.OnItemSelected() {
+                    @Override
+                    public void onSelect(int index) {
+                        if (index == 0) {
+                            promptIptvM3uUrl();
+                        } else if (index == 1) {
+                            promptIptvXtreamFlow();
+                        } else if (index == 2) {
+                            openIptvPlayer(null);
+                        } else if (index == 3) {
+                            triggerIptvSync();
+                        } else if (index == 4) {
+                            iptvRepository.setUseHls(!iptvRepository.isUseHls());
+                            if (iptvRepository.getMode() == IptvRepository.MODE_XTREAM) {
+                                triggerIptvSync();
+                            } else {
+                                onOpenIptvSetup();
+                            }
+                        } else if (index == 5) {
+                            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                                settingsDrawer.close();
+                            }
+                            onOpenWebStudio();
+                        } else if (index == 6) {
+                            iptvRepository.clearAll();
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "iptv_cleared"), Toast.LENGTH_SHORT).show();
+                            reloadWidgets();
+                            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                                settingsDrawer.refreshCurrentPage();
+                            }
+                        }
+                    }
+                });
+    }
+
+    private void promptIptvM3uUrl() {
+        TvDialogHelper.showInputDialog(
+                this,
+                L10n.t(uiPrefs, "iptv_enter_m3u"),
+                L10n.t(uiPrefs, "iptv_m3u_hint"),
+                iptvRepository.getM3uUrl(),
+                L10n.t(uiPrefs, "save"),
+                new TvDialogHelper.OnTextSubmitted() {
+                    @Override
+                    public void onSubmit(String text) {
+                        String raw = (text != null) ? text.trim() : "";
+                        if (!IptvM3uParser.isAllowedStreamUrl(raw)) {
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "iptv_invalid_url"), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        IptvXtreamClient.Config detected = IptvXtreamClient.fromUrl(raw);
+                        if (detected != null) {
+                            iptvRepository.saveXtreamConfig(new IptvXtreamClient.Config(
+                                    detected.server, detected.username, detected.password,
+                                    iptvRepository.isUseHls()));
+                        } else {
+                            iptvRepository.saveM3uConfig(raw);
+                        }
+                        triggerIptvSync();
+                    }
+                });
+    }
+
+    private void promptIptvXtreamFlow() {
+        TvDialogHelper.showInputDialog(
+                this,
+                L10n.t(uiPrefs, "iptv_xtream_server"),
+                L10n.t(uiPrefs, "iptv_xtream_server_hint"),
+                iptvRepository.getXtreamServer(),
+                L10n.t(uiPrefs, "save"),
+                new TvDialogHelper.OnTextSubmitted() {
+                    @Override
+                    public void onSubmit(String serverText) {
+                        final String norm = IptvXtreamClient.normalizeServer(serverText);
+                        if (norm == null) {
+                            Toast.makeText(MainActivity.this,
+                                    L10n.t(uiPrefs, "iptv_invalid_url"), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        TvDialogHelper.showInputDialog(
+                                MainActivity.this,
+                                L10n.t(uiPrefs, "iptv_xtream_user"),
+                                L10n.t(uiPrefs, "iptv_xtream_user"),
+                                iptvRepository.getXtreamUsername(),
+                                L10n.t(uiPrefs, "save"),
+                                new TvDialogHelper.OnTextSubmitted() {
+                                    @Override
+                                    public void onSubmit(final String userText) {
+                                        final String user = (userText != null) ? userText.trim() : "";
+                                        if (user.isEmpty()) return;
+                                        TvDialogHelper.showInputDialog(
+                                                MainActivity.this,
+                                                L10n.t(uiPrefs, "iptv_xtream_pass"),
+                                                L10n.t(uiPrefs, "iptv_xtream_pass"),
+                                                "",
+                                                L10n.t(uiPrefs, "save"),
+                                                new TvDialogHelper.OnTextSubmitted() {
+                                                    @Override
+                                                    public void onSubmit(String passText) {
+                                                        String pass = (passText != null) ? passText.trim() : "";
+                                                        if (pass.isEmpty()) return;
+                                                        iptvRepository.saveXtreamConfig(
+                                                                new IptvXtreamClient.Config(
+                                                                        norm, user, pass,
+                                                                        iptvRepository.isUseHls()));
+                                                        triggerIptvSync();
+                                                    }
+                                                });
+                                    }
+                                });
+                    }
+                });
+    }
+
+    private void triggerIptvSync() {
+        Toast.makeText(this, L10n.t(uiPrefs, "iptv_syncing"), Toast.LENGTH_SHORT).show();
+        iptvRepository.syncAsync(new IptvRepository.SyncCallback() {
+            @Override
+            public void onSyncComplete(boolean ok, int channelCount, String errorMessage) {
+                if (isFinishing() || isDestroyed()) return;
+                if (ok) {
+                    Toast.makeText(MainActivity.this,
+                            channelCount + L10n.t(uiPrefs, "iptv_sync_ok"), Toast.LENGTH_SHORT).show();
+                    reloadWidgets();
+                    if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                        settingsDrawer.refreshCurrentPage();
+                    }
+                } else {
+                    Toast.makeText(MainActivity.this,
+                            L10n.t(uiPrefs, "iptv_sync_err") + (errorMessage != null ? errorMessage : ""),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    private void openIptvPlayer(String channelId) {
+        if (iptvRepository == null || iptvRepository.getChannelCount() == 0) {
+            Toast.makeText(this, L10n.t(uiPrefs, "iptv_no_channels"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(this, IptvPlayerActivity.class);
+        if (channelId != null && !channelId.isEmpty()) {
+            intent.putExtra(IptvPlayerActivity.EXTRA_CHANNEL_ID, channelId);
+        }
+        startActivity(intent);
     }
 
     @Override

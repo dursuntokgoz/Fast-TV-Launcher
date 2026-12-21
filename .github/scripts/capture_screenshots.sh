@@ -1914,13 +1914,184 @@ assert_ui_not_contains /tmp/ui_stage27_after_dismiss.xml "Yerel Ağ HTTP Aktif"
 assert_ui_contains /tmp/ui_stage27_after_dismiss.xml "Favoriler"
 echo "STAGE 27B WEB STUDIO SINGLE-CLICK DISMISS & HOME RETURN OK"
 
-# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 27 stages
+echo "Stage 28: v14.0 Built-in IPTV (M3U8 & Xtream Codes, Web Studio API & Fullscreen Player)..."
+# 28A: Verify IptvPlayerActivity is registered with exported=false
+IPTV_DUMP=$(adb shell dumpsys package com.dursun.atvlauncher)
+if ! echo "$IPTV_DUMP" | grep -Fq "com.dursun.atvlauncher/.IptvPlayerActivity"; then
+    echo "ASSERTION FAILED: IptvPlayerActivity not registered in AndroidManifest!"
+    exit 1
+fi
+echo "STAGE 28A: IptvPlayerActivity registration verified."
+
+# 28B: Start local mock M3U8 + Xtream HTTP server on port 18080 and reverse-forward to emulator
+python3 - <<'PYEOF' >/tmp/iptv_mock.log 2>&1 &
+import http.server, json, socketserver, urllib.parse
+
+M3U_BODY = """#EXTM3U
+#EXTINF:-1 tvg-id="trt1.tr" group-title="Ulusal" tvg-chno="1",TRT 1 HD
+http://127.0.0.1:18080/live/1.m3u8
+#EXTINF:-1 tvg-id="ntvspor.tr" group-title="Spor" tvg-chno="2",NTV Spor HD
+http://127.0.0.1:18080/live/2.m3u8
+#EXTINF:-1 tvg-id="sinema.tr" group-title="Sinema" tvg-chno="3",Sinema TV
+http://127.0.0.1:18080/live/3.m3u8
+"""
+
+class MockIptvHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/playlist.m3u8":
+            data = M3U_BODY.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif parsed.path == "/player_api.php":
+            action = qs.get("action", [""])[0]
+            if action == "get_live_categories":
+                payload = [{"category_id": "10", "category_name": "Xtream Ulusal"}]
+            else:
+                payload = [{"num": 1, "name": "Xtream Test TV", "stream_id": 101, "category_id": "10"}]
+            data = json.dumps(payload).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", 18080), MockIptvHandler) as httpd:
+    httpd.serve_forever()
+PYEOF
+IPTV_MOCK_PID=$!
+sleep 0.6
+adb reverse tcp:18080 tcp:18080
+
+# 28C: Open Web Studio and test /api/iptv/config security (401, 400) + Xtream + M3U8 sync
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_web_studio true
+sleep 1.2
+dump_ui /tmp/ui_stage28_web.xml
+adb forward tcp:8787 tcp:8787
+python3 - /tmp/ui_stage28_web.xml <<'PYEOF'
+import json, re, sys, urllib.request, urllib.error, xml.etree.ElementTree as ET
+
+tree = ET.parse(sys.argv[1])
+pin = None
+for el in tree.getroot().iter('node'):
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', ''))
+    if m:
+        pin = m.group(1)
+        break
+assert pin, "Stage 28C FAILED: Could not extract Web Studio PIN"
+
+def post_iptv(payload, headers=None):
+    data = json.dumps(payload).encode("utf-8")
+    h = {"Content-Type": "application/json"}
+    if headers:
+        h.update(headers)
+    req = urllib.request.Request("http://127.0.0.1:8787/api/iptv/config", data=data, headers=h, method="POST")
+    return urllib.request.urlopen(req, timeout=8)
+
+# 1. No PIN -> 401
+try:
+    post_iptv({"mode": "m3u", "url": "http://127.0.0.1:18080/playlist.m3u8"})
+    sys.exit("Stage 28C FAILED: /api/iptv/config succeeded without PIN!")
+except urllib.error.HTTPError as e:
+    assert e.code == 401, f"Expected 401, got {e.code}"
+print("STAGE 28C: /api/iptv/config 401 guard OK")
+
+# 2. Invalid file:// scheme -> 400
+try:
+    post_iptv({"mode": "m3u", "url": "file:///etc/passwd"}, {"X-Pin": pin})
+    sys.exit("Stage 28C FAILED: file:// URL was accepted!")
+except urllib.error.HTTPError as e:
+    assert e.code == 400, f"Expected 400 for file://, got {e.code}"
+print("STAGE 28C: /api/iptv/config file:// 400 rejection OK")
+
+# 3. Valid Xtream Codes sync -> 200 & password never leaked in /api/iptv/status
+with post_iptv({"mode": "xtream", "server": "http://127.0.0.1:18080", "username": "demo", "password": "secret_pass_99", "useHls": True}, {"X-Pin": pin}) as resp:
+    d = json.loads(resp.read().decode("utf-8"))
+    assert d.get("ok") is True and d.get("channelCount") == 1, f"Bad Xtream response: {d}"
+req_st = urllib.request.Request("http://127.0.0.1:8787/api/iptv/status", headers={"X-Pin": pin})
+with urllib.request.urlopen(req_st, timeout=5) as resp:
+    raw_st = resp.read().decode("utf-8")
+    assert "secret_pass_99" not in raw_st, "Stage 28C FAILED: Xtream password leaked in /api/iptv/status!"
+    st = json.loads(raw_st)
+    assert st.get("mode") == "xtream" and st.get("channelCount") == 1, f"Bad status: {st}"
+print("STAGE 28C: Xtream sync & secret redaction OK")
+
+# 4. Valid M3U8 sync -> 200, channelCount == 3
+with post_iptv({"mode": "m3u", "url": "http://127.0.0.1:18080/playlist.m3u8"}, {"X-Pin": pin}) as resp:
+    d = json.loads(resp.read().decode("utf-8"))
+    assert d.get("ok") is True and d.get("channelCount") == 3, f"Expected 3 M3U channels, got {d}"
+print("STAGE 28C: M3U8 sync OK (3 channels)")
+PYEOF
+# Dismiss Web Studio dialog
+adb shell input keyevent 23
+sleep 0.8
+adb forward --remove tcp:8787 || true
+
+# 28D: Launch IptvPlayerActivity via demo_iptv_player, open Channel List overlay, capture screenshot, return Home
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_iptv_player true
+sleep 1.4
+adb shell input keyevent 23
+sleep 1.0
+adb exec-out screencap -p > screenshots/stage28_iptv_player.png
+dump_ui /tmp/ui_stage28_player.xml
+assert_ui_contains /tmp/ui_stage28_player.xml "TRT 1 HD"
+assert_ui_contains /tmp/ui_stage28_player.xml "NTV Spor HD"
+assert_ui_contains /tmp/ui_stage28_player.xml "Sinema TV"
+assert_ui_contains /tmp/ui_stage28_player.xml "Ulusal"
+echo "STAGE 28D: IptvPlayerActivity Channel List overlay & groups verified."
+
+# Press BACK twice (close overlay -> exit player back to Launcher Home)
+adb shell input keyevent 4
+sleep 0.6
+adb shell input keyevent 4
+sleep 1.0
+dump_ui /tmp/ui_stage28_home.xml
+assert_ui_contains /tmp/ui_stage28_home.xml "Favoriler"
+echo "STAGE 28D: Clean return to Home verified."
+
+# Clean up mock IPTV config & stop mock HTTP server
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_web_studio true
+sleep 1.0
+dump_ui /tmp/ui_stage28_cleanup_web.xml
+adb forward tcp:8787 tcp:8787
+python3 - /tmp/ui_stage28_cleanup_web.xml <<'PYEOF'
+import json, re, sys, urllib.request, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+pin = None
+for el in tree.getroot().iter('node'):
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', ''))
+    if m:
+        pin = m.group(1)
+        break
+if pin:
+    data = json.dumps({"mode": "off"}).encode("utf-8")
+    req = urllib.request.Request("http://127.0.0.1:8787/api/iptv/config", data=data,
+        headers={"Content-Type": "application/json", "X-Pin": pin}, method="POST")
+    urllib.request.urlopen(req, timeout=5).read()
+PYEOF
+adb shell input keyevent 23
+sleep 0.6
+adb forward --remove tcp:8787 || true
+adb reverse --remove tcp:18080 || true
+kill "$IPTV_MOCK_PID" 2>/dev/null || true
+
+# Verify zero uncaught AndroidRuntime crashes in our launcher package across all 28 stages
 if adb logcat -d -s AndroidRuntime:E | grep -Fq "com.dursun.atvlauncher"; then
     echo "FATAL CRASH DETECTED IN LOGCAT:"
     adb logcat -d -s AndroidRuntime:E
     exit 1
 fi
-echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 27 stages."
+echo "LOGCAT CHECK PASSED: Zero crashes in com.dursun.atvlauncher across all 28 stages."
 
 file screenshots/*.png
 ls -lh screenshots/

@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v13.0
+# Fast TV Launcher (FTL) — v14.0
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -6,10 +6,13 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 622 JVM birim testi, 27 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+*(Tüm derlemeler, 700 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
 ![Ana Ekran](screenshots/stage1_home.png)
+
+### v14.0 Dahili IPTV (M3U8 / Xtream Codes) & Tam Ekran Kumanda-Dostu Oynatıcı (Stage 28)
+![v14.0 Dahili IPTV Oynatıcı](screenshots/stage28_iptv_player.png)
 
 ### v13.0 Görsel Mükemmellik — Mücevher Tonlu Monogramlar, Kırpılmayan Dış Odak Halesi & Yüksek Kontrastlı Tüm Uygulamalar (Stage 27)
 ![v13.0 Görsel Mükemmellik](screenshots/stage27_visual_polish.png)
@@ -70,7 +73,19 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v13.0)
+## Sürüm Geçmişi (v7.0 → v14.0)
+
+### v14.0 — "Built-in IPTV (M3U/M3U8 & Xtream Codes)" (Sıfır Bağımlılıklı Dahili Canlı TV Motoru, Web Studio IPTV & Tam Ekran Oynatıcı)
+- **Saf Java 8 IPTV Çekirdeği (`IptvChannel`, `IptvM3uParser`, `IptvXtreamClient`, `IptvRepository`):**
+  - Sıfır harici kütüphane ve Gradle olmadan satır-satır bellek-dostu M3U/M3U8 ayrıştırıcısı (UTF-8 BOM temizliği, `#EXTINF` `tvg-id`/`tvg-logo`/`group-title`/`tvg-chno`, `#EXTGRP`, `#EXTVLCOPT`, `#KODIPROP`, `15 MB` / `5.000` kanal güvenlik sınırı, katı `http://`/`https://` şema doğrulaması).
+  - Saf Java 8 Xtream Codes istemcisi (`normalizeServer`, yapıştırılan `get.php` / `player_api.php` bağlantılarından otomatik kimlik ayrıştırma `fromUrl`, HLS `.m3u8` / MPEG-TS `.ts` desteği).
+  - IPTV kimlik bilgileri ve favoriler ayrı özel `ftl_iptv_prefs_v1` dosyasında tutulur (`BackupRestoreManager` JSON yedeğine asla sızmaz); kanallar atomik `channels_v1.tsv` + bellek içi önbellekle UI thread'i kilitlemeden sunulur.
+- **Tam Ekran Kumanda-Dostu IPTV Oynatıcı (`IptvPlayerActivity`):**
+  - Android yerleşik `MediaPlayer` + `SurfaceView` motoru (`User-Agent` / `Referer` aktarımı, `Sığdır / Doldur / 16:9` en-boy oranı), 3.5 sn otomatik gizlenen fırçalanmış obsidyen Bilgi Çubuğu, `OK` ile kategori/favori filtreli sol kanal listesi, `CH+/CH-`/`▲▼` hızlı zapping, `MENU`/`INFO` seçenekleri ve egzotik codec'ler için tek tıkla **Harici Oynatıcıda Aç (`ACTION_VIEW`)** geri dönüşü.
+- **Ana Ekran, Ayarlar, Web Studio & Ağ Güvenliği Entegrasyonu:**
+  - *Ayarlar → Widget Yönetimi → IPTV (M3U8 / Xtream)* ve **Telefondan Yönet (Web Studio `:8787`)** üzerinden kopyala-yapıştırla M3U8/Xtream kurulumu (`GET /api/iptv/status`, `POST /api/iptv/config` — PIN korumalı, şifre maskeli).
+  - Favori/canlı IPTV kanalları doğrudan Ana Ekran `OTT & TV Kanalları` şeridinde tek tıkla açılır; `res/xml/network_security_config.xml` yalnızca kullanıcı IPTV yayınları için HTTP'ye izin verirken tüm sistem uçlarını HTTPS-only kilitler.
+- **Genişletilmiş Doğrulama:** **700 JVM birim testi** (`scripts/run_tests.sh`) ve mock M3U8/Xtream + Web Studio + `IptvPlayerActivity` doğrulaması yapan **28 aşamalı** `tv_1080p` emülatör CI (`Stage 28`).
 
 ### v13.0 — "Visual Excellence" (Mücevher Tonlu Monogramlar, Sıfır-Tahsis Dış Odak Halesi & Stüdyo Kalitesinde Diyaloglar)
 - **8 Mücevher Tonlu Mimari Monogram Paleti & Katmanlı Cam Amblem (`ColorExtractor` v4 + `IconQualityInspector` + `PremiumTileView` + `OttWidgetFactory`):**

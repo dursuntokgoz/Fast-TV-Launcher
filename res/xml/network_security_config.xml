@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow user-configured http:// IPTV panels and streams on Android 9-14 -->
+    <base-config cleartextTrafficPermitted="true" />
+
+    <!-- Enforce strict HTTPS-only for all built-in FTL system endpoints -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">api.github.com</domain>
+        <domain includeSubdomains="true">objects.githubusercontent.com</domain>
+        <domain includeSubdomains="true">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="true">bing.com</domain>
+        <domain includeSubdomains="true">www.bing.com</domain>
+        <domain includeSubdomains="true">th.bing.com</domain>
+        <domain includeSubdomains="true">api.open-meteo.com</domain>
+        <domain includeSubdomains="true">geocoding-api.open-meteo.com</domain>
+    </domain-config>
+</network-security-config>

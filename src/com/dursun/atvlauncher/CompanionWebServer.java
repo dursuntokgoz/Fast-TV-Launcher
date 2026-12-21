@@ -368,6 +368,10 @@ public final class CompanionWebServer {
             } else {
                 sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid banner\"}");
             }
+        } else if ("GET".equals(method) && "/api/iptv/status".equals(path)) {
+            sendJson(out, 200, buildIptvStatusJson());
+        } else if ("POST".equals(method) && "/api/iptv/config".equals(path)) {
+            handleIptvConfigPost(out, bodyBytes);
         } else {
             sendJson(out, 404, "{\"ok\":false,\"error\":\"Not found\"}");
         }
@@ -536,6 +540,81 @@ public final class CompanionWebServer {
         if (n[0] == 192 && n[1] == 168) return true;
         if (n[0] == 169 && n[1] == 254) return true;
         return false;
+    }
+
+    private String buildIptvStatusJson() throws Exception {
+        IptvRepository iptv = IptvRepository.getInstance(appCtx);
+        int mode = iptv.getMode();
+        String modeStr = (mode == IptvRepository.MODE_M3U) ? "m3u"
+                : (mode == IptvRepository.MODE_XTREAM ? "xtream" : "off");
+        JSONObject obj = new JSONObject();
+        obj.put("ok", true);
+        obj.put("mode", modeStr);
+        obj.put("serverHost", iptv.getSafeServerHost());
+        obj.put("channelCount", iptv.getChannelCount());
+        obj.put("useHls", iptv.isUseHls());
+        return obj.toString();
+    }
+
+    private void handleIptvConfigPost(OutputStream out, byte[] bodyBytes) throws Exception {
+        JSONObject b = parseJsonBody(bodyBytes);
+        if (b == null) {
+            sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+            return;
+        }
+        IptvRepository iptv = IptvRepository.getInstance(appCtx);
+        String mode = b.optString("mode", "").trim().toLowerCase(Locale.US);
+        boolean useHls = b.optBoolean("useHls", iptv.isUseHls());
+
+        if ("off".equals(mode)) {
+            iptv.clearAll();
+            notifyDataMutated();
+            sendJson(out, 200, "{\"ok\":true,\"channelCount\":0}");
+            return;
+        }
+
+        if ("m3u".equals(mode)) {
+            String url = b.optString("url", "").trim();
+            if (!IptvM3uParser.isAllowedStreamUrl(url)) {
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid URL scheme\"}");
+                return;
+            }
+            IptvXtreamClient.Config detected = IptvXtreamClient.fromUrl(url);
+            if (detected != null) {
+                iptv.saveXtreamConfig(new IptvXtreamClient.Config(
+                        detected.server, detected.username, detected.password, useHls));
+            } else {
+                iptv.saveM3uConfig(url);
+                iptv.setUseHls(useHls);
+            }
+        } else if ("xtream".equals(mode)) {
+            String serverRaw = b.optString("server", "").trim();
+            String user = b.optString("username", "").trim();
+            String pass = b.optString("password", "").trim();
+            String normServer = IptvXtreamClient.normalizeServer(serverRaw);
+            if (normServer == null || user.isEmpty() || pass.isEmpty()) {
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid Xtream config\"}");
+                return;
+            }
+            iptv.saveXtreamConfig(new IptvXtreamClient.Config(normServer, user, pass, useHls));
+        } else {
+            sendJson(out, 400, "{\"ok\":false,\"error\":\"Invalid mode\"}");
+            return;
+        }
+
+        try {
+            int count = iptv.syncBlocking();
+            notifyDataMutated();
+            JSONObject res = new JSONObject();
+            res.put("ok", true);
+            res.put("channelCount", count);
+            sendJson(out, 200, res.toString());
+        } catch (Exception e) {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("error", e.getMessage() != null ? e.getMessage() : "Sync failed");
+            sendJson(out, 400, err.toString());
+        }
     }
 
     private String resolveAppVersionName() {
@@ -720,6 +799,13 @@ public final class CompanionWebServer {
         String boostRam = escapeHtml(L10n.tForLang(lang, "key_ram"));
         String dlBackupLbl = escapeHtml(L10n.tForLang(lang, "web_download_backup"));
         String uploadWp = escapeHtml(L10n.tForLang(lang, "web_upload_wp"));
+        String iptvTitle = escapeHtml(L10n.tForLang(lang, "iptv_title"));
+        String iptvM3uHint = escapeHtml(L10n.tForLang(lang, "iptv_m3u_hint"));
+        String iptvServerLbl = escapeHtml(L10n.tForLang(lang, "iptv_xtream_server"));
+        String iptvUserLbl = escapeHtml(L10n.tForLang(lang, "iptv_xtream_user"));
+        String iptvPassLbl = escapeHtml(L10n.tForLang(lang, "iptv_xtream_pass"));
+        String iptvSaveLbl = escapeHtml(L10n.tForLang(lang, "web_iptv_save"));
+        String iptvClearLbl = escapeHtml(L10n.tForLang(lang, "iptv_clear"));
         String appsTitle = escapeHtml(L10n.tForLang(lang, "apps"));
 
         String jsTooMany = escapeJs(L10n.tForLang(lang, "web_too_many_pins"));
@@ -732,6 +818,10 @@ public final class CompanionWebServer {
         String jsNewName = escapeJs(L10n.tForLang(lang, "web_new_name_prompt"));
         String jsWpUpdated = escapeJs(L10n.tForLang(lang, "web_wp_updated"));
         String jsInvalidImg = escapeJs(L10n.tForLang(lang, "web_invalid_img"));
+        String jsIptvSaved = escapeJs(L10n.tForLang(lang, "web_iptv_saved"));
+        String jsIptvChSuffix = escapeJs(L10n.tForLang(lang, "iptv_channels_suffix"));
+        String jsIptvCleared = escapeJs(L10n.tForLang(lang, "iptv_cleared"));
+        String jsIptvErr = escapeJs(L10n.tForLang(lang, "iptv_invalid_url"));
 
         return "<!doctype html><html lang='" + langAttr + "'><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -740,9 +830,9 @@ public final class CompanionWebServer {
                 + ".card{background:#151e2e;border:1px solid #26334a;border-radius:14px;padding:16px;margin-bottom:14px}"
                 + "h1{font-size:20px;margin:0 0 6px}button{background:#38bdf8;color:#08101c;border:0;border-radius:9px;"
                 + "padding:9px 14px;font-weight:600;cursor:pointer;margin:4px 4px 0 0}button.sec{background:#26334a;color:#e2e8f0}"
-                + "input{background:#0b111d;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px 10px}"
+                + "input,select{background:#0b111d;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px 10px}"
                 + ".row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;gap:8px}"
-                + ".pkg{font-size:11px;color:#94a3b8}</style></head><body>"
+                + ".pkg{font-size:11px;color:#94a3b8}.field{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}</style></head><body>"
                 + "<div class='card'><h1>Fast TV Launcher (FTL) — Web Studio</h1>"
                 + "<div id='meta'>" + enterPin + "</div>"
                 + "<div style='margin-top:10px'><input id='pin' placeholder='" + pinPlaceholder + "' maxlength='4' style='width:120px'>"
@@ -752,9 +842,29 @@ public final class CompanionWebServer {
                 + "<button id='btnBoost'>" + boostRam + "</button>"
                 + "<button class='sec' id='btnBackup'>" + dlBackupLbl + "</button>"
                 + "</div><div style='margin-top:10px'>" + uploadWp + ": <input id='wpFile' type='file' accept='image/*'></div></div>"
+                + "<div class='card'><b>" + iptvTitle + "</b> <span id='iptvMeta' class='pkg'></span>"
+                + "<div class='field'><select id='iptvMode'><option value='m3u'>M3U / M3U8 URL</option><option value='xtream'>Xtream Codes</option></select>"
+                + "<select id='iptvFmt'><option value='hls'>HLS (.m3u8)</option><option value='ts'>MPEG-TS (.ts)</option></select></div>"
+                + "<div id='iptvM3uBox' class='field'><input id='iptvUrl' placeholder='" + iptvM3uHint + "' style='flex:1;min-width:220px'></div>"
+                + "<div id='iptvXtBox' class='field' style='display:none'><input id='iptvSrv' placeholder='" + iptvServerLbl + "' style='flex:1;min-width:180px'>"
+                + "<input id='iptvUser' placeholder='" + iptvUserLbl + "' style='width:130px'>"
+                + "<input id='iptvPass' type='password' placeholder='" + iptvPassLbl + "' style='width:130px'></div>"
+                + "<div style='margin-top:8px'><button id='btnIptvSave'>" + iptvSaveLbl + "</button>"
+                + "<button class='sec' id='btnIptvClear'>" + iptvClearLbl + "</button></div></div>"
                 + "<div class='card'><b>" + appsTitle + "</b><div id='apps'></div></div></div>"
                 + "<script>let P='';async function req(u,o){o=o||{};o.headers=Object.assign({'X-Pin':P},o.headers||{});return fetch(u,o);}"
                 + "function mkBtn(txt,cls,fn){let b=document.createElement('button');b.className=cls;b.textContent=txt;b.addEventListener('click',fn);return b;}"
+                + "function toggleIptvMode(){let xt=document.getElementById('iptvMode').value==='xtream';"
+                + "document.getElementById('iptvM3uBox').style.display=xt?'none':'flex';"
+                + "document.getElementById('iptvXtBox').style.display=xt?'flex':'none';}"
+                + "async function loadIptv(){let r=await req('/api/iptv/status');if(!r.ok)return;let d=await r.json();"
+                + "document.getElementById('iptvMeta').textContent=d.channelCount>0?(d.channelCount+'" + jsIptvChSuffix + "'+(d.serverHost?' · '+d.serverHost:'')):'';}"
+                + "async function saveIptv(){let m=document.getElementById('iptvMode').value;let hls=document.getElementById('iptvFmt').value==='hls';"
+                + "let payload=m==='xtream'?{mode:'xtream',server:document.getElementById('iptvSrv').value,username:document.getElementById('iptvUser').value,password:document.getElementById('iptvPass').value,useHls:hls}:{mode:'m3u',url:document.getElementById('iptvUrl').value,useHls:hls};"
+                + "let r=await req('/api/iptv/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});"
+                + "let d=await r.json();if(r.ok&&d.ok){alert('" + jsIptvSaved + ": '+d.channelCount+'" + jsIptvChSuffix + "');loadIptv();}else{alert(d.error||'" + jsIptvErr + "');}}"
+                + "async function clearIptv(){let r=await req('/api/iptv/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'off'})});"
+                + "if(r.ok){alert('" + jsIptvCleared + "');loadIptv();}}"
                 + "async function load(){P=document.getElementById('pin').value.trim();let r=await req('/api/status');"
                 + "if(r.status===429){alert('" + jsTooMany + "');return;}"
                 + "if(!r.ok){alert('" + jsWrongPin + "');return;}let d=await r.json();document.getElementById('panel').style.display='block';"
@@ -768,7 +878,7 @@ public final class CompanionWebServer {
                 + "right.appendChild(mkBtn('" + jsRenameBtn + "','sec',()=>ren(a.pkg,a.label)));"
                 + "right.appendChild(mkBtn(a.favorite?'★':'☆','sec',()=>act('/api/app/favorite?pkg='+encodeURIComponent(a.pkg))));"
                 + "right.appendChild(mkBtn(a.hidden?'" + jsShowBtn + "':'" + jsHideBtn + "','sec',()=>act('/api/app/hide?pkg='+encodeURIComponent(a.pkg))));"
-                + "row.appendChild(left);row.appendChild(right);wrap.appendChild(row);}}"
+                + "row.appendChild(left);row.appendChild(right);wrap.appendChild(row);}loadIptv();}"
                 + "async function act(u){await req(u,{method:'POST'});load();}"
                 + "async function ren(p,cur){let n=prompt('" + jsNewName + "',cur);if(n!==null){await req('/api/app/rename?pkg='+encodeURIComponent(p)+'&label='+encodeURIComponent(n),{method:'POST'});load();}}"
                 + "async function boost(){let r=await req('/api/ram-boost',{method:'POST'});if(!r.ok)return;let d=await r.json();alert('" + jsFreeRam + ": '+d.availAfterMb+' MB (+'+d.freedMb+' MB)');load();}"
@@ -779,6 +889,9 @@ public final class CompanionWebServer {
                 + "document.getElementById('btnBoost').addEventListener('click',boost);"
                 + "document.getElementById('btnBackup').addEventListener('click',dlBackup);"
                 + "document.getElementById('wpFile').addEventListener('change',function(){upWp(this);});"
+                + "document.getElementById('iptvMode').addEventListener('change',toggleIptvMode);"
+                + "document.getElementById('btnIptvSave').addEventListener('click',saveIptv);"
+                + "document.getElementById('btnIptvClear').addEventListener('click',clearIptv);"
                 + "</script></body></html>";
     }
 

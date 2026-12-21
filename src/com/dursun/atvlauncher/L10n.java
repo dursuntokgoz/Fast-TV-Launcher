@@ -575,6 +575,65 @@ public final class L10n {
         put("web_new_name_prompt", "Yeni ad:", "New name:", "Neuer Name:");
         put("web_wp_updated", "Duvar kağıdı güncellendi!", "Wallpaper updated!", "Hintergrund aktualisiert!");
         put("web_invalid_img", "Geçersiz görsel", "Invalid image", "Ungültiges Bild");
+
+        // v14.0 Built-in IPTV (M3U8 / Xtream) & Player
+        put("iptv_title", "IPTV (M3U8 / Xtream)", "IPTV (M3U8 / Xtream)", "IPTV (M3U8 / Xtream)");
+        put("iptv_channels_suffix", " kanal", " channels", " Kanäle");
+        put("iptv_enter_m3u", "M3U / M3U8 URL Gir", "Enter M3U / M3U8 URL", "M3U / M3U8-URL eingeben");
+        put("iptv_m3u_hint", "http://... veya get.php?username=...",
+                "http://... or get.php?username=...",
+                "http://... oder get.php?username=...");
+        put("iptv_enter_xtream", "Xtream Codes Gir", "Enter Xtream Codes", "Xtream Codes eingeben");
+        put("iptv_xtream_server", "Xtream Sunucu URL", "Xtream Server URL", "Xtream-Server-URL");
+        put("iptv_xtream_server_hint", "Örn: http://panel.ornek.com:8080",
+                "e.g. http://panel.example.com:8080",
+                "z.B. http://panel.beispiel.de:8080");
+        put("iptv_xtream_user", "Kullanıcı Adı", "Username", "Benutzername");
+        put("iptv_xtream_pass", "Şifre", "Password", "Passwort");
+        put("iptv_open_player", "Canlı TV / IPTV Oynatıcıyı Aç",
+                "Open Live TV / IPTV Player",
+                "Live-TV / IPTV-Player öffnen");
+        put("iptv_sync_now", "Kanalları Güncelle (Senkronize Et)",
+                "Sync Channels Now",
+                "Kanäle jetzt synchronisieren");
+        put("iptv_format_prefix", "Yayın Formatı: ", "Stream Format: ", "Stream-Format: ");
+        put("iptv_via_web", "Telefondan Gir (Web Studio :8787)",
+                "Setup from Phone (Web Studio :8787)",
+                "Per Handy einrichten (Web Studio :8787)");
+        put("iptv_clear", "IPTV Kaynağını Temizle", "Clear IPTV Source", "IPTV-Quelle löschen");
+        put("iptv_syncing", "IPTV kanalları yükleniyor...",
+                "Syncing IPTV channels...",
+                "IPTV-Kanäle werden geladen...");
+        put("iptv_sync_ok", " kanal yüklendi", " channels loaded", " Kanäle geladen");
+        put("iptv_sync_err", "IPTV senkronizasyon hatası: ",
+                "IPTV sync error: ",
+                "IPTV-Synchronisierungsfehler: ");
+        put("iptv_invalid_url", "Geçersiz URL (yalnızca http:// veya https://)",
+                "Invalid URL (http:// or https:// only)",
+                "Ungültige URL (nur http:// oder https://)");
+        put("iptv_cleared", "IPTV kaynağı temizlendi", "IPTV source cleared", "IPTV-Quelle gelöscht");
+        put("iptv_no_channels", "Henüz IPTV kanalı yok", "No IPTV channels loaded", "Keine IPTV-Kanäle geladen");
+        put("iptv_player_hints", "OK: Kanallar  ·  ▲▼: Değiştir  ·  MENU: Seçenekler",
+                "OK: Channels  ·  ▲▼: Zap  ·  MENU: Options",
+                "OK: Kanäle  ·  ▲▼: Wechseln  ·  MENU: Optionen");
+        put("iptv_channel_list", "Kanallar", "Channels", "Kanäle");
+        put("iptv_options", "Oynatıcı Seçenekleri", "Player Options", "Player-Optionen");
+        put("iptv_fav_add", "Favorilere Ekle", "Add to Favorites", "Zu Favoriten hinzufügen");
+        put("iptv_fav_remove", "Favorilerden Çıkar", "Remove from Favorites", "Aus Favoriten entfernen");
+        put("iptv_aspect_prefix", "En-Boy Oranı: ", "Aspect Ratio: ", "Seitenverhältnis: ");
+        put("iptv_aspect_fit", "Sığdır", "Fit", "Anpassen");
+        put("iptv_aspect_fill", "Doldur", "Fill", "Füllen");
+        put("iptv_external_player", "Harici Oynatıcıda Aç", "Open in External Player", "Im externen Player öffnen");
+        put("iptv_external_missing", "Uygun harici video oynatıcı bulunamadı",
+                "No external video player found",
+                "Kein externer Videoplayer gefunden");
+        put("iptv_retry", "Tekrar Dene", "Retry", "Erneut versuchen");
+        put("iptv_stream_error", "Yayın açılamadı veya codec desteklenmiyor",
+                "Stream failed or codec unsupported",
+                "Stream fehlgeschlagen oder Codec nicht unterstützt");
+        put("iptv_buffering", "Yayın bağlanıyor...", "Connecting to stream...", "Verbinde mit Stream...");
+        put("web_iptv_save", "Kaydet & Senkronize Et", "Save & Sync", "Speichern & Synchronisieren");
+        put("web_iptv_saved", "IPTV kaydedildi", "IPTV saved", "IPTV gespeichert");
     }
 
     private static void put(String key, String tr, String en, String de) {

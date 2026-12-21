@@ -1,9 +1,12 @@
 package com.dursun.atvlauncher;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StringReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -58,6 +61,9 @@ public final class FtlUnitTests {
         testLabelNormalizer();
         testL10nCompleteness();
         testVisualExcellencePalettesAndMonograms();
+        testIptvM3uParser();
+        testIptvXtreamClient();
+        testIptvRepositoryTsvAndIsolation();
 
         System.out.println("FTL JVM Unit Tests: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) {
@@ -838,5 +844,130 @@ public final class FtlUnitTests {
                         && !lanBadge[0].trim().isEmpty()
                         && !lanBadge[1].trim().isEmpty()
                         && !lanBadge[2].trim().isEmpty());
+    }
+
+    private static void testIptvM3uParser() throws Exception {
+        check("m3u url allow http", IptvM3uParser.isAllowedStreamUrl("http://panel.example.com:8080/live/1.m3u8"));
+        check("m3u url allow https", IptvM3uParser.isAllowedStreamUrl("https://cdn.example.com/stream.m3u8"));
+        check("m3u url reject file", !IptvM3uParser.isAllowedStreamUrl("file:///etc/passwd"));
+        check("m3u url reject content", !IptvM3uParser.isAllowedStreamUrl("content://com.android.provider/1"));
+        check("m3u url reject javascript", !IptvM3uParser.isAllowedStreamUrl("javascript:alert(1)"));
+        check("m3u url reject blank", !IptvM3uParser.isAllowedStreamUrl("   "));
+        check("m3u url reject control char", !IptvM3uParser.isAllowedStreamUrl("http://example.com/\nfoo"));
+
+        String sample = "\uFEFF#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"trt1.tr\" tvg-name=\"TRT 1\" tvg-logo=\"https://cdn.example.com/trt1.png\" group-title=\"Ulusal, HD\" tvg-chno=\"1\",TRT 1 HD\n"
+                + "#EXTVLCOPT:http-user-agent=CustomUA/1.0\n"
+                + "#EXTVLCOPT:http-referrer=https://ref.example.com/\n"
+                + "http://stream.example.com:8080/trt1.m3u8\n"
+                + "#EXTINF:-1,Bad File Channel\n"
+                + "file:///etc/passwd\n"
+                + "#EXTINF:-1,NTV Spor\n"
+                + "#EXTGRP:Spor\n"
+                + "#KODIPROP:inputstream.adaptive.stream_headers=User-Agent=KodiUA&Referer=https://kodi.example.com/\n"
+                + "https://stream.example.com/ntvspor.m3u8\n";
+
+        List<IptvChannel> list = IptvM3uParser.parseString(sample);
+        check("m3u parsed valid channel count == 2", list.size() == 2);
+        if (list.size() == 2) {
+            IptvChannel c1 = list.get(0);
+            check("m3u c1 stable tvg-id", "id:trt1.tr".equals(c1.id));
+            check("m3u c1 chno == 1", c1.number == 1);
+            check("m3u c1 name after comma outside quotes", "TRT 1 HD".equals(c1.name));
+            check("m3u c1 group preserves comma inside quotes", "Ulusal, HD".equals(c1.group));
+            check("m3u c1 logo parsed", "https://cdn.example.com/trt1.png".equals(c1.logoUrl));
+            check("m3u c1 vlc user-agent", "CustomUA/1.0".equals(c1.userAgent));
+            check("m3u c1 vlc referer", "https://ref.example.com/".equals(c1.referer));
+
+            IptvChannel c2 = list.get(1);
+            check("m3u c2 url hash id", c2.id.startsWith("url:") && c2.id.length() == 44);
+            check("m3u c2 extgrp parsed", "Spor".equals(c2.group));
+            check("m3u c2 kodiprop ua", "KodiUA".equals(c2.userAgent));
+            check("m3u c2 kodiprop referer", "https://kodi.example.com/".equals(c2.referer));
+        }
+
+        // Max channel cap enforcement
+        StringBuilder many = new StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 10; i++) {
+            many.append("#EXTINF:-1,CH ").append(i).append("\nhttp://example.com/").append(i).append(".m3u8\n");
+        }
+        List<IptvChannel> capped = IptvM3uParser.parse(
+                new ByteArrayInputStream(many.toString().getBytes("UTF-8")),
+                IptvM3uParser.MAX_M3U_BYTES,
+                3);
+        check("m3u max channel cap enforced (3)", capped.size() == 3);
+    }
+
+    private static void testIptvXtreamClient() {
+        check("xtream normalize host:port",
+                "http://panel.example.com:8080".equals(IptvXtreamClient.normalizeServer("panel.example.com:8080")));
+        check("xtream normalize trailing slash",
+                "http://panel.example.com:8080".equals(IptvXtreamClient.normalizeServer("http://panel.example.com:8080/")));
+        check("xtream normalize strips path/query",
+                "https://panel.example.com".equals(IptvXtreamClient.normalizeServer("https://panel.example.com/get.php?username=a")));
+        check("xtream normalize reject file", IptvXtreamClient.normalizeServer("file:///etc/passwd") == null);
+        check("xtream normalize reject javascript", IptvXtreamClient.normalizeServer("javascript:alert(1)") == null);
+        check("xtream normalize reject userinfo", IptvXtreamClient.normalizeServer("http://user:pass@evil.com:8080") == null);
+
+        IptvXtreamClient.Config fromGet = IptvXtreamClient.fromUrl(
+                "http://tv.example.com:8080/get.php?username=alice&password=s3cr3t&type=m3u_plus&output=ts");
+        check("xtream fromUrl get.php non-null", fromGet != null);
+        if (fromGet != null) {
+            check("xtream fromUrl server", "http://tv.example.com:8080".equals(fromGet.server));
+            check("xtream fromUrl user", "alice".equals(fromGet.username));
+            check("xtream fromUrl pass", "s3cr3t".equals(fromGet.password));
+            check("xtream fromUrl ts mode", !fromGet.useHls);
+        }
+
+        IptvXtreamClient.Config fromApi = IptvXtreamClient.fromUrl(
+                "https://tv.example.com/player_api.php?username=bob&password=pw");
+        check("xtream fromUrl player_api non-null & default HLS", fromApi != null && fromApi.useHls);
+        check("xtream fromUrl plain m3u returns null",
+                IptvXtreamClient.fromUrl("https://example.com/playlist.m3u8") == null);
+
+        IptvXtreamClient.Config hlsCfg = new IptvXtreamClient.Config("http://tv.example.com:8080", "a b", "p/w", true);
+        String liveHls = IptvXtreamClient.buildLiveUrl(hlsCfg, 42L);
+        check("xtream buildLiveUrl HLS & encoding",
+                "http://tv.example.com:8080/live/a%20b/p%2Fw/42.m3u8".equals(liveHls));
+
+        IptvXtreamClient.Config tsCfg = new IptvXtreamClient.Config("http://tv.example.com:8080", "u", "p", false);
+        check("xtream buildLiveUrl TS",
+                "http://tv.example.com:8080/live/u/p/99.ts".equals(IptvXtreamClient.buildLiveUrl(tsCfg, 99L)));
+        check("xtream buildApiUrl action",
+                "http://tv.example.com:8080/player_api.php?username=u&password=p&action=get_live_streams"
+                        .equals(IptvXtreamClient.buildApiUrl(tsCfg, "get_live_streams")));
+    }
+
+    private static void testIptvRepositoryTsvAndIsolation() throws Exception {
+        check("iptv prefs isolated from main launcher prefs",
+                !"atv_launcher_prefs".equals(IptvRepository.IPTV_PREFS_NAME));
+
+        List<IptvChannel> orig = new ArrayList<>();
+        orig.add(new IptvChannel(
+                "id:ch1", 1, "TRT\t1\nHD\\Test",
+                "http://example.com/live/1.m3u8", "Ulusal\tHD",
+                "https://example.com/logo.png", "UA/1", "https://ref.example.com", 101L));
+        orig.add(new IptvChannel(
+                "xt:202", 2, "Spor TV",
+                "https://example.com/live/2.ts", "Spor",
+                "", "", "", 202L));
+
+        String tsv = IptvRepository.serializeChannelsToTsv(orig);
+        List<IptvChannel> parsed = IptvRepository.parseChannelsFromTsv(new BufferedReader(new StringReader(tsv)));
+        check("tsv round-trip count == 2", parsed.size() == 2);
+        if (parsed.size() == 2) {
+            IptvChannel p1 = parsed.get(0);
+            check("tsv round-trip escaped name preserved", "TRT\t1\nHD\\Test".equals(p1.name));
+            check("tsv round-trip escaped group preserved", "Ulusal\tHD".equals(p1.group));
+            check("tsv round-trip streamId preserved", p1.streamId == 101L);
+            check("tsv round-trip ua/referer preserved", "UA/1".equals(p1.userAgent) && "https://ref.example.com".equals(p1.referer));
+        }
+
+        String trHtml = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_TR);
+        String enHtml = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_EN);
+        check("web studio IPTV section present & XSS-safe",
+                trHtml.contains("/api/iptv/config") && enHtml.contains("/api/iptv/status")
+                        && !trHtml.contains("innerHTML") && !enHtml.contains("innerHTML")
+                        && !trHtml.contains("?pin=") && !enHtml.contains("?pin="));
     }
 }
