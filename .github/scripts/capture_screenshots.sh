@@ -1915,13 +1915,19 @@ assert_ui_contains /tmp/ui_stage27_after_dismiss.xml "Favoriler"
 echo "STAGE 27B WEB STUDIO SINGLE-CLICK DISMISS & HOME RETURN OK"
 
 echo "Stage 28: v14.0 Built-in IPTV (M3U8 & Xtream Codes, Web Studio API & Fullscreen Player)..."
-# 28A: Verify IptvPlayerActivity is registered with exported=false
-IPTV_DUMP=$(adb shell dumpsys package com.dursun.atvlauncher)
-if ! echo "$IPTV_DUMP" | grep -Fq "com.dursun.atvlauncher/.IptvPlayerActivity"; then
+# 28A: Verify IptvPlayerActivity is registered with exported=false in built APK manifest
+AAPT_BIN="$(command -v aapt || ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/*/aapt 2>/dev/null | sort -V | tail -n 1)"
+IPTV_MANIFEST_BLOCK=$("$AAPT_BIN" dump xmltree build/atv-launcher.apk AndroidManifest.xml | grep -A 4 'IptvPlayerActivity' || true)
+if ! echo "$IPTV_MANIFEST_BLOCK" | grep -Fq 'IptvPlayerActivity'; then
     echo "ASSERTION FAILED: IptvPlayerActivity not registered in AndroidManifest!"
     exit 1
 fi
-echo "STAGE 28A: IptvPlayerActivity registration verified."
+if ! echo "$IPTV_MANIFEST_BLOCK" | grep -Fq 'android:exported(0x01010010)=(type 0x12)0x0'; then
+    echo "ASSERTION FAILED: IptvPlayerActivity must have exported=false!"
+    echo "$IPTV_MANIFEST_BLOCK"
+    exit 1
+fi
+echo "STAGE 28A: IptvPlayerActivity (exported=false) manifest verification OK."
 
 # 28B: Start local mock M3U8 + Xtream HTTP server on port 18080 and reverse-forward to emulator
 python3 - <<'PYEOF' >/tmp/iptv_mock.log 2>&1 &
