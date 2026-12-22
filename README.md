@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v14.1
+# Fast TV Launcher (FTL) — v14.2
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -73,7 +73,10 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v14.1)
+## Sürüm Geçmişi (v7.0 → v14.2)
+
+### v14.2 — Mobil-Öncelikli Fırçalanmış Obsidyen Web Studio (`:8787`)
+- **Yenilenen Mobil Web Arayüzü (`CompanionWebServer`):** FTL `>>` SVG logosu, büyük rakam klavyeli (`inputmode="numeric"`) PIN kartı, `IPTV · Uygulamalar · Araçlar` sekmeli gezinme, dokunmatik `M3U8 / Xtream` ve `HLS / TS` geçiş hapları, anlık mobil uygulama arama, şık duvar kağıdı yükleme alanı ve tarayıcı `alert()` yerine modern yüzen Toast bildirimleri (XSS-güvenli DOM koruması tam).
 
 ### v14.1 — Sanal "IPTV Kanalları" Uygulama Kartı & Tek Tıkla Kanal Listesi
 - **Tüm Uygulamalarda Sanal `IPTV Kanalları` Kartı (`AppRepository.VIRTUAL_IPTV_PKG`):** En az 1 IPTV kanalı yüklüyken *Tüm Uygulamalar* ve *Medya & TV* kategorisinde okyanus mavisi stüdyo zeminli beyaz TV ikonuyla otomatik belirir; kanal yokken tamamen gizlidir.
