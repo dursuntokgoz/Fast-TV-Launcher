@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class AppRepository {
+    public static final String VIRTUAL_IPTV_PKG = "com.dursun.atvlauncher.virtual.iptv";
+
     private static final String PREFS_NAME = "atv_launcher_prefs";
     private static final String KEY_FAVORITES = "favorites_order";
     private static final String KEY_HIDDEN = "hidden_packages";
@@ -489,6 +491,51 @@ public class AppRepository {
             );
             item.iconFingerprint = iconFingerprint;
             result.put(pkg, item);
+        }
+
+        // Virtual "IPTV Channels" app tile: appears automatically in All Apps (and can be pinned
+        // to Favorites / customized / searched) whenever at least 1 IPTV channel is loaded.
+        IptvRepository iptvRepo = IptvRepository.getInstance(context);
+        if (iptvRepo != null && iptvRepo.getChannelCount() > 0) {
+            String vPkg = VIRTUAL_IPTV_PKG;
+            String defaultLabel = L10n.t(uiPrefs, "iptv_virtual_app_name");
+            String customLabel = (customStore != null) ? customStore.getCustomLabel(vPkg) : null;
+            Drawable customBanner = (customStore != null) ? customStore.loadCustomBanner(context, vPkg) : null;
+            int customColorPreset = (customStore != null) ? customStore.getCustomColorPreset(vPkg) : -1;
+
+            Drawable tvIcon = null;
+            try {
+                Drawable raw = context.getResources().getDrawable(R.drawable.ic_live_tv, context.getTheme());
+                if (raw != null) {
+                    tvIcon = raw.mutate();
+                    tvIcon.setTint(0xFFFFFFFF);
+                }
+            } catch (Exception ignored) {}
+
+            String vFp = "0:sem:virtual_iptv:v" + ColorExtractor.STYLE_SCHEMA_VERSION;
+            ColorExtractor.putCachedStyle(
+                    vPkg,
+                    new ColorExtractor.TileColorStyle(0xFF0E7490, 0xFF0C4A6E, 0xFF38BDF8, false, false),
+                    vFp);
+
+            Intent iptvLaunch = new Intent(context, IptvPlayerActivity.class);
+            iptvLaunch.putExtra(IptvPlayerActivity.EXTRA_OPEN_CHANNEL_LIST, true);
+
+            AppItem virtualIptv = new AppItem(
+                    vPkg,
+                    defaultLabel,
+                    iptvLaunch,
+                    null,
+                    tvIcon,
+                    true,
+                    false,
+                    customLabel != null ? customLabel : defaultLabel,
+                    customBanner,
+                    customColorPreset,
+                    CategoryManager.CAT_MEDIA
+            );
+            virtualIptv.iconFingerprint = vFp;
+            result.put(vPkg, virtualIptv);
         }
 
         // Seed up to 10 favorites on fresh install without overwriting an existing v4.0 user's favorites

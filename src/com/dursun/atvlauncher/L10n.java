@@ -634,6 +634,7 @@ public final class L10n {
         put("iptv_buffering", "Yayın bağlanıyor...", "Connecting to stream...", "Verbinde mit Stream...");
         put("web_iptv_save", "Kaydet & Senkronize Et", "Save & Sync", "Speichern & Synchronisieren");
         put("web_iptv_saved", "IPTV kaydedildi", "IPTV saved", "IPTV gespeichert");
+        put("iptv_virtual_app_name", "IPTV Kanalları", "IPTV Channels", "IPTV-Kanäle");
     }
 
     private static void put(String key, String tr, String en, String de) {

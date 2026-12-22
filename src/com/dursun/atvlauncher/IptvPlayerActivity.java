@@ -40,6 +40,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
 
     public static final String EXTRA_CHANNEL_INDEX = "channel_index";
     public static final String EXTRA_CHANNEL_ID = "channel_id";
+    public static final String EXTRA_OPEN_CHANNEL_LIST = "open_channel_list";
 
     private static final int ASPECT_FIT = 0;
     private static final int ASPECT_FILL = 1;
@@ -126,6 +127,16 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
 
         buildUi();
         updateInfoBar(true);
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_CHANNEL_LIST, false)) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing() && !isDestroyed()) {
+                        openChannelOverlay();
+                    }
+                }
+            });
+        }
     }
 
     private void buildUi() {

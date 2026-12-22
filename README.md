@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v14.0
+# Fast TV Launcher (FTL) — v14.1
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -73,7 +73,11 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v14.0)
+## Sürüm Geçmişi (v7.0 → v14.1)
+
+### v14.1 — Sanal "IPTV Kanalları" Uygulama Kartı & Tek Tıkla Kanal Listesi
+- **Tüm Uygulamalarda Sanal `IPTV Kanalları` Kartı (`AppRepository.VIRTUAL_IPTV_PKG`):** En az 1 IPTV kanalı yüklüyken *Tüm Uygulamalar* ve *Medya & TV* kategorisinde okyanus mavisi stüdyo zeminli beyaz TV ikonuyla otomatik belirir; kanal yokken tamamen gizlidir.
+- **Doğrudan Kanal Listesi Açılışı (`IptvPlayerActivity.EXTRA_OPEN_CHANNEL_LIST`):** Kart tıklandığında oynatıcı sol kategori/kanal listesi açık başlar; uzun basarak Favorilere ekleme, taşıma, gizleme, kart özelleştirme ve doğrudan *IPTV Ayarları*'na gitme desteklenir.
 
 ### v14.0 — "Built-in IPTV (M3U/M3U8 & Xtream Codes)" (Sıfır Bağımlılıklı Dahili Canlı TV Motoru, Web Studio IPTV & Tam Ekran Oynatıcı)
 - **Saf Java 8 IPTV Çekirdeği (`IptvChannel`, `IptvM3uParser`, `IptvXtreamClient`, `IptvRepository`):**

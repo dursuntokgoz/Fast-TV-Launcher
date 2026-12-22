@@ -962,6 +962,14 @@ public final class FtlUnitTests {
             check("tsv round-trip streamId preserved", p1.streamId == 101L);
             check("tsv round-trip ua/referer preserved", "UA/1".equals(p1.userAgent) && "https://ref.example.com".equals(p1.referer));
         }
+        check("virtual iptv pkg constant non-empty",
+                "com.dursun.atvlauncher.virtual.iptv".equals(AppRepository.VIRTUAL_IPTV_PKG));
+        check("iptv open channel list extra constant",
+                "open_channel_list".equals(IptvPlayerActivity.EXTRA_OPEN_CHANNEL_LIST));
+        check("iptv_virtual_app_name TR/EN/DE",
+                "IPTV Kanalları".equals(L10n.tForLang(L10n.LANG_TR, "iptv_virtual_app_name"))
+                        && "IPTV Channels".equals(L10n.tForLang(L10n.LANG_EN, "iptv_virtual_app_name"))
+                        && "IPTV-Kanäle".equals(L10n.tForLang(L10n.LANG_DE, "iptv_virtual_app_name")));
 
         String trHtml = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_TR);
         String enHtml = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_EN);

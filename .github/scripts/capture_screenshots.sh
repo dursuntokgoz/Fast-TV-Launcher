@@ -2043,6 +2043,23 @@ adb shell input keyevent 23
 sleep 0.8
 adb forward --remove tcp:8787 || true
 
+# 28C2: Verify virtual "IPTV Kanalları" app tile appears in All Apps when channels > 0
+#       and clicking it launches IptvPlayerActivity with Channel List overlay open!
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --es demo_search_query "IPTV Kanalları"
+sleep 1.4
+dump_ui /tmp/ui_stage28_virtual_tile.xml
+assert_ui_contains /tmp/ui_stage28_virtual_tile.xml "IPTV Kanalları"
+adb shell input keyevent 23
+sleep 1.6
+dump_ui /tmp/ui_stage28_virtual_launch.xml
+assert_ui_contains /tmp/ui_stage28_virtual_launch.xml "Kanallar"
+assert_ui_contains /tmp/ui_stage28_virtual_launch.xml "TRT 1 HD"
+adb shell input keyevent 4
+sleep 0.5
+adb shell input keyevent 4
+sleep 0.8
+echo "STAGE 28C2: Virtual 'IPTV Kanalları' All Apps tile -> auto Channel List launch OK"
+
 # 28D: Launch IptvPlayerActivity via demo_iptv_player, open Channel List overlay, capture screenshot, return Home
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez demo_iptv_player true
 sleep 1.4

@@ -3251,33 +3251,44 @@ public class MainActivity extends Activity implements
             });
         }
 
-        options.add(L10n.t(uiPrefs, "opt_info"));
-        actions.add(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    info.setData(Uri.parse("package:" + item.packageName));
-                    startActivity(info);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "app_info_failed"), Toast.LENGTH_SHORT).show();
+        final boolean isVirtualIptv = AppRepository.VIRTUAL_IPTV_PKG.equals(item.packageName);
+        if (isVirtualIptv) {
+            options.add(L10n.t(uiPrefs, "iptv_title"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    onOpenIptvSetup();
                 }
-            }
-        });
+            });
+        } else {
+            options.add(L10n.t(uiPrefs, "opt_info"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        info.setData(Uri.parse("package:" + item.packageName));
+                        startActivity(info);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "app_info_failed"), Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
 
-        options.add(L10n.t(uiPrefs, "opt_uninstall"));
-        actions.add(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Intent del = new Intent(Intent.ACTION_DELETE);
-                    del.setData(Uri.parse("package:" + item.packageName));
-                    startActivity(del);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "uninstall_failed"), Toast.LENGTH_SHORT).show();
+            options.add(L10n.t(uiPrefs, "opt_uninstall"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent del = new Intent(Intent.ACTION_DELETE);
+                        del.setData(Uri.parse("package:" + item.packageName));
+                        startActivity(del);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, L10n.t(uiPrefs, "uninstall_failed"), Toast.LENGTH_SHORT).show();
+                    }
                 }
-            }
-        });
+            });
+        }
 
         if (!isHidden) {
             options.add(L10n.t(uiPrefs, "opt_folder"));
@@ -4771,7 +4782,7 @@ public class MainActivity extends Activity implements
                             iptvRepository.clearAll();
                             Toast.makeText(MainActivity.this,
                                     L10n.t(uiPrefs, "iptv_cleared"), Toast.LENGTH_SHORT).show();
-                            reloadWidgets();
+                            reloadAllAsync(false);
                             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                                 settingsDrawer.refreshCurrentPage();
                             }
@@ -4869,7 +4880,7 @@ public class MainActivity extends Activity implements
                 if (ok) {
                     Toast.makeText(MainActivity.this,
                             channelCount + L10n.t(uiPrefs, "iptv_sync_ok"), Toast.LENGTH_SHORT).show();
-                    reloadWidgets();
+                    reloadAllAsync(false);
                     if (settingsDrawer != null && settingsDrawer.isOpen()) {
                         settingsDrawer.refreshCurrentPage();
                     }
