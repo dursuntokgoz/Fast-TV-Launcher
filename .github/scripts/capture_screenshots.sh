@@ -2065,8 +2065,21 @@ echo "STAGE 28C1b: Home screen with sample IPTV channels strip captured OK."
 # 28C1c: Capture All Apps screen showing the virtual "IPTV Kanalları" tile alongside TV apps
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
 sleep 1.4
-dump_ui /tmp/ui_stage28_allapps_iptv.xml
-assert_ui_contains /tmp/ui_stage28_allapps_iptv.xml "IPTV Kanalları"
+IPTV_TILE_VISIBLE=0
+for step in 0 1 2 3 4; do
+    dump_ui /tmp/ui_stage28_allapps_iptv.xml
+    if grep -Fq "IPTV Kanalları" /tmp/ui_stage28_allapps_iptv.xml; then
+        IPTV_TILE_VISIBLE=1
+        break
+    fi
+    adb shell input keyevent 20
+    sleep 0.6
+done
+if [ "$IPTV_TILE_VISIBLE" -ne 1 ]; then
+    echo "ASSERTION FAILED: Expected UI text 'IPTV Kanalları' not found in All Apps after scrolling"
+    cat /tmp/ui_stage28_allapps_iptv.xml
+    exit 1
+fi
 adb exec-out screencap -p > screenshots/stage28_allapps_iptv.png
 echo "STAGE 28C1c: All Apps screen with virtual 'IPTV Kanalları' tile captured OK."
 
