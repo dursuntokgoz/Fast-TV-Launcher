@@ -1936,10 +1936,16 @@ import http.server, json, socketserver, urllib.parse
 M3U_BODY = """#EXTM3U
 #EXTINF:-1 tvg-id="trt1.tr" group-title="Ulusal" tvg-chno="1",TRT 1 HD
 http://127.0.0.1:18080/live/1.m3u8
-#EXTINF:-1 tvg-id="ntvspor.tr" group-title="Spor" tvg-chno="2",NTV Spor HD
+#EXTINF:-1 tvg-id="trthaber.tr" group-title="Haber" tvg-chno="2",TRT Haber HD
 http://127.0.0.1:18080/live/2.m3u8
-#EXTINF:-1 tvg-id="sinema.tr" group-title="Sinema" tvg-chno="3",Sinema TV
+#EXTINF:-1 tvg-id="ntvspor.tr" group-title="Spor" tvg-chno="3",NTV Spor HD
 http://127.0.0.1:18080/live/3.m3u8
+#EXTINF:-1 tvg-id="beinhaber.tr" group-title="Spor" tvg-chno="4",beIN Sports Haber
+http://127.0.0.1:18080/live/4.m3u8
+#EXTINF:-1 tvg-id="sinema.tr" group-title="Sinema" tvg-chno="5",Sinema TV
+http://127.0.0.1:18080/live/5.m3u8
+#EXTINF:-1 tvg-id="belgesel.tr" group-title="Belgesel" tvg-chno="6",Belgesel TV
+http://127.0.0.1:18080/live/6.m3u8
 """
 
 class MockIptvHandler(http.server.BaseHTTPRequestHandler):
@@ -2032,16 +2038,37 @@ with urllib.request.urlopen(req_st, timeout=5) as resp:
     assert st.get("mode") == "xtream" and st.get("channelCount") == 1, f"Bad status: {st}"
 print("STAGE 28C: Xtream sync & secret redaction OK")
 
-# 4. Valid M3U8 sync -> 200, channelCount == 3
+# 4. Valid M3U8 sync -> 200, channelCount == 6
 with post_iptv({"mode": "m3u", "url": "http://127.0.0.1:18080/playlist.m3u8"}, {"X-Pin": pin}) as resp:
     d = json.loads(resp.read().decode("utf-8"))
-    assert d.get("ok") is True and d.get("channelCount") == 3, f"Expected 3 M3U channels, got {d}"
-print("STAGE 28C: M3U8 sync OK (3 channels)")
+    assert d.get("ok") is True and d.get("channelCount") == 6, f"Expected 6 M3U channels, got {d}"
+with open("/tmp/stage28_web_pin.txt", "w", encoding="utf-8") as f:
+    f.write(pin)
+print("STAGE 28C: M3U8 sync OK (6 sample channels)")
 PYEOF
+
+# 28C1: Capture mobile viewport (390x844 @2x) screenshots of the live Web Studio UI (:8787)
+python3 .github/scripts/capture_mobile_web.py "$(cat /tmp/stage28_web_pin.txt)" "http://127.0.0.1:8787/" "screenshots"
+echo "STAGE 28C1: Mobile Web Studio UI screenshots (PIN, IPTV, Apps, Tools) captured OK."
+
 # Dismiss Web Studio dialog
 adb shell input keyevent 23
-sleep 0.8
+sleep 1.0
 adb forward --remove tcp:8787 || true
+
+# 28C1b: Capture Home screen with sample IPTV channels loaded in the OTT & TV Kanalları strip
+dump_ui /tmp/ui_stage28_home_iptv.xml
+assert_ui_contains /tmp/ui_stage28_home_iptv.xml "TRT 1 HD"
+adb exec-out screencap -p > screenshots/stage28_home_iptv.png
+echo "STAGE 28C1b: Home screen with sample IPTV channels strip captured OK."
+
+# 28C1c: Capture All Apps screen showing the virtual "IPTV Kanalları" tile alongside TV apps
+adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps true
+sleep 1.4
+dump_ui /tmp/ui_stage28_allapps_iptv.xml
+assert_ui_contains /tmp/ui_stage28_allapps_iptv.xml "IPTV Kanalları"
+adb exec-out screencap -p > screenshots/stage28_allapps_iptv.png
+echo "STAGE 28C1c: All Apps screen with virtual 'IPTV Kanalları' tile captured OK."
 
 # 28C2: Verify virtual "IPTV Kanalları" app tile appears in All Apps when channels > 0
 #       and clicking it launches IptvPlayerActivity with Channel List overlay open!

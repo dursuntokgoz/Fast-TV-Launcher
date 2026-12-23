@@ -5,14 +5,23 @@
 
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
-## Ekran Görüntüleri (`1920x1080` — GitHub Actions Android TV Emülatörü)
-*(Tüm derlemeler, 700 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve `1920x1080` ekran görüntüleri GitHub Actions üzerinde `tv_1080p` emülatör profiliyle otomatik üretilir)*
+## Ekran Görüntüleri (`1920x1080` TV & `390x844 @2x` Mobil Web — GitHub Actions)
+*(Tüm derlemeler, 704 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve ekran görüntüleri GitHub Actions üzerinde `tv_1080p` Android TV emülatörü + mobil tarayıcı motoruyla otomatik üretilir)*
 
-### 1. Aşama — Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + Sağa Hizalı Saat & 5 Günlük Hava Durumu + 5×2 Tam Dolu Grid)
-![Ana Ekran](screenshots/stage1_home.png)
+### 1. Aşama — Ana Ekran (Örnek IPTV Kanalları Yüklü `OTT & TV Kanalları` Şeridi + Saat & 5 Günlük Hava Durumu + 5×2 Grid)
+![Ana Ekran — IPTV Kanalları Yüklü](screenshots/stage28_home_iptv.png)
 
-### v14.0 Dahili IPTV (M3U8 / Xtream Codes) & Tam Ekran Kumanda-Dostu Oynatıcı (Stage 28)
+### v14.2 Mobil Web Studio Arayüzü (`:8787` — Telefon Tarayıcısı `390×844` Görünümü)
+| PIN Girişi | IPTV Kurulumu (M3U8 / Xtream) | Uygulama Yönetimi | Hızlı Araçlar & Duvar Kağıdı |
+| :---: | :---: | :---: | :---: |
+| ![Mobil Web PIN](screenshots/stage28_mobile_web_pin.png) | ![Mobil Web IPTV](screenshots/stage28_mobile_web_iptv.png) | ![Mobil Web Uygulamalar](screenshots/stage28_mobile_web_apps.png) | ![Mobil Web Araçlar](screenshots/stage28_mobile_web_tools.png) |
+
+### v14.1 Tüm Uygulamalar — Sanal `IPTV Kanalları` Uygulama Kartı & Dahili Oynatıcı (Stage 28)
+![Tüm Uygulamalar — IPTV Kanalları Kartı](screenshots/stage28_allapps_iptv.png)
 ![v14.0 Dahili IPTV Oynatıcı](screenshots/stage28_iptv_player.png)
+
+### 1. Aşama — Temiz Ana Ekran (Işık Buketi Bokeh + Çerçevesiz Üst Çubuk + 5×2 Tam Dolu Grid)
+![Ana Ekran](screenshots/stage1_home.png)
 
 ### v13.0 Görsel Mükemmellik — Mücevher Tonlu Monogramlar, Kırpılmayan Dış Odak Halesi & Yüksek Kontrastlı Tüm Uygulamalar (Stage 27)
 ![v13.0 Görsel Mükemmellik](screenshots/stage27_visual_polish.png)
@@ -181,4 +190,4 @@ chmod +x build.sh scripts/run_tests.sh
 ./scripts/run_tests.sh
 ./build.sh
 ```
-> APK derlemesi, 556 JVM birim testi, 26 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n doğrulamaları ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.
+> APK derlemesi, 704 JVM birim testi, 28 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n/IPTV doğrulamaları, mobil Web Studio (`390×844`) ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.
