@@ -3,7 +3,6 @@ package com.dursun.atvlauncher;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
-import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
@@ -25,16 +24,39 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.dash.DashMediaSource;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
+import androidx.media3.extractor.ts.TsExtractor;
+
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.net.ssl.SSLException;
+
 /**
- * Zero-dependency fullscreen TV IPTV player using Android platform MediaPlayer + SurfaceView.
- * Features brushed-obsidian auto-hiding Info Bar, left-sliding Category-filtered Channel List
- * overlay (OK), Player Options dialog (MENU/INFO/long-OK), external player fallback, and
- * graceful error recovery with zero crashes.
+ * Fullscreen TV IPTV player powered by Google AndroidX Media3 ExoPlayer (HLS, MPEG-TS, DASH)
+ * with cross-protocol HTTP<->HTTPS redirects, configurable User-Agent profiles, automatic
+ * HLS<->TS fallback, live-window recovery, hardware->software decoder fallback, legacy
+ * Android MediaPlayer fallback, and rich external player handoff (VLC/MX/Nova/Kodi).
  */
 public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callback {
 
@@ -46,6 +68,10 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private static final int ASPECT_FILL = 1;
     private static final int ASPECT_16_9 = 2;
     private static final long INFO_BAR_TIMEOUT_MS = 3500L;
+    private static final long RECONNECT_DELAY_MS = 1600L;
+    private static final int MAX_LIVE_RECONNECTS = 2;
+    private static final int HTTP_CONNECT_TIMEOUT_MS = 12000;
+    private static final int HTTP_READ_TIMEOUT_MS = 15000;
 
     private IptvRepository iptvRepo;
     private UiPreferences uiPrefs;
@@ -55,11 +81,22 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private int currentIndex = 0;
     private int aspectMode = ASPECT_FIT;
 
-    private MediaPlayer mediaPlayer;
+    private ExoPlayer exoPlayer;
+    private MediaPlayer platformPlayer;
     private SurfaceView surfaceView;
     private boolean surfaceReady = false;
     private int videoWidth = 0;
     private int videoHeight = 0;
+    private float pixelWidthHeightRatio = 1f;
+
+    // Per-channel playback session state (for automatic fallback & recovery)
+    private String activeStreamUrl = "";
+    private int activeFormatOverride = IptvStreamHelper.FORMAT_UNKNOWN;
+    private boolean triedAlternateUrl = false;
+    private boolean triedAlternateSourceType = false;
+    private boolean hadReadyPlayback = false;
+    private int reconnectAttempts = 0;
+    private int playbackGeneration = 0;
 
     private FrameLayout rootContainer;
     private LinearLayout infoBar;
@@ -74,6 +111,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private LinearLayout errorCard;
     private TextView errorMsgTv;
     private TextView retryBtn;
+    private TextView switchFormatBtn;
     private TextView externalBtn;
 
     private LinearLayout channelOverlay;
@@ -83,6 +121,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private String selectedCategory = "";
     private boolean filterFavoritesOnly = false;
     private boolean okLongPressHandled = false;
+    private boolean launchOpenedOverlay = false;
 
     private final Runnable hideInfoBarRunnable = new Runnable() {
         @Override
@@ -99,6 +138,8 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
             }
         }
     };
+
+    private Runnable pendingReconnectRunnable = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -125,9 +166,12 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
             currentIndex = 0;
         }
 
+        launchOpenedOverlay = getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_OPEN_CHANNEL_LIST, false);
+
         buildUi();
         updateInfoBar(true);
-        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_CHANNEL_LIST, false)) {
+        if (launchOpenedOverlay) {
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
@@ -190,14 +234,14 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         errBg.setStroke(Math.max(1, Math.round(1.2f * density)), 0x33FFFFFF);
         errorCard.setBackground(errBg);
         FrameLayout.LayoutParams ecp = new FrameLayout.LayoutParams(
-                Math.round(440 * density), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+                Math.round(520 * density), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         errorCard.setLayoutParams(ecp);
         errorCard.setVisibility(View.GONE);
 
         errorMsgTv = new TextView(this);
         errorMsgTv.setText(L10n.t(uiPrefs, "iptv_stream_error"));
         errorMsgTv.setTextColor(0xFFF8FAFC);
-        errorMsgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15.5f, 1.15f));
+        errorMsgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15f, 1.15f));
         errorMsgTv.setTypeface(UiFonts.MEDIUM);
         errorMsgTv.setGravity(Gravity.CENTER);
         errorCard.addView(errorMsgTv);
@@ -216,6 +260,20 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
                 playCurrentChannel();
             }
         });
+        switchFormatBtn = createActionPill(L10n.t(uiPrefs, "iptv_switch_format"), density, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String alt = IptvStreamHelper.buildAlternateFormatUrl(activeStreamUrl);
+                if (alt != null) {
+                    triedAlternateUrl = true;
+                    triedAlternateSourceType = false;
+                    activeFormatOverride = IptvStreamHelper.FORMAT_UNKNOWN;
+                    playUrlInternal(alt);
+                } else {
+                    playCurrentChannel();
+                }
+            }
+        });
         externalBtn = createActionPill(L10n.t(uiPrefs, "iptv_external_player"), density, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -226,7 +284,13 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.rightMargin = Math.round(10 * density);
         retryBtn.setLayoutParams(rlp);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.rightMargin = Math.round(10 * density);
+        switchFormatBtn.setLayoutParams(slp);
+        switchFormatBtn.setVisibility(View.GONE);
         errBtns.addView(retryBtn);
+        errBtns.addView(switchFormatBtn);
         errBtns.addView(externalBtn);
         errorCard.addView(errBtns);
         rootContainer.addView(errorCard);
@@ -422,8 +486,10 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         } else {
             infoGroupTv.setVisibility(View.GONE);
         }
-        String lowerUrl = ch.url.toLowerCase();
-        infoFormatTv.setText(lowerUrl.contains(".ts") && !lowerUrl.contains(".m3u8") ? "TS" : "HLS");
+        String urlForBadge = !activeStreamUrl.isEmpty() ? activeStreamUrl : ch.url;
+        String engineTag = (iptvRepo.getPlayerEngine() == IptvStreamHelper.ENGINE_EXOPLAYER)
+                ? "EXO · " : "";
+        infoFormatTv.setText(engineTag + IptvStreamHelper.formatBadgeLabel(urlForBadge));
         infoFavTv.setText(iptvRepo.isFavorite(ch.id) ? "★" : "☆");
 
         mainHandler.removeCallbacks(hideInfoBarRunnable);
@@ -446,75 +512,395 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void playCurrentChannel() {
+        if (allChannels.isEmpty()) return;
+        final IptvChannel ch = allChannels.get(currentIndex);
+
+        if (iptvRepo.getPlayerEngine() == IptvStreamHelper.ENGINE_EXTERNAL) {
+            if (!overlayOpen && !launchOpenedOverlay) {
+                openCurrentInExternalPlayer();
+            }
+            launchOpenedOverlay = false;
+            return;
+        }
+        launchOpenedOverlay = false;
+
+        if (!surfaceReady) return;
+        triedAlternateUrl = false;
+        triedAlternateSourceType = false;
+        hadReadyPlayback = false;
+        reconnectAttempts = 0;
+        activeFormatOverride = IptvStreamHelper.FORMAT_UNKNOWN;
+        playUrlInternal(ch.url);
+    }
+
+    private void playUrlInternal(final String url) {
         if (!surfaceReady || allChannels.isEmpty()) return;
         releasePlayer();
+        final int gen = ++playbackGeneration;
+        activeStreamUrl = (url != null) ? url : "";
         errorCard.setVisibility(View.GONE);
         showStatus(L10n.t(uiPrefs, "iptv_buffering"));
         updateInfoBar(true);
 
         final IptvChannel ch = allChannels.get(currentIndex);
-        if (!IptvM3uParser.isAllowedStreamUrl(ch.url)) {
-            showPlaybackError();
+        if (!IptvM3uParser.isAllowedStreamUrl(activeStreamUrl)) {
+            showPlaybackError(L10n.t(uiPrefs, "iptv_invalid_url"));
             return;
         }
 
+        if (iptvRepo.getPlayerEngine() == IptvStreamHelper.ENGINE_MEDIAPLAYER) {
+            playWithPlatformMediaPlayer(ch, activeStreamUrl, gen);
+        } else {
+            playWithExoPlayer(ch, activeStreamUrl, gen);
+        }
+    }
+
+    private void playWithExoPlayer(final IptvChannel ch, final String url, final int gen) {
         try {
-            mediaPlayer = new MediaPlayer();
-            mediaPlayer.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build());
-            mediaPlayer.setDisplay(surfaceView.getHolder());
+            final String effectiveUa = IptvStreamHelper.resolveUserAgent(
+                    ch.userAgent, iptvRepo.getUserAgentProfile());
 
             Map<String, String> headers = new HashMap<>();
-            headers.put("User-Agent", !ch.userAgent.isEmpty() ? ch.userAgent : "FastTVLauncher/14.0");
-            if (!ch.referer.isEmpty()) {
+            headers.put("Accept", "*/*");
+            headers.put("Icy-MetaData", "0");
+            if (ch.referer != null && !ch.referer.isEmpty()) {
                 headers.put("Referer", ch.referer);
             }
-            mediaPlayer.setDataSource(this, Uri.parse(ch.url), headers);
 
-            mediaPlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+            DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                    .setUserAgent(effectiveUa)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(HTTP_CONNECT_TIMEOUT_MS)
+                    .setReadTimeoutMs(HTTP_READ_TIMEOUT_MS)
+                    .setDefaultRequestProperties(headers);
+
+            DefaultExtractorsFactory extractorsFactory = new DefaultExtractorsFactory()
+                    .setTsExtractorFlags(
+                            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+                                    | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+                                    | DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
+                    .setTsExtractorTimestampSearchBytes(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES * 2)
+                    .setConstantBitrateSeekingEnabled(true);
+
+            DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
+                    .setEnableDecoderFallback(true)
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+
+            DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                            6000,   // minBufferMs
+                            30000,  // maxBufferMs
+                            1500,   // bufferForPlaybackMs (fast zap)
+                            3000)   // bufferForPlaybackAfterRebufferMs
+                    .build();
+
+            AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build();
+
+            exoPlayer = new ExoPlayer.Builder(this, renderersFactory)
+                    .setLoadControl(loadControl)
+                    .setAudioAttributes(audioAttrs, true)
+                    .build();
+
+            exoPlayer.setVideoSurfaceView(surfaceView);
+            exoPlayer.addListener(new Player.Listener() {
+                @Override
+                public void onPlaybackStateChanged(int playbackState) {
+                    if (gen != playbackGeneration || isFinishing() || isDestroyed()) return;
+                    if (playbackState == Player.STATE_BUFFERING) {
+                        showStatus(L10n.t(uiPrefs, "iptv_buffering"));
+                    } else if (playbackState == Player.STATE_READY) {
+                        hadReadyPlayback = true;
+                        reconnectAttempts = 0;
+                        showStatus(null);
+                        errorCard.setVisibility(View.GONE);
+                    } else if (playbackState == Player.STATE_ENDED) {
+                        if (hadReadyPlayback && reconnectAttempts < MAX_LIVE_RECONNECTS) {
+                            scheduleLiveReconnect(gen);
+                        } else {
+                            showPlaybackError(L10n.t(uiPrefs, "iptv_stream_error"));
+                        }
+                    }
+                }
+
+                @Override
+                public void onVideoSizeChanged(VideoSize videoSize) {
+                    if (gen != playbackGeneration) return;
+                    if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
+                        videoWidth = videoSize.width;
+                        videoHeight = videoSize.height;
+                        pixelWidthHeightRatio = (videoSize.pixelWidthHeightRatio > 0f)
+                                ? videoSize.pixelWidthHeightRatio : 1f;
+                        applyAspectRatio();
+                    }
+                }
+
+                @Override
+                public void onPlayerError(PlaybackException error) {
+                    if (gen != playbackGeneration || isFinishing() || isDestroyed()) return;
+                    handleExoPlaybackError(error, gen);
+                }
+            });
+
+            MediaSource mediaSource = buildExoMediaSource(url, httpFactory, extractorsFactory);
+            exoPlayer.setMediaSource(mediaSource);
+            exoPlayer.setPlayWhenReady(true);
+            exoPlayer.prepare();
+        } catch (Exception e) {
+            showPlaybackError(classifyGenericException(e));
+        }
+    }
+
+    private MediaSource buildExoMediaSource(
+            String url,
+            DefaultHttpDataSource.Factory httpFactory,
+            DefaultExtractorsFactory extractorsFactory) {
+        MediaItem mediaItem = MediaItem.fromUri(Uri.parse(url));
+        int fmt = (activeFormatOverride != IptvStreamHelper.FORMAT_UNKNOWN)
+                ? activeFormatOverride
+                : IptvStreamHelper.detectStreamFormat(url);
+
+        if (fmt == IptvStreamHelper.FORMAT_HLS) {
+            return new HlsMediaSource.Factory(httpFactory)
+                    .setAllowChunklessPreparation(true)
+                    .createMediaSource(mediaItem);
+        }
+        if (fmt == IptvStreamHelper.FORMAT_DASH) {
+            return new DashMediaSource.Factory(httpFactory)
+                    .createMediaSource(mediaItem);
+        }
+        if (fmt == IptvStreamHelper.FORMAT_TS) {
+            return new ProgressiveMediaSource.Factory(httpFactory, extractorsFactory)
+                    .createMediaSource(mediaItem);
+        }
+        return new DefaultMediaSourceFactory(httpFactory, extractorsFactory)
+                .createMediaSource(mediaItem);
+    }
+
+    private void handleExoPlaybackError(PlaybackException error, int gen) {
+        if (error == null) {
+            showPlaybackError(L10n.t(uiPrefs, "iptv_stream_error"));
+            return;
+        }
+
+        // 1. Live window drift -> seek straight to live edge
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && exoPlayer != null) {
+            showStatus(L10n.t(uiPrefs, "iptv_reconnecting"));
+            exoPlayer.seekToDefaultPosition();
+            exoPlayer.prepare();
+            return;
+        }
+
+        // 2. If container/manifest mismatch on same URL (e.g. extensionless or .php redirect URL),
+        //    flip HLS <-> Progressive MPEG-TS before giving up.
+        if (!triedAlternateSourceType && isFormatOrParseError(error.errorCode)) {
+            int curFmt = (activeFormatOverride != IptvStreamHelper.FORMAT_UNKNOWN)
+                    ? activeFormatOverride
+                    : IptvStreamHelper.detectStreamFormat(activeStreamUrl);
+            triedAlternateSourceType = true;
+            activeFormatOverride = (curFmt == IptvStreamHelper.FORMAT_HLS)
+                    ? IptvStreamHelper.FORMAT_TS
+                    : IptvStreamHelper.FORMAT_HLS;
+            showStatus(L10n.t(uiPrefs, "iptv_trying_fallback"));
+            playUrlInternal(activeStreamUrl);
+            return;
+        }
+
+        // 3. Automatic HLS <-> TS alternate URL fallback (e.g. Xtream .m3u8 <-> .ts)
+        if (!triedAlternateUrl && !isDecoderError(error.errorCode)) {
+            String altUrl = IptvStreamHelper.buildAlternateFormatUrl(activeStreamUrl);
+            if (altUrl != null) {
+                triedAlternateUrl = true;
+                triedAlternateSourceType = false;
+                activeFormatOverride = IptvStreamHelper.FORMAT_UNKNOWN;
+                showStatus(L10n.t(uiPrefs, "iptv_trying_fallback"));
+                playUrlInternal(altUrl);
+                return;
+            }
+        }
+
+        // 4. Transient mid-stream network drop -> auto-reconnect up to MAX_LIVE_RECONNECTS
+        if (hadReadyPlayback && reconnectAttempts < MAX_LIVE_RECONNECTS && isNetworkIoError(error.errorCode)) {
+            scheduleLiveReconnect(gen);
+            return;
+        }
+
+        showPlaybackError(diagnoseExoError(error));
+    }
+
+    private void scheduleLiveReconnect(final int gen) {
+        reconnectAttempts++;
+        showStatus(L10n.t(uiPrefs, "iptv_reconnecting"));
+        cancelPendingReconnect();
+        pendingReconnectRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (gen != playbackGeneration || isFinishing() || isDestroyed() || !surfaceReady) return;
+                playUrlInternal(activeStreamUrl);
+            }
+        };
+        mainHandler.postDelayed(pendingReconnectRunnable, RECONNECT_DELAY_MS);
+    }
+
+    private void cancelPendingReconnect() {
+        if (pendingReconnectRunnable != null) {
+            mainHandler.removeCallbacks(pendingReconnectRunnable);
+            pendingReconnectRunnable = null;
+        }
+    }
+
+    private static boolean isFormatOrParseError(int code) {
+        return code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+                || code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED;
+    }
+
+    private static boolean isDecoderError(int code) {
+        return code == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                || code == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                || code == PlaybackException.ERROR_CODE_DECODING_FAILED
+                || code == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
+                || code == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+                || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED;
+    }
+
+    private static boolean isNetworkIoError(int code) {
+        return code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                || code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                || code == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE;
+    }
+
+    private String diagnoseExoError(PlaybackException error) {
+        int lang = L10n.resolveEffectiveLang(uiPrefs);
+        int httpStatus = 0;
+        boolean isTimeout = (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT);
+        boolean isCodec = isDecoderError(error.errorCode);
+        boolean isTls = false;
+        boolean isSource = isFormatOrParseError(error.errorCode)
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED;
+
+        Throwable cause = error.getCause();
+        int depth = 0;
+        while (cause != null && depth < 6) {
+            if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
+                httpStatus = ((HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+                break;
+            }
+            if (cause instanceof SocketTimeoutException) {
+                isTimeout = true;
+            }
+            if (cause instanceof SSLException) {
+                isTls = true;
+            }
+            cause = cause.getCause();
+            depth++;
+        }
+
+        return IptvStreamHelper.buildDiagnosticMessage(
+                lang, httpStatus, isTimeout, isCodec, isTls, isSource, error.getErrorCodeName());
+    }
+
+    private String classifyGenericException(Exception e) {
+        int lang = L10n.resolveEffectiveLang(uiPrefs);
+        boolean isTls = (e instanceof SSLException);
+        boolean isTimeout = (e instanceof SocketTimeoutException);
+        String msg = (e != null && e.getClass() != null) ? e.getClass().getSimpleName() : "";
+        return IptvStreamHelper.buildDiagnosticMessage(lang, 0, isTimeout, false, isTls, true, msg);
+    }
+
+    /**
+     * Secondary fallback engine: legacy Android platform MediaPlayer.
+     */
+    private void playWithPlatformMediaPlayer(final IptvChannel ch, final String url, final int gen) {
+        try {
+            platformPlayer = new MediaPlayer();
+            platformPlayer.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build());
+            platformPlayer.setDisplay(surfaceView.getHolder());
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("User-Agent", IptvStreamHelper.resolveUserAgent(
+                    ch.userAgent, iptvRepo.getUserAgentProfile()));
+            if (ch.referer != null && !ch.referer.isEmpty()) {
+                headers.put("Referer", ch.referer);
+            }
+            platformPlayer.setDataSource(this, Uri.parse(url), headers);
+
+            platformPlayer.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override
                 public void onPrepared(MediaPlayer mp) {
+                    if (gen != playbackGeneration) return;
                     showStatus(null);
                     errorCard.setVisibility(View.GONE);
                     videoWidth = mp.getVideoWidth();
                     videoHeight = mp.getVideoHeight();
+                    pixelWidthHeightRatio = 1f;
                     applyAspectRatio();
                     try {
                         mp.start();
-                    } catch (Exception ignored) {
-                        showPlaybackError();
+                    } catch (Exception e) {
+                        showPlaybackError(classifyGenericException(e));
                     }
                 }
             });
-            mediaPlayer.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
+            platformPlayer.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
                 @Override
                 public void onVideoSizeChanged(MediaPlayer mp, int width, int height) {
+                    if (gen != playbackGeneration) return;
                     if (width > 0 && height > 0) {
                         videoWidth = width;
                         videoHeight = height;
+                        pixelWidthHeightRatio = 1f;
                         applyAspectRatio();
                     }
                 }
             });
-            mediaPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+            platformPlayer.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 @Override
                 public boolean onError(MediaPlayer mp, int what, int extra) {
-                    showPlaybackError();
+                    if (gen != playbackGeneration) return true;
+                    if (!triedAlternateUrl) {
+                        String alt = IptvStreamHelper.buildAlternateFormatUrl(activeStreamUrl);
+                        if (alt != null) {
+                            triedAlternateUrl = true;
+                            showStatus(L10n.t(uiPrefs, "iptv_trying_fallback"));
+                            playUrlInternal(alt);
+                            return true;
+                        }
+                    }
+                    int lang = L10n.resolveEffectiveLang(uiPrefs);
+                    boolean isCodec = (extra == MediaPlayer.MEDIA_ERROR_UNSUPPORTED
+                            || extra == MediaPlayer.MEDIA_ERROR_MALFORMED);
+                    boolean isTimeout = (extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT);
+                    String detail = IptvStreamHelper.buildDiagnosticMessage(
+                            lang, 0, isTimeout, isCodec, false, !isCodec && !isTimeout,
+                            what + "/" + extra);
+                    showPlaybackError(detail);
                     return true;
                 }
             });
-            mediaPlayer.prepareAsync();
+            platformPlayer.prepareAsync();
         } catch (Exception e) {
-            showPlaybackError();
+            showPlaybackError(classifyGenericException(e));
         }
     }
 
-    private void showPlaybackError() {
+    private void showPlaybackError(String message) {
         showStatus(null);
         if (errorCard != null) {
-            errorMsgTv.setText(L10n.t(uiPrefs, "iptv_stream_error"));
+            errorMsgTv.setText((message != null && !message.isEmpty())
+                    ? message : L10n.t(uiPrefs, "iptv_stream_error"));
+            boolean hasAlt = IptvStreamHelper.buildAlternateFormatUrl(activeStreamUrl) != null;
+            if (switchFormatBtn != null) {
+                switchFormatBtn.setVisibility(hasAlt ? View.VISIBLE : View.GONE);
+            }
             errorCard.setVisibility(View.VISIBLE);
         }
         if (!overlayOpen && rootContainer != null) {
@@ -532,7 +918,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         int targetH = rootH;
 
         if (aspectMode == ASPECT_FIT && videoWidth > 0 && videoHeight > 0) {
-            float vidRatio = (float) videoWidth / (float) videoHeight;
+            float vidRatio = ((float) videoWidth * pixelWidthHeightRatio) / (float) videoHeight;
             float scrRatio = (float) rootW / (float) rootH;
             if (vidRatio > scrRatio) {
                 targetW = rootW;
@@ -561,10 +947,17 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void releasePlayer() {
-        if (mediaPlayer != null) {
-            try { mediaPlayer.reset(); } catch (Exception ignored) {}
-            try { mediaPlayer.release(); } catch (Exception ignored) {}
-            mediaPlayer = null;
+        cancelPendingReconnect();
+        if (exoPlayer != null) {
+            try { exoPlayer.stop(); } catch (Exception ignored) {}
+            try { exoPlayer.clearVideoSurfaceView(surfaceView); } catch (Exception ignored) {}
+            try { exoPlayer.release(); } catch (Exception ignored) {}
+            exoPlayer = null;
+        }
+        if (platformPlayer != null) {
+            try { platformPlayer.reset(); } catch (Exception ignored) {}
+            try { platformPlayer.release(); } catch (Exception ignored) {}
+            platformPlayer = null;
         }
     }
 
@@ -783,6 +1176,12 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         return L10n.t(uiPrefs, "iptv_aspect_fit");
     }
 
+    private String getEngineLabel(int engine) {
+        if (engine == IptvStreamHelper.ENGINE_MEDIAPLAYER) return L10n.t(uiPrefs, "iptv_engine_platform");
+        if (engine == IptvStreamHelper.ENGINE_EXTERNAL) return L10n.t(uiPrefs, "iptv_engine_external");
+        return L10n.t(uiPrefs, "iptv_engine_exo");
+    }
+
     private void showPlayerOptionsDialog() {
         if (allChannels.isEmpty()) return;
         final IptvChannel ch = allChannels.get(currentIndex);
@@ -791,6 +1190,9 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         List<String> opts = new ArrayList<>();
         opts.add(isFav ? L10n.t(uiPrefs, "iptv_fav_remove") : L10n.t(uiPrefs, "iptv_fav_add"));
         opts.add(L10n.t(uiPrefs, "iptv_aspect_prefix") + getAspectModeName());
+        opts.add(L10n.t(uiPrefs, "iptv_engine_prefix") + getEngineLabel(iptvRepo.getPlayerEngine()));
+        opts.add(L10n.t(uiPrefs, "iptv_ua_prefix")
+                + IptvStreamHelper.getUserAgentProfileLabel(iptvRepo.getUserAgentProfile()));
         opts.add(L10n.t(uiPrefs, "iptv_external_player"));
         opts.add(L10n.t(uiPrefs, "iptv_sync_now"));
 
@@ -810,8 +1212,17 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
                             aspectMode = (aspectMode + 1) % 3;
                             applyAspectRatio();
                         } else if (index == 2) {
-                            openCurrentInExternalPlayer();
+                            int nextEngine = (iptvRepo.getPlayerEngine() + 1) % 3;
+                            iptvRepo.setPlayerEngine(nextEngine);
+                            updateInfoBar(true);
+                            playCurrentChannel();
                         } else if (index == 3) {
+                            int nextUa = (iptvRepo.getUserAgentProfile() + 1) % 4;
+                            iptvRepo.setUserAgentProfile(nextUa);
+                            playCurrentChannel();
+                        } else if (index == 4) {
+                            openCurrentInExternalPlayer();
+                        } else if (index == 5) {
                             Toast.makeText(IptvPlayerActivity.this,
                                     L10n.t(uiPrefs, "iptv_syncing"), Toast.LENGTH_SHORT).show();
                             iptvRepo.syncAsync(new IptvRepository.SyncCallback() {
@@ -840,14 +1251,39 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private void openCurrentInExternalPlayer() {
         if (allChannels.isEmpty()) return;
         IptvChannel ch = allChannels.get(currentIndex);
-        if (!IptvM3uParser.isAllowedStreamUrl(ch.url)) return;
+        String targetUrl = !activeStreamUrl.isEmpty() ? activeStreamUrl : ch.url;
+        if (!IptvM3uParser.isAllowedStreamUrl(targetUrl)) return;
+
+        releasePlayer();
+        String ua = IptvStreamHelper.resolveUserAgent(ch.userAgent, iptvRepo.getUserAgentProfile());
+        String[] headerArr = IptvStreamHelper.buildExternalHeadersArray(ua, ch.referer);
+
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(Uri.parse(targetUrl), "video/*");
+        intent.putExtra("title", ch.name);
+        if (headerArr.length > 0) {
+            // Supported by MX Player, Nova Video Player, Just Player & many TV players
+            intent.putExtra("headers", headerArr);
+            Bundle headerBundle = new Bundle();
+            headerBundle.putString("User-Agent", ua);
+            if (ch.referer != null && !ch.referer.isEmpty()) {
+                headerBundle.putString("Referer", ch.referer);
+            }
+            intent.putExtra("http_headers", headerBundle);
+        }
+
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(Uri.parse(ch.url), "video/*");
-            intent.putExtra("title", ch.name);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, L10n.t(uiPrefs, "iptv_external_missing"), Toast.LENGTH_SHORT).show();
+            // Fallback without explicit video/* MIME type
+            try {
+                Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
+                fallback.putExtra("title", ch.name);
+                if (headerArr.length > 0) fallback.putExtra("headers", headerArr);
+                startActivity(fallback);
+            } catch (Exception e2) {
+                Toast.makeText(this, L10n.t(uiPrefs, "iptv_external_missing"), Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -880,7 +1316,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         }
 
         View focused = getCurrentFocus();
-        boolean onErrorBtn = (focused == retryBtn || focused == externalBtn);
+        boolean onErrorBtn = (focused == retryBtn || focused == switchFormatBtn || focused == externalBtn);
 
         if (!onErrorBtn) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
@@ -914,7 +1350,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         if (!overlayOpen && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
             View focused = getCurrentFocus();
-            boolean onErrorBtn = (focused == retryBtn || focused == externalBtn);
+            boolean onErrorBtn = (focused == retryBtn || focused == switchFormatBtn || focused == externalBtn);
             if (!onErrorBtn) {
                 if (!okLongPressHandled) {
                     openChannelOverlay();

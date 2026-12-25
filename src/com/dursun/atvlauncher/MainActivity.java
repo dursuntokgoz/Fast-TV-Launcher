@@ -4747,6 +4747,15 @@ public class MainActivity extends Activity implements
         items.add(L10n.t(uiPrefs, "iptv_sync_now"));
         items.add(L10n.t(uiPrefs, "iptv_format_prefix")
                 + (iptvRepository.isUseHls() ? "HLS (.m3u8)" : "MPEG-TS (.ts)"));
+        int eng = iptvRepository.getPlayerEngine();
+        String engLabel = (eng == IptvStreamHelper.ENGINE_MEDIAPLAYER)
+                ? L10n.t(uiPrefs, "iptv_engine_platform")
+                : (eng == IptvStreamHelper.ENGINE_EXTERNAL
+                        ? L10n.t(uiPrefs, "iptv_engine_external")
+                        : L10n.t(uiPrefs, "iptv_engine_exo"));
+        items.add(L10n.t(uiPrefs, "iptv_engine_prefix") + engLabel);
+        items.add(L10n.t(uiPrefs, "iptv_ua_prefix")
+                + IptvStreamHelper.getUserAgentProfileLabel(iptvRepository.getUserAgentProfile()));
         items.add(L10n.t(uiPrefs, "iptv_via_web"));
         items.add(L10n.t(uiPrefs, "iptv_clear"));
 
@@ -4774,11 +4783,17 @@ public class MainActivity extends Activity implements
                                 onOpenIptvSetup();
                             }
                         } else if (index == 5) {
+                            iptvRepository.setPlayerEngine((iptvRepository.getPlayerEngine() + 1) % 3);
+                            onOpenIptvSetup();
+                        } else if (index == 6) {
+                            iptvRepository.setUserAgentProfile((iptvRepository.getUserAgentProfile() + 1) % 4);
+                            onOpenIptvSetup();
+                        } else if (index == 7) {
                             if (settingsDrawer != null && settingsDrawer.isOpen()) {
                                 settingsDrawer.close();
                             }
                             onOpenWebStudio();
-                        } else if (index == 6) {
+                        } else if (index == 8) {
                             iptvRepository.clearAll();
                             Toast.makeText(MainActivity.this,
                                     L10n.t(uiPrefs, "iptv_cleared"), Toast.LENGTH_SHORT).show();

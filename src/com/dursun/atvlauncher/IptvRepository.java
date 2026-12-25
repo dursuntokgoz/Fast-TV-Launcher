@@ -46,10 +46,12 @@ public final class IptvRepository {
     private static final String KEY_USE_HLS = "iptv_use_hls";
     private static final String KEY_LAST_SYNC_MS = "iptv_last_sync_ms";
     private static final String KEY_FAV_IDS = "iptv_fav_ids";
+    private static final String KEY_PLAYER_ENGINE = "iptv_player_engine";
+    private static final String KEY_UA_PROFILE = "iptv_ua_profile";
 
-    private static final int CONNECT_TIMEOUT_MS = 8000;
-    private static final int READ_TIMEOUT_MS = 15000;
-    private static final int MAX_REDIRECTS = 4;
+    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int READ_TIMEOUT_MS = 20000;
+    private static final int MAX_REDIRECTS = 5;
 
     public interface SyncCallback {
         void onSyncComplete(boolean ok, int channelCount, String errorMessage);
@@ -116,6 +118,34 @@ public final class IptvRepository {
 
     public void setUseHls(boolean useHls) {
         prefs.edit().putBoolean(KEY_USE_HLS, useHls).apply();
+    }
+
+    public int getPlayerEngine() {
+        int val = prefs.getInt(KEY_PLAYER_ENGINE, IptvStreamHelper.ENGINE_EXOPLAYER);
+        if (val < IptvStreamHelper.ENGINE_EXOPLAYER || val > IptvStreamHelper.ENGINE_EXTERNAL) {
+            return IptvStreamHelper.ENGINE_EXOPLAYER;
+        }
+        return val;
+    }
+
+    public void setPlayerEngine(int engine) {
+        int clamped = (engine >= IptvStreamHelper.ENGINE_EXOPLAYER && engine <= IptvStreamHelper.ENGINE_EXTERNAL)
+                ? engine : IptvStreamHelper.ENGINE_EXOPLAYER;
+        prefs.edit().putInt(KEY_PLAYER_ENGINE, clamped).apply();
+    }
+
+    public int getUserAgentProfile() {
+        int val = prefs.getInt(KEY_UA_PROFILE, IptvStreamHelper.UA_VLC);
+        if (val < IptvStreamHelper.UA_VLC || val > IptvStreamHelper.UA_LAVF) {
+            return IptvStreamHelper.UA_VLC;
+        }
+        return val;
+    }
+
+    public void setUserAgentProfile(int profile) {
+        int clamped = (profile >= IptvStreamHelper.UA_VLC && profile <= IptvStreamHelper.UA_LAVF)
+                ? profile : IptvStreamHelper.UA_VLC;
+        prefs.edit().putInt(KEY_UA_PROFILE, clamped).apply();
     }
 
     public void saveM3uConfig(String url) {
@@ -320,20 +350,21 @@ public final class IptvRepository {
             return 0;
         }
 
+        String ua = IptvStreamHelper.getUserAgentForProfile(getUserAgentProfile());
         List<IptvChannel> fetched;
         if (mode == MODE_M3U) {
             String url = getM3uUrl();
             if (!IptvM3uParser.isAllowedStreamUrl(url)) {
                 throw new IOException("Invalid M3U URL");
             }
-            fetched = downloadAndParseM3u(url);
+            fetched = downloadAndParseM3u(url, ua);
         } else if (mode == MODE_XTREAM) {
             IptvXtreamClient.Config cfg = new IptvXtreamClient.Config(
                     prefs.getString(KEY_XT_SERVER, ""),
                     prefs.getString(KEY_XT_USER, ""),
                     prefs.getString(KEY_XT_PASS, ""),
                     prefs.getBoolean(KEY_USE_HLS, true));
-            fetched = IptvXtreamClient.fetchLiveChannels(cfg);
+            fetched = IptvXtreamClient.fetchLiveChannels(cfg, ua);
         } else {
             fetched = Collections.emptyList();
         }
@@ -346,8 +377,10 @@ public final class IptvRepository {
         return immutable.size();
     }
 
-    private List<IptvChannel> downloadAndParseM3u(String urlStr) throws IOException {
+    private List<IptvChannel> downloadAndParseM3u(String urlStr, String userAgent) throws IOException {
         String current = urlStr;
+        String ua = (userAgent != null && !userAgent.trim().isEmpty())
+                ? userAgent.trim() : IptvStreamHelper.USER_AGENT_VLC;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!IptvM3uParser.isAllowedStreamUrl(current)) {
                 throw new IOException("Disallowed redirect URL");
@@ -359,7 +392,7 @@ public final class IptvRepository {
                 conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
                 conn.setReadTimeout(READ_TIMEOUT_MS);
                 conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", "FastTVLauncher/14.0");
+                conn.setRequestProperty("User-Agent", ua);
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");

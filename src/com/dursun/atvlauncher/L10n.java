@@ -635,6 +635,39 @@ public final class L10n {
         put("web_iptv_save", "Kaydet & Senkronize Et", "Save & Sync", "Speichern & Synchronisieren");
         put("web_iptv_saved", "IPTV kaydedildi", "IPTV saved", "IPTV gespeichert");
         put("iptv_virtual_app_name", "IPTV Kanalları", "IPTV Channels", "IPTV-Kanäle");
+
+        // v14.3 Media3 ExoPlayer IPTV Engine, Diagnostics & External Fallback
+        put("iptv_engine_prefix", "Oynatıcı Motoru: ", "Player Engine: ", "Player-Engine: ");
+        put("iptv_engine_exo", "ExoPlayer (Önerilen)", "ExoPlayer (Recommended)", "ExoPlayer (Empfohlen)");
+        put("iptv_engine_platform", "Android MediaPlayer", "Android MediaPlayer", "Android MediaPlayer");
+        put("iptv_engine_external", "Harici Oynatıcı", "External Player", "Externer Player");
+        put("iptv_ua_prefix", "User-Agent: ", "User-Agent: ", "User-Agent: ");
+        put("iptv_trying_fallback", "Alternatif format deneniyor...",
+                "Trying alternate format...",
+                "Alternatives Format wird getestet...");
+        put("iptv_reconnecting", "Yeniden bağlanıyor...",
+                "Reconnecting...",
+                "Verbindung wird wiederhergestellt...");
+        put("iptv_switch_format", "Format Değiştir", "Switch Format", "Format wechseln");
+        put("iptv_err_auth", "Sunucu erişimi reddetti (User-Agent veya abonelik)",
+                "Access denied by server (User-Agent or credentials)",
+                "Zugriff vom Server verweigert (User-Agent oder Zugangsdaten)");
+        put("iptv_err_not_found", "Kanal çevrimdışı veya format uyumsuz",
+                "Channel offline or unsupported format",
+                "Kanal offline oder Format nicht unterstützt");
+        put("iptv_err_server", "IPTV sunucu hatası", "IPTV server error", "IPTV-Serverfehler");
+        put("iptv_err_timeout", "Bağlantı zaman aşımına uğradı",
+                "Connection timed out",
+                "Zeitüberschreitung bei der Verbindung");
+        put("iptv_err_tls", "SSL/TLS sertifika hatası",
+                "SSL/TLS certificate error",
+                "SSL/TLS-Zertifikatsfehler");
+        put("iptv_err_codec", "Video veya ses codec'i bu cihazda desteklenmiyor",
+                "Video or audio codec unsupported on this device",
+                "Video- oder Audio-Codec auf diesem Gerät nicht unterstützt");
+        put("iptv_err_source", "Yayın akışı okunamadı",
+                "Could not read stream",
+                "Stream konnte nicht gelesen werden");
     }
 
     private static void put(String key, String tr, String en, String de) {

@@ -164,22 +164,28 @@ public final class IptvXtreamClient {
     }
 
     public static List<IptvChannel> fetchLiveChannels(Config cfg) throws IOException {
+        return fetchLiveChannels(cfg, IptvStreamHelper.USER_AGENT_VLC);
+    }
+
+    public static List<IptvChannel> fetchLiveChannels(Config cfg, String userAgent) throws IOException {
         if (cfg == null) throw new IOException("Missing Xtream config");
         String base = normalizeServer(cfg.server);
         if (base == null) throw new IOException("Invalid Xtream server URL");
         if (cfg.username.isEmpty() || cfg.password.isEmpty()) {
             throw new IOException("Missing Xtream credentials");
         }
+        String ua = (userAgent != null && !userAgent.trim().isEmpty())
+                ? userAgent.trim() : IptvStreamHelper.USER_AGENT_VLC;
 
         Map<String, String> categories = new HashMap<>();
         try {
-            String catJson = httpGetString(buildApiUrl(cfg, "get_live_categories"));
+            String catJson = httpGetString(buildApiUrl(cfg, "get_live_categories"), ua);
             categories = parseLiveCategories(catJson);
         } catch (Exception ignored) {
             // Categories are optional; streams can still load without group names
         }
 
-        String streamsJson = httpGetString(buildApiUrl(cfg, "get_live_streams"));
+        String streamsJson = httpGetString(buildApiUrl(cfg, "get_live_streams"), ua);
         return parseLiveStreams(cfg, streamsJson, categories);
     }
 
@@ -249,7 +255,13 @@ public final class IptvXtreamClient {
     }
 
     static String httpGetString(String urlStr) throws IOException {
+        return httpGetString(urlStr, IptvStreamHelper.USER_AGENT_VLC);
+    }
+
+    static String httpGetString(String urlStr, String userAgent) throws IOException {
         String current = urlStr;
+        String ua = (userAgent != null && !userAgent.trim().isEmpty())
+                ? userAgent.trim() : IptvStreamHelper.USER_AGENT_VLC;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!IptvM3uParser.isAllowedStreamUrl(current)) {
                 throw new IOException("Disallowed URL scheme");
@@ -261,7 +273,7 @@ public final class IptvXtreamClient {
                 conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
                 conn.setReadTimeout(READ_TIMEOUT_MS);
                 conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", "FastTVLauncher/14.0");
+                conn.setRequestProperty("User-Agent", ua);
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");

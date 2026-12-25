@@ -36,8 +36,28 @@ else
     USE_JAVAC=0
 fi
 
+DEPS_JARS_DIR="$BUILD_DIR/deps/jars"
+DEPS_DEX_DIR="$BUILD_DIR/deps/dex"
+DEPS_DEX_ZIP="$DEPS_DEX_DIR/deps-dex.zip"
+DEPS_DEX_STAMP="$DEPS_DEX_DIR/.dex-stamp"
+
+bash "$ROOT_DIR/scripts/fetch_media3_deps.sh"
+
+DEPS_JARS=()
+D8_CP_ARGS=()
+DEPS_CP=""
+for j in "$DEPS_JARS_DIR"/*.jar; do
+    DEPS_JARS+=("$j")
+    D8_CP_ARGS+=(--classpath "$j")
+    if [ -z "$DEPS_CP" ]; then
+        DEPS_CP="$j"
+    else
+        DEPS_CP="$DEPS_CP:$j"
+    fi
+done
+
 rm -rf "$GEN_DIR" "$OBJ_DIR" "$DEX_DIR"
-mkdir -p "$GEN_DIR" "$OBJ_DIR" "$DEX_DIR"
+mkdir -p "$GEN_DIR" "$OBJ_DIR" "$DEX_DIR" "$DEPS_DEX_DIR"
 
 echo "[1/5] Generating R.java and packaging resources..."
 "$AAPT" package -f -m \
@@ -51,26 +71,44 @@ echo "[2/5] Compiling Java sources..."
 JAVA_FILES=()
 while IFS= read -r f; do JAVA_FILES+=("$f"); done < <(find "$ROOT_DIR/src" "$GEN_DIR" -name "*.java")
 if [ "$USE_JAVAC" -eq 1 ]; then
-    javac -encoding UTF-8 -source 1.8 -target 1.8 -classpath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
+    javac -encoding UTF-8 -source 1.8 -target 1.8 -classpath "$ANDROID_JAR:$DEPS_CP" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
 else
-    ecj -proc:none -encoding UTF-8 -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
+    ecj -proc:none -encoding UTF-8 -source 1.8 -target 1.8 -bootclasspath "$ANDROID_JAR" -classpath "$DEPS_CP" -d "$OBJ_DIR" "${JAVA_FILES[@]}"
 fi
 
 echo "[3/5] Converting bytecode to DEX..."
+CUR_DEPS_STAMP="$(cat "$DEPS_JARS_DIR/.deps-stamp")"
+if [ ! -f "$DEPS_DEX_ZIP" ] || [ ! -f "$DEPS_DEX_STAMP" ] || [ "$(cat "$DEPS_DEX_STAMP")" != "$CUR_DEPS_STAMP" ]; then
+    echo "  Pre-dexing Media3 ExoPlayer dependencies (cached)..."
+    rm -f "$DEPS_DEX_ZIP" "$DEPS_DEX_STAMP"
+    if [ -n "$D8_BIN" ]; then
+        "$D8_BIN" --release --min-api 26 --lib "$ANDROID_JAR" --output "$DEPS_DEX_ZIP" "${DEPS_JARS[@]}"
+    else
+        java -cp "$R8_JAR" com.android.tools.r8.D8 \
+            --release \
+            --min-api 26 \
+            --lib "$ANDROID_JAR" \
+            --output "$DEPS_DEX_ZIP" \
+            "${DEPS_JARS[@]}"
+    fi
+    printf '%s\n' "$CUR_DEPS_STAMP" > "$DEPS_DEX_STAMP"
+fi
+
 CLASS_FILES=()
 while IFS= read -r f; do CLASS_FILES+=("$f"); done < <(find "$OBJ_DIR" -name "*.class")
 if [ -n "$D8_BIN" ]; then
-    "$D8_BIN" --min-api 26 --lib "$ANDROID_JAR" --output "$DEX_DIR" "${CLASS_FILES[@]}"
+    "$D8_BIN" --min-api 26 --lib "$ANDROID_JAR" "${D8_CP_ARGS[@]}" --output "$DEX_DIR" "${CLASS_FILES[@]}" "$DEPS_DEX_ZIP"
 else
     java -cp "$R8_JAR" com.android.tools.r8.D8 \
         --min-api 26 \
         --lib "$ANDROID_JAR" \
+        "${D8_CP_ARGS[@]}" \
         --output "$DEX_DIR" \
-        "${CLASS_FILES[@]}"
+        "${CLASS_FILES[@]}" "$DEPS_DEX_ZIP"
 fi
 
 echo "[4/5] Adding classes.dex and aligning APK..."
-(cd "$DEX_DIR" && "$AAPT" add "$UNSIGNED_APK" classes.dex)
+(cd "$DEX_DIR" && for dex in classes*.dex; do "$AAPT" add "$UNSIGNED_APK" "$dex"; done)
 "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
 echo "[5/5] Signing APK..."

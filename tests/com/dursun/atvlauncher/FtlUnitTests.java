@@ -64,6 +64,7 @@ public final class FtlUnitTests {
         testIptvM3uParser();
         testIptvXtreamClient();
         testIptvRepositoryTsvAndIsolation();
+        testIptvStreamHelperAndExoPlayerDeps();
 
         System.out.println("FTL JVM Unit Tests: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) {
@@ -977,5 +978,96 @@ public final class FtlUnitTests {
                 trHtml.contains("/api/iptv/config") && enHtml.contains("/api/iptv/status")
                         && !trHtml.contains("innerHTML") && !enHtml.contains("innerHTML")
                         && !trHtml.contains("?pin=") && !enHtml.contains("?pin="));
+    }
+
+    private static void testIptvStreamHelperAndExoPlayerDeps() {
+        // User-Agent profiles & per-channel override
+        check("ua default VLC",
+                IptvStreamHelper.USER_AGENT_VLC.equals(IptvStreamHelper.resolveUserAgent("", IptvStreamHelper.UA_VLC)));
+        check("ua channel override wins",
+                "CustomPanelUA/2.0".equals(IptvStreamHelper.resolveUserAgent("CustomPanelUA/2.0", IptvStreamHelper.UA_VLC)));
+        check("ua smarters profile",
+                IptvStreamHelper.USER_AGENT_SMARTERS.equals(IptvStreamHelper.resolveUserAgent(null, IptvStreamHelper.UA_SMARTERS)));
+        check("ua chrome tv profile",
+                IptvStreamHelper.USER_AGENT_CHROME_TV.equals(IptvStreamHelper.resolveUserAgent("   ", IptvStreamHelper.UA_CHROME_TV)));
+        check("ua lavf profile",
+                IptvStreamHelper.USER_AGENT_LAVF.equals(IptvStreamHelper.resolveUserAgent("", IptvStreamHelper.UA_LAVF)));
+
+        // Stream format detection
+        check("fmt detect hls .m3u8",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com:8080/live/u/p/123.m3u8") == IptvStreamHelper.FORMAT_HLS);
+        check("fmt detect ts .ts",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com:8080/live/u/p/123.ts") == IptvStreamHelper.FORMAT_TS);
+        check("fmt detect dash .mpd",
+                IptvStreamHelper.detectStreamFormat("https://cdn.example.com/live/manifest.mpd") == IptvStreamHelper.FORMAT_DASH);
+        check("fmt detect extensionless xtream /live/u/p/456 -> TS",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com:8080/live/user/pass/456") == IptvStreamHelper.FORMAT_TS);
+        check("fmt detect short extensionless xtream /u/p/789 -> TS",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com:8080/user/pass/789") == IptvStreamHelper.FORMAT_TS);
+        check("fmt detect query output=ts",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com/play.php?id=1&output=ts") == IptvStreamHelper.FORMAT_TS);
+        check("fmt detect query output=hls",
+                IptvStreamHelper.detectStreamFormat("http://panel.example.com/play.php?id=1&output=hls") == IptvStreamHelper.FORMAT_HLS);
+        check("fmt badge labels",
+                "HLS".equals(IptvStreamHelper.formatBadgeLabel("http://a.com/1.m3u8"))
+                        && "TS".equals(IptvStreamHelper.formatBadgeLabel("http://a.com/1.ts"))
+                        && "DASH".equals(IptvStreamHelper.formatBadgeLabel("http://a.com/1.mpd"))
+                        && "LIVE".equals(IptvStreamHelper.formatBadgeLabel("http://a.com/stream.php")));
+
+        // Alternate format fallback URL derivation
+        check("alt url m3u8 -> ts",
+                "http://panel.example.com:8080/live/u/p/123.ts"
+                        .equals(IptvStreamHelper.buildAlternateFormatUrl("http://panel.example.com:8080/live/u/p/123.m3u8")));
+        check("alt url ts -> m3u8",
+                "http://panel.example.com:8080/live/u/p/123.m3u8"
+                        .equals(IptvStreamHelper.buildAlternateFormatUrl("http://panel.example.com:8080/live/u/p/123.ts")));
+        check("alt url extensionless xtream -> .m3u8",
+                "http://panel.example.com:8080/live/u/p/123.m3u8"
+                        .equals(IptvStreamHelper.buildAlternateFormatUrl("http://panel.example.com:8080/live/u/p/123")));
+        check("alt url query output=ts -> output=m3u8",
+                "http://panel.example.com/get.php?id=1&output=m3u8"
+                        .equals(IptvStreamHelper.buildAlternateFormatUrl("http://panel.example.com/get.php?id=1&output=ts")));
+        check("alt url query output=m3u8 -> output=ts",
+                "http://panel.example.com/get.php?id=1&output=ts"
+                        .equals(IptvStreamHelper.buildAlternateFormatUrl("http://panel.example.com/get.php?id=1&output=m3u8")));
+        check("alt url rejects file://",
+                IptvStreamHelper.buildAlternateFormatUrl("file:///etc/passwd.m3u8") == null);
+
+        // External headers array
+        String[] both = IptvStreamHelper.buildExternalHeadersArray("VLC/3.0", "https://ref.example.com");
+        check("ext headers ua+ref length == 4",
+                both.length == 4 && "User-Agent".equals(both[0]) && "VLC/3.0".equals(both[1])
+                        && "Referer".equals(both[2]) && "https://ref.example.com".equals(both[3]));
+        String[] uaOnly = IptvStreamHelper.buildExternalHeadersArray("VLC/3.0", "");
+        check("ext headers ua only length == 2", uaOnly.length == 2 && "User-Agent".equals(uaOnly[0]));
+
+        // Localized diagnostics
+        String d403 = IptvStreamHelper.buildDiagnosticMessage(L10n.LANG_TR, 403, false, false, false, false, "");
+        check("diag HTTP 403 contains status", d403.contains("HTTP 403"));
+        String d404 = IptvStreamHelper.buildDiagnosticMessage(L10n.LANG_EN, 404, false, false, false, false, "");
+        check("diag HTTP 404 contains status", d404.contains("HTTP 404"));
+        String dCodec = IptvStreamHelper.buildDiagnosticMessage(L10n.LANG_DE, 0, false, true, false, false, "");
+        check("diag codec non-empty", dCodec != null && !dCodec.isEmpty());
+
+        // Verify pinned Media3 ExoPlayer 1.5.1 classes are present on runtime classpath
+        String[] media3Classes = new String[] {
+                "androidx.media3.exoplayer.ExoPlayer",
+                "androidx.media3.exoplayer.DefaultRenderersFactory",
+                "androidx.media3.exoplayer.DefaultLoadControl",
+                "androidx.media3.exoplayer.hls.HlsMediaSource$Factory",
+                "androidx.media3.exoplayer.dash.DashMediaSource$Factory",
+                "androidx.media3.exoplayer.source.ProgressiveMediaSource$Factory",
+                "androidx.media3.datasource.DefaultHttpDataSource$Factory",
+                "androidx.media3.extractor.DefaultExtractorsFactory",
+                "androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory"
+        };
+        for (String cls : media3Classes) {
+            boolean loaded = false;
+            try {
+                Class.forName(cls, false, FtlUnitTests.class.getClassLoader());
+                loaded = true;
+            } catch (Throwable ignored) {}
+            check("media3 class present: " + cls, loaded);
+        }
     }
 }

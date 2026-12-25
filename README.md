@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v14.2
+# Fast TV Launcher (FTL) — v14.3
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -6,7 +6,7 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` TV & `390x844 @2x` Mobil Web — GitHub Actions)
-*(Tüm derlemeler, 704 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve ekran görüntüleri GitHub Actions üzerinde `tv_1080p` Android TV emülatörü + mobil tarayıcı motoruyla otomatik üretilir)*
+*(Tüm derlemeler, 752 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve ekran görüntüleri GitHub Actions üzerinde `tv_1080p` Android TV emülatörü + mobil tarayıcı motoruyla otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Örnek IPTV Kanalları Yüklü `OTT & TV Kanalları` Şeridi + Saat & 5 Günlük Hava Durumu + 5×2 Grid)
 ![Ana Ekran — IPTV Kanalları Yüklü](screenshots/stage28_home_iptv.png)
@@ -82,7 +82,15 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v14.2)
+## Sürüm Geçmişi (v7.0 → v14.3)
+
+### v14.3 — Google AndroidX Media3 ExoPlayer 1.5.1 IPTV Motoru, Otomatik HLS↔TS Geçişi & Hata Teşhisi
+- **Media3 ExoPlayer 1.5.1 Entegrasyonu (`scripts/fetch_media3_deps.sh`, `build.sh`, `IptvPlayerActivity`):**
+  - Gradle gerektirmeden SHA-256 doğrulamalı minimal Media3 (`exoplayer`, `exoplayer-hls`, `exoplayer-dash`, `datasource`, `extractor`) kütüphaneleri ön-dex önbelleğiyle `build.sh` içine entegre edildi.
+  - **Canlı IPTV Uyumluluğu:** HTTP ↔ HTTPS yönlendirmeleri (`allowCrossProtocolRedirects`), canlı MPEG-TS için `FLAG_ALLOW_NON_IDR_KEYFRAMES | FLAG_DETECT_ACCESS_UNITS | FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS`, HLS chunkless hazırlama, donanımdan yazılıma otomatik codec geri dönüşü (`setEnableDecoderFallback(true)`), canlı yayın penceresi / kopma otomatik yeniden bağlanması.
+- **Akıllı Fallback, User-Agent Profilleri & Teşhis (`IptvStreamHelper`):**
+  - Panel 403 engellerini aşmak için varsayılan `VLC/3.0.20` User-Agent + seçilebilir profiller (`VLC`, `IPTV Smarters`, `Chrome TV`, `FFmpeg / Lavf`); kanal içi `#EXTVLCOPT`/`#KODIPROP` başlıkları her zaman öncelikli.
+  - `.m3u8` ↔ `.ts` ve uzantısız Xtream URL'lerinde otomatik alternatif format denemesi, hata kartında gerçek HTTP/TLS/Timeout/Codec teşhisi, tek tuşla **Format Değiştir** ve `User-Agent`/`Referer` aktarımlı gelişmiş **Harici Oynatıcı (VLC / MX / Nova / Kodi)** desteği.
 
 ### v14.2 — Mobil-Öncelikli Fırçalanmış Obsidyen Web Studio (`:8787`)
 - **Yenilenen Mobil Web Arayüzü (`CompanionWebServer`):** FTL `>>` SVG logosu, büyük rakam klavyeli (`inputmode="numeric"`) PIN kartı, `IPTV · Uygulamalar · Araçlar` sekmeli gezinme, dokunmatik `M3U8 / Xtream` ve `HLS / TS` geçiş hapları, anlık mobil uygulama arama, şık duvar kağıdı yükleme alanı ve tarayıcı `alert()` yerine modern yüzen Toast bildirimleri (XSS-güvenli DOM koruması tam).
@@ -190,4 +198,4 @@ chmod +x build.sh scripts/run_tests.sh
 ./scripts/run_tests.sh
 ./build.sh
 ```
-> APK derlemesi, 704 JVM birim testi, 28 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n/IPTV doğrulamaları, mobil Web Studio (`390×844`) ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.
+> APK derlemesi, 752 JVM birim testi, 28 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n/IPTV doğrulamaları, mobil Web Studio (`390×844`) ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.
