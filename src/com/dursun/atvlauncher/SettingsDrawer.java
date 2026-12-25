@@ -418,10 +418,10 @@ public class SettingsDrawer {
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "home_layout"), uiPrefs.getHomeLayoutName(),
-                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getHomeLayout(), new Runnable() {
+                    AccessoryType.SEGMENTS, false, 4, uiPrefs.getHomeLayout(), new Runnable() {
                 @Override
                 public void run() {
-                    uiPrefs.setHomeLayout((uiPrefs.getHomeLayout() + 1) % 3);
+                    uiPrefs.setHomeLayout((uiPrefs.getHomeLayout() + 1) % 4);
                     callbacks.onAppearanceChanged();
                     renderPage(1);
                 }
@@ -445,11 +445,10 @@ public class SettingsDrawer {
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "card_aspect"), uiPrefs.getCardAspectName(),
-                    AccessoryType.SEGMENTS, false, 2, uiPrefs.getCardAspect(), new Runnable() {
+                    AccessoryType.SEGMENTS, false, 3, uiPrefs.getCardAspect(), new Runnable() {
                 @Override
                 public void run() {
-                    uiPrefs.setCardAspect(uiPrefs.getCardAspect() == UiPreferences.ASPECT_RECT
-                            ? UiPreferences.ASPECT_SQUARE : UiPreferences.ASPECT_RECT);
+                    uiPrefs.setCardAspect((uiPrefs.getCardAspect() + 1) % 3);
                     callbacks.onAppearanceChanged();
                     renderPage(4);
                 }

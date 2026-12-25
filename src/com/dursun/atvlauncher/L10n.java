@@ -668,6 +668,26 @@ public final class L10n {
         put("iptv_err_source", "Yayın akışı okunamadı",
                 "Could not read stream",
                 "Stream konnte nicht gelesen werden");
+
+        // v15.0 Google TV Layout Mode & Circular Card Aspect
+        put("layout_google_tv", "Google TV", "Google TV", "Google TV");
+        put("aspect_circle", "Daire (Google TV)", "Circle (Google TV)", "Kreis (Google TV)");
+        put("nav_home", "Ana Ekran", "Home", "Startseite");
+        put("nav_live_tv", "Canlı TV", "Live", "Live-TV");
+        put("nav_apps", "Uygulamalar", "Apps", "Apps");
+        put("nav_search", "Ara", "Search", "Suche");
+        put("gtv_live_now", "CANLI", "LIVE", "LIVE");
+        put("gtv_watch_now", "İzle", "Watch now", "Jetzt ansehen");
+        put("gtv_channel_guide", "Kanallar", "Channel list", "Senderliste");
+        put("gtv_see_all", "Tümü", "See all", "Alle");
+        put("gtv_open_iptv_setup", "IPTV Kur", "Setup IPTV", "IPTV einrichten");
+        put("gtv_greeting_morning", "Günaydın", "Good morning", "Guten Morgen");
+        put("gtv_greeting_afternoon", "İyi Günler", "Good afternoon", "Guten Tag");
+        put("gtv_greeting_evening", "İyi Akşamlar", "Good evening", "Guten Abend");
+        put("gtv_greeting_night", "İyi Geceler", "Good night", "Gute Nacht");
+        put("gtv_hero_sub_empty", "Favori uygulamalarınız ve canlı TV kanallarınız bir arada",
+                "Your favorite apps and live TV channels in one place",
+                "Deine Lieblings-Apps und Live-TV-Sender an einem Ort");
     }
 
     private static void put(String key, String tr, String en, String de) {

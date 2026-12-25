@@ -21,6 +21,7 @@ public class UiPreferences {
 
     public static final int ASPECT_RECT = 0;    // 16:9 full-bleed
     public static final int ASPECT_SQUARE = 1;  // 1:1
+    public static final int ASPECT_CIRCLE = 2;  // 1:1 circular (Google TV style)
 
     public static final int SURFACE_AUTO_PALETTE = 0;   // Canlı Kart (vibrant brand / pearl)
     public static final int SURFACE_FROSTED_GLASS = 1;  // Buzlu Cam
@@ -42,6 +43,7 @@ public class UiPreferences {
     public static final int HOME_LAYOUT_CLEAN_GRID = 0; // Borderless clean grid (default)
     public static final int HOME_LAYOUT_GLASS_DOCK = 1; // Optional frosted dock frame
     public static final int HOME_LAYOUT_DUAL_CARDS = 2; // Clean grid + full OTT cards
+    public static final int HOME_LAYOUT_GOOGLE_TV = 3;  // Google TV (Top tabs + Hero + Horizontal rails)
 
     public static final int CLOCK_STYLE_LIGHT = 0;
     public static final int CLOCK_STYLE_EDITORIAL = 1;
@@ -180,21 +182,31 @@ public class UiPreferences {
     }
 
     public int getCardAspect() {
-        return prefs.getInt(KEY_CARD_ASPECT, ASPECT_RECT);
+        int val = prefs.getInt(KEY_CARD_ASPECT, ASPECT_RECT);
+        return Math.max(ASPECT_RECT, Math.min(ASPECT_CIRCLE, val));
     }
 
     public void setCardAspect(int aspect) {
-        prefs.edit().putInt(KEY_CARD_ASPECT, aspect == ASPECT_SQUARE ? ASPECT_SQUARE : ASPECT_RECT).apply();
+        prefs.edit().putInt(KEY_CARD_ASPECT, Math.max(ASPECT_RECT, Math.min(ASPECT_CIRCLE, aspect))).apply();
+    }
+
+    public boolean isSquareOrCircleAspect() {
+        int a = getCardAspect();
+        return a == ASPECT_SQUARE || a == ASPECT_CIRCLE;
     }
 
     public float getAspectRatio() {
-        return getCardAspect() == ASPECT_SQUARE ? 0.96f : 0.5625f;
+        int a = getCardAspect();
+        if (a == ASPECT_CIRCLE) return 1.0f;
+        if (a == ASPECT_SQUARE) return 0.96f;
+        return 0.5625f;
     }
 
     public String getCardAspectName() {
-        return getCardAspect() == ASPECT_SQUARE
-                ? L10n.t(this, "aspect_square")
-                : L10n.t(this, "aspect_rect");
+        int a = getCardAspect();
+        if (a == ASPECT_CIRCLE) return L10n.t(this, "aspect_circle");
+        if (a == ASPECT_SQUARE) return L10n.t(this, "aspect_square");
+        return L10n.t(this, "aspect_rect");
     }
 
     public int getCardSurface() {
@@ -326,17 +338,23 @@ public class UiPreferences {
 
     // Home layout mode
     public int getHomeLayout() {
-        return prefs.getInt(KEY_HOME_LAYOUT, HOME_LAYOUT_CLEAN_GRID);
+        int val = prefs.getInt(KEY_HOME_LAYOUT, HOME_LAYOUT_CLEAN_GRID);
+        return Math.max(HOME_LAYOUT_CLEAN_GRID, Math.min(HOME_LAYOUT_GOOGLE_TV, val));
     }
 
     public void setHomeLayout(int mode) {
-        prefs.edit().putInt(KEY_HOME_LAYOUT, Math.max(0, Math.min(2, mode))).apply();
+        prefs.edit().putInt(KEY_HOME_LAYOUT, Math.max(HOME_LAYOUT_CLEAN_GRID, Math.min(HOME_LAYOUT_GOOGLE_TV, mode))).apply();
+    }
+
+    public boolean isGoogleTvLayout() {
+        return getHomeLayout() == HOME_LAYOUT_GOOGLE_TV;
     }
 
     public String getHomeLayoutName() {
         switch (getHomeLayout()) {
             case HOME_LAYOUT_GLASS_DOCK: return L10n.t(this, "layout_dock");
             case HOME_LAYOUT_DUAL_CARDS: return L10n.t(this, "layout_dual");
+            case HOME_LAYOUT_GOOGLE_TV: return L10n.t(this, "layout_google_tv");
             case HOME_LAYOUT_CLEAN_GRID:
             default: return L10n.t(this, "layout_clean");
         }

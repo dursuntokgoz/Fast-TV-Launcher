@@ -65,6 +65,7 @@ public final class FtlUnitTests {
         testIptvXtreamClient();
         testIptvRepositoryTsvAndIsolation();
         testIptvStreamHelperAndExoPlayerDeps();
+        testGoogleTvLayoutAndCircleAspect();
 
         System.out.println("FTL JVM Unit Tests: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) {
@@ -1069,5 +1070,34 @@ public final class FtlUnitTests {
             } catch (Throwable ignored) {}
             check("media3 class present: " + cls, loaded);
         }
+    }
+
+    private static void testGoogleTvLayoutAndCircleAspect() {
+        check("HOME_LAYOUT_GOOGLE_TV constant == 3", UiPreferences.HOME_LAYOUT_GOOGLE_TV == 3);
+        check("ASPECT_CIRCLE constant == 2", UiPreferences.ASPECT_CIRCLE == 2);
+
+        check("greeting morning (8:00)",
+                "gtv_greeting_morning".equals(GoogleTvHeroBuilder.getGreetingKeyForHour(8)));
+        check("greeting afternoon (14:00)",
+                "gtv_greeting_afternoon".equals(GoogleTvHeroBuilder.getGreetingKeyForHour(14)));
+        check("greeting evening (19:00)",
+                "gtv_greeting_evening".equals(GoogleTvHeroBuilder.getGreetingKeyForHour(19)));
+        check("greeting night (23:00)",
+                "gtv_greeting_night".equals(GoogleTvHeroBuilder.getGreetingKeyForHour(23)));
+        check("greeting night (2:00)",
+                "gtv_greeting_night".equals(GoogleTvHeroBuilder.getGreetingKeyForHour(2)));
+
+        check("layout_google_tv localized",
+                "Google TV".equals(L10n.tForLang(L10n.LANG_TR, "layout_google_tv"))
+                        && "Google TV".equals(L10n.tForLang(L10n.LANG_EN, "layout_google_tv"))
+                        && "Google TV".equals(L10n.tForLang(L10n.LANG_DE, "layout_google_tv")));
+        check("aspect_circle localized",
+                "Daire (Google TV)".equals(L10n.tForLang(L10n.LANG_TR, "aspect_circle"))
+                        && "Circle (Google TV)".equals(L10n.tForLang(L10n.LANG_EN, "aspect_circle"))
+                        && "Kreis (Google TV)".equals(L10n.tForLang(L10n.LANG_DE, "aspect_circle")));
+        check("nav tabs localized TR/EN/DE",
+                "Canlı TV".equals(L10n.tForLang(L10n.LANG_TR, "nav_live_tv"))
+                        && "Live".equals(L10n.tForLang(L10n.LANG_EN, "nav_live_tv"))
+                        && "Live-TV".equals(L10n.tForLang(L10n.LANG_DE, "nav_live_tv")));
     }
 }

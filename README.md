@@ -1,4 +1,4 @@
-# Fast TV Launcher (FTL) — v14.3
+# Fast TV Launcher (FTL) — v15.0
 
 > **Lisans / License:** [PolyForm Noncommercial 1.0.0](LICENSE) + [Commercial License](COMMERCIAL_LICENSE.md) · **Copyright © 2026 Dursun Tokgöz**  
 > Kişisel ve ticari olmayan kullanım **zorunlu atıf ([NOTICE](NOTICE))** ile ücretsizdir. **Her türlü ticari kullanım** (satış, TV Box / cihaza ön yükleme, reklamlı/ücretli dağıtım, kurumsal ürünleştirme) için yazar **Dursun Tokgöz**'den ücretli ticari lisans alınması zorunludur.
@@ -6,7 +6,7 @@
 Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları (Philips, Sony, TCL, Xiaomi, Onvo, Dijitsu, Vestel, Hisense, Skyworth ve MediaTek/Realtek/Amlogic/MStar/Qualcomm TV Box) için geliştirilmiş; **60 FPS GPU-optimize edilmiş Turbo motoru**, **evrensel çoklu-TV uyumluluk motoru (`IconQualityInspector`, `OemAppFilter`, `LabelNormalizer`, `app_meta_cache_v3.tsv`)**, ferah ışık buketi (bokeh) duvar kağıdı, **GPU-yerel OpenGL ES 2.0 (GLSL) canlı hareketli duvar kağıtları**, **günlük Bing & saatlik dinamik duvar kağıtları**, **görsel 2×2 mini-ikonlu klasör kartları**, **tek kullanımlık PIN'li Telefondan Wi-Fi Web Stüdyosu**, **yüzen medya kontrol çubuğu (`Now Playing`)**, **3 stilli Ambient ekran koruyucu**, çerçevesiz üst durum çubuğu, sağa hizalı yüzen saat + **5 günlük hava durumu**, tam dolu (`full-bleed`) 16:9 uygulama kartları, **çoklu dil (`Türkçe / English / Deutsch / Auto`)**, **HDMI giriş geçişi**, **Çocuk Modu** ve **Sesli Asistan** koruma özelliklerine sahip amiral gemisi 2 aşamalı televizyon başlatıcısı.
 
 ## Ekran Görüntüleri (`1920x1080` TV & `390x844 @2x` Mobil Web — GitHub Actions)
-*(Tüm derlemeler, 752 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve ekran görüntüleri GitHub Actions üzerinde `tv_1080p` Android TV emülatörü + mobil tarayıcı motoruyla otomatik üretilir)*
+*(Tüm derlemeler, 778 JVM birim testi, 28 aşamalı arayüz/fonksiyonel/güvenlik/i18n/görsel/IPTV doğrulamaları ve ekran görüntüleri GitHub Actions üzerinde `tv_1080p` Android TV emülatörü + mobil tarayıcı motoruyla otomatik üretilir)*
 
 ### 1. Aşama — Ana Ekran (Örnek IPTV Kanalları Yüklü `OTT & TV Kanalları` Şeridi + Saat & 5 Günlük Hava Durumu + 5×2 Grid)
 ![Ana Ekran — IPTV Kanalları Yüklü](screenshots/stage28_home_iptv.png)
@@ -82,7 +82,15 @@ Hem **Android TV (Android 8–12)** hem de **Google TV (Android 14)** cihazları
 
 ---
 
-## Sürüm Geçmişi (v7.0 → v14.3)
+## Sürüm Geçmişi (v7.0 → v15.0)
+
+### v15.0 — Seçilebilir Google TV Düzeni (Material 3 TV) & Yuvarlak Uygulama Kartları
+- **Ek Ana Ekran Düzeni: `Google TV` (`UiPreferences.HOME_LAYOUT_GOOGLE_TV`, `SettingsDrawer` → *Görünüm ve Grid → Ana Ekran Düzeni*):**
+  - Varsayılan `Temiz Grid` düzenini bozmadan isteğe bağlı seçilebilen tam Google TV arayüzü: üst sekme çubuğu (`Ara · Ana Ekran · Canlı TV · Uygulamalar`), sağda hızlı asistan/HDMI/ayarlar ikonları ve koyu `#0E1014` sinematik degrade zemin geçişi.
+  - **Reklamsız Hero Spotlight (`GoogleTvHeroBuilder`):** IPTV kanalları yüklüyken öne çıkan canlı yayın kartı (`● CANLI`, `▶ İzle`, `Kanallar`), aksi halde zamana göre selamlama + kompakt 5 günlük hava durumu özeti.
+  - **Yatay Google TV Rafları (`MainActivity.buildGoogleTvHome`):** `Favoriler` (sonunda `Tümü` kartıyla yatay kaydırılabilir), tam 16:9 `OTT & TV Kanalları` rafı, isteğe bağlı 2. bölüm ve özel klasörler rafı.
+- **Seçilebilir Kart Oranı: `Daire (Google TV)` (`UiPreferences.ASPECT_CIRCLE`, `PremiumTileView`, `CardViewFactory`):**
+  - *Görünüm ve Grid → Kart Oranı* içinden `16:9 Geniş · 1:1 Kare · Daire (Google TV)` arasında tek tıkla geçiş; yuvarlak ikon kırpma, dairesel beyaz odak halkası ve `1.10×` odak büyütmesi hem Google TV hem klasik düzenlerde çalışır.
 
 ### v14.3 — Google AndroidX Media3 ExoPlayer 1.5.1 IPTV Motoru, Otomatik HLS↔TS Geçişi & Hata Teşhisi
 - **Media3 ExoPlayer 1.5.1 Entegrasyonu (`scripts/fetch_media3_deps.sh`, `build.sh`, `IptvPlayerActivity`):**
@@ -198,4 +206,4 @@ chmod +x build.sh scripts/run_tests.sh
 ./scripts/run_tests.sh
 ./build.sh
 ```
-> APK derlemesi, 752 JVM birim testi, 28 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n/IPTV doğrulamaları, mobil Web Studio (`390×844`) ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.
+> APK derlemesi, 778 JVM birim testi, 28 aşamalı otomatik arayüz/fonksiyonel/güvenlik/i18n/IPTV doğrulamaları, mobil Web Studio (`390×844`) ve `tv_1080p` emülatör ekran görüntüleri [`.github/workflows/build-and-screenshot.yml`](.github/workflows/build-and-screenshot.yml) iş akışı üzerinden otomatik çalıştırılır. Etiketli (`v*`) sürümler için imzalı APK ve `SHA256SUMS.txt` varlıkları [`.github/workflows/release.yml`](.github/workflows/release.yml) ile otomatik olarak GitHub Releases üzerinde yayınlanır.

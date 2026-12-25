@@ -36,6 +36,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -121,10 +122,24 @@ public class MainActivity extends Activity implements
     private ImageView blurredWallpaperView;
     private View wallpaperScrim;
     private View ambientAuraView;
+    private View googleTvBackdropScrim;
     private WallpaperManagerHelper.AmbientAuraDrawable ambientAuraDrawable;
 
     private LinearLayout foregroundLayout;
     private LinearLayout leftTopCluster;
+    private LinearLayout classicLeftActionRail;
+    private LinearLayout googleTvNavRail;
+    private LinearLayout gtvSearchTab;
+    private LinearLayout gtvHomeTab;
+    private LinearLayout gtvLiveTab;
+    private LinearLayout gtvAppsTab;
+    private TextView gtvSearchTabLabel;
+    private TextView gtvHomeTabLabel;
+    private TextView gtvLiveTabLabel;
+    private TextView gtvAppsTabLabel;
+    private ImageView gtvSearchTabIcon;
+    private LinearLayout gtvRightQuickRail;
+    private View gtvHdmiBtn;
     private View topHomeSpacer;
     private LinearLayout heroWidgetContainer;
     private LinearLayout widgetAreaContainer;
@@ -697,6 +712,22 @@ public class MainActivity extends Activity implements
             openIptvPlayer(null);
             return true;
         }
+        if (intent.getBooleanExtra("demo_google_tv", false)) {
+            if (uiPrefs.isPinEnabled()) {
+                return true;
+            }
+            exitMoveMode();
+            if (settingsDrawer != null && settingsDrawer.isOpen()) {
+                settingsDrawer.closeImmediate();
+            }
+            uiPrefs.setHomeLayout(UiPreferences.HOME_LAYOUT_GOOGLE_TV);
+            if (intent.getBooleanExtra("demo_circle_cards", false)) {
+                uiPrefs.setCardAspect(UiPreferences.ASPECT_CIRCLE);
+            }
+            onAppearanceChanged();
+            setStage(false, false);
+            return true;
+        }
         if (intent.getBooleanExtra("demo_cinema_ambient", false)) {
             if (uiPrefs.isPinEnabled()) {
                 return true;
@@ -1186,12 +1217,20 @@ public class MainActivity extends Activity implements
                 allAppsStageContainer.setAlpha(1f);
                 allAppsStageContainer.setTranslationY(0f);
             }
+            updateGoogleTvChromeState();
         } else {
-            topHomeSpacer.setVisibility(View.VISIBLE);
-            homeSpacer.setVisibility(View.VISIBLE);
-            heroWidgetContainer.setVisibility(View.VISIBLE);
+            boolean gtv = uiPrefs.isGoogleTvLayout();
+            topHomeSpacer.setVisibility(gtv ? View.GONE : View.VISIBLE);
+            homeSpacer.setVisibility(gtv ? View.GONE : View.VISIBLE);
+            heroWidgetContainer.setVisibility(gtv ? View.GONE : View.VISIBLE);
             widgetAreaContainer.setVisibility(
-                    widgetAreaContainer.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+                    (!gtv && widgetAreaContainer.getChildCount() > 0) ? View.VISIBLE : View.GONE);
+            LinearLayout.LayoutParams dockLp = (LinearLayout.LayoutParams) homeDockContainer.getLayoutParams();
+            if (dockLp != null) {
+                dockLp.height = gtv ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+                dockLp.weight = gtv ? 1f : 0f;
+                homeDockContainer.setLayoutParams(dockLp);
+            }
             homeDockContainer.setVisibility(View.VISIBLE);
             if (firstDrawerFocusTarget != null) {
                 firstDrawerFocusTarget.setFocusedByDefault(false);
@@ -1222,6 +1261,7 @@ public class MainActivity extends Activity implements
             if (appsToggleLabel != null) {
                 appsToggleLabel.setText(L10n.t(uiPrefs, "apps"));
             }
+            updateGoogleTvChromeState();
             boolean turbo = uiPrefs.isTurboActive();
             if (animate && !turbo) {
                 homeDockContainer.setAlpha(0f);
@@ -1280,6 +1320,19 @@ public class MainActivity extends Activity implements
         ambientAuraView.setVisibility(auraActive ? View.VISIBLE : View.GONE);
         rootFrame.addView(ambientAuraView);
 
+        // Google TV cinematic dark gradient backdrop (blends top wallpaper cleanly into #0E1014 shelves)
+        googleTvBackdropScrim = new View(this);
+        googleTvBackdropScrim.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        GradientDrawable gtvScrimBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x420E1014, 0xCC0E1014, 0xF50E1014});
+        googleTvBackdropScrim.setBackground(gtvScrimBg);
+        googleTvBackdropScrim.setClickable(false);
+        googleTvBackdropScrim.setFocusable(false);
+        googleTvBackdropScrim.setVisibility(uiPrefs.isGoogleTvLayout() ? View.VISIBLE : View.GONE);
+        rootFrame.addView(googleTvBackdropScrim);
+
         foregroundLayout = new LinearLayout(this);
         foregroundLayout.setOrientation(LinearLayout.VERTICAL);
         foregroundLayout.setLayoutParams(new FrameLayout.LayoutParams(
@@ -1320,7 +1373,8 @@ public class MainActivity extends Activity implements
 
         topCapsuleLabels.clear();
 
-        LinearLayout leftActionRail = new LinearLayout(this);
+        classicLeftActionRail = new LinearLayout(this);
+        LinearLayout leftActionRail = classicLeftActionRail;
         leftActionRail.setOrientation(LinearLayout.HORIZONTAL);
         leftActionRail.setGravity(Gravity.CENTER_VERTICAL);
         leftActionRail.setClipChildren(false);
@@ -1401,6 +1455,98 @@ public class MainActivity extends Activity implements
         leftActionRail.addView(settingsBtn);
 
         leftTopCluster.addView(leftActionRail);
+
+        // Google TV Material 3 TV Top Navigation Tabs (Search · Home · Live TV · Apps)
+        googleTvNavRail = new LinearLayout(this);
+        googleTvNavRail.setOrientation(LinearLayout.HORIZONTAL);
+        googleTvNavRail.setGravity(Gravity.CENTER_VERTICAL);
+        googleTvNavRail.setClipChildren(false);
+        googleTvNavRail.setClipToPadding(false);
+        googleTvNavRail.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView[] searchLblRef = new TextView[1];
+        ImageView[] searchIcoRef = new ImageView[1];
+        gtvSearchTab = GoogleTvHeroBuilder.createNavTabPill(
+                this, uiPrefs, R.drawable.ic_search, L10n.t(uiPrefs, "nav_search"),
+                density, searchLblRef, searchIcoRef);
+        gtvSearchTabLabel = searchLblRef[0];
+        gtvSearchTabIcon = searchIcoRef[0];
+        gtvSearchTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                setStage(true, true);
+                if (allAppsSearchInput != null) {
+                    allAppsSearchInput.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (allAppsSearchInput != null) allAppsSearchInput.requestFocus();
+                        }
+                    });
+                }
+            }
+        });
+        googleTvNavRail.addView(gtvSearchTab);
+
+        TextView[] homeLblRef = new TextView[1];
+        gtvHomeTab = GoogleTvHeroBuilder.createNavTabPill(
+                this, uiPrefs, 0, L10n.t(uiPrefs, "nav_home"), density, homeLblRef, null);
+        gtvHomeTabLabel = homeLblRef[0];
+        ((LinearLayout.LayoutParams) gtvHomeTab.getLayoutParams()).leftMargin = Math.round(6 * density);
+        gtvHomeTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                if (isAllAppsOpen) {
+                    setStage(false, true);
+                } else if (firstHomeFocusTarget != null) {
+                    firstHomeFocusTarget.requestFocus();
+                }
+            }
+        });
+        googleTvNavRail.addView(gtvHomeTab);
+
+        TextView[] liveLblRef = new TextView[1];
+        gtvLiveTab = GoogleTvHeroBuilder.createNavTabPill(
+                this, uiPrefs, 0, L10n.t(uiPrefs, "nav_live_tv"), density, liveLblRef, null);
+        gtvLiveTabLabel = liveLblRef[0];
+        ((LinearLayout.LayoutParams) gtvLiveTab.getLayoutParams()).leftMargin = Math.round(6 * density);
+        gtvLiveTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                if (iptvRepository != null && iptvRepository.getChannelCount() > 0) {
+                    Intent intent = new Intent(MainActivity.this, IptvPlayerActivity.class);
+                    intent.putExtra(IptvPlayerActivity.EXTRA_OPEN_CHANNEL_LIST, true);
+                    startActivity(intent);
+                } else {
+                    onOpenIptvSetup();
+                }
+            }
+        });
+        googleTvNavRail.addView(gtvLiveTab);
+
+        TextView[] appsLblRef = new TextView[1];
+        gtvAppsTab = GoogleTvHeroBuilder.createNavTabPill(
+                this, uiPrefs, 0, L10n.t(uiPrefs, "nav_apps"), density, appsLblRef, null);
+        gtvAppsTabLabel = appsLblRef[0];
+        ((LinearLayout.LayoutParams) gtvAppsTab.getLayoutParams()).leftMargin = Math.round(6 * density);
+        gtvAppsTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                if (!isAllAppsOpen) {
+                    setStage(true, true);
+                } else if (firstDrawerFocusTarget != null) {
+                    firstDrawerFocusTarget.requestFocus();
+                }
+            }
+        });
+        googleTvNavRail.addView(gtvAppsTab);
+
+        googleTvNavRail.setVisibility(View.GONE);
+        leftTopCluster.addView(googleTvNavRail);
         topBar.addView(leftTopCluster);
 
         // Center Live Move Mode HUD pill
@@ -1446,6 +1592,60 @@ public class MainActivity extends Activity implements
 
         centerBannerSlot.addView(moveModeBanner);
         topBar.addView(centerBannerSlot);
+
+        // Google TV Right Quick Actions (Assistant · HDMI · Settings) next to clock
+        gtvRightQuickRail = new LinearLayout(this);
+        gtvRightQuickRail.setOrientation(LinearLayout.HORIZONTAL);
+        gtvRightQuickRail.setGravity(Gravity.CENTER_VERTICAL);
+        gtvRightQuickRail.setClipChildren(false);
+        gtvRightQuickRail.setClipToPadding(false);
+        LinearLayout.LayoutParams gqrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gqrp.rightMargin = Math.round(8 * density);
+        gtvRightQuickRail.setLayoutParams(gqrp);
+
+        View gtvMicBtn = createBorderlessActionButton(
+                R.drawable.ic_mic, L10n.t(uiPrefs, "assistant"), density, null, null);
+        gtvMicBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AssistantHelper.launchAssistant(MainActivity.this);
+            }
+        });
+        gtvRightQuickRail.addView(gtvMicBtn);
+
+        gtvHdmiBtn = createBorderlessActionButton(
+                R.drawable.ic_hdmi, L10n.t(uiPrefs, "inputs"), density, null, null);
+        ((LinearLayout.LayoutParams) gtvHdmiBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        gtvHdmiBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                TvInputHelper.showInputSwitcherDialog(MainActivity.this, uiPrefs);
+            }
+        });
+        gtvHdmiBtn.setVisibility(TvInputHelper.hasPassthroughInputs(this) ? View.VISIBLE : View.GONE);
+        gtvRightQuickRail.addView(gtvHdmiBtn);
+
+        View gtvSettingsBtn = createBorderlessActionButton(
+                R.drawable.ic_settings, L10n.t(uiPrefs, "customize"), density, null, null);
+        ((LinearLayout.LayoutParams) gtvSettingsBtn.getLayoutParams()).leftMargin = Math.round(4 * density);
+        gtvSettingsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitMoveMode();
+                if (settingsDrawer != null) {
+                    if (settingsDrawer.isOpen()) {
+                        settingsDrawer.close();
+                    } else {
+                        openSettingsWithOptionalPin();
+                    }
+                }
+            }
+        });
+        gtvRightQuickRail.addView(gtvSettingsBtn);
+        gtvRightQuickRail.setVisibility(View.GONE);
+        topBar.addView(gtvRightQuickRail);
 
         // Right whisper-glass status & clock capsule: [USB] [BT] [Wi-Fi] | 13:06  PERŞEMBE / 10 ARALIK 2026
         LinearLayout rightInfo = new LinearLayout(this);
@@ -1644,6 +1844,7 @@ public class MainActivity extends Activity implements
         applyBackground();
         updateNetworkStatus();
         updateTopClockVisibility();
+        updateGoogleTvChromeState();
     }
 
     private void buildAllAppsStage(int padH, final float density) {
@@ -2038,6 +2239,73 @@ public class MainActivity extends Activity implements
         if (allAppsSearchInput != null) {
             allAppsSearchInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(12.2f, 1.14f));
         }
+        if (gtvSearchTabLabel != null) {
+            float tabSp = uiPrefs.spClamped(13.5f, 1.12f);
+            gtvSearchTabLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, tabSp);
+            if (gtvHomeTabLabel != null) gtvHomeTabLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, tabSp);
+            if (gtvLiveTabLabel != null) gtvLiveTabLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, tabSp);
+            if (gtvAppsTabLabel != null) gtvAppsTabLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, tabSp);
+        }
+    }
+
+    private void updateGoogleTvChromeState() {
+        boolean gtv = (uiPrefs != null && uiPrefs.isGoogleTvLayout());
+        float density = getResources().getDisplayMetrics().density;
+
+        if (googleTvBackdropScrim != null) {
+            googleTvBackdropScrim.setVisibility(gtv ? View.VISIBLE : View.GONE);
+        }
+        if (classicLeftActionRail != null) {
+            classicLeftActionRail.setVisibility(gtv ? View.GONE : View.VISIBLE);
+        }
+        if (googleTvNavRail != null) {
+            googleTvNavRail.setVisibility(gtv ? View.VISIBLE : View.GONE);
+        }
+        if (gtvRightQuickRail != null) {
+            gtvRightQuickRail.setVisibility(gtv ? View.VISIBLE : View.GONE);
+        }
+        if (gtvHdmiBtn != null) {
+            gtvHdmiBtn.setVisibility(TvInputHelper.hasPassthroughInputs(this) ? View.VISIBLE : View.GONE);
+        }
+        if (gtvSearchTabLabel != null) gtvSearchTabLabel.setText(L10n.t(uiPrefs, "nav_search"));
+        if (gtvHomeTabLabel != null) gtvHomeTabLabel.setText(L10n.t(uiPrefs, "nav_home"));
+        if (gtvLiveTabLabel != null) gtvLiveTabLabel.setText(L10n.t(uiPrefs, "nav_live_tv"));
+        if (gtvAppsTabLabel != null) gtvAppsTabLabel.setText(L10n.t(uiPrefs, "nav_apps"));
+
+        if (gtv) {
+            GoogleTvHeroBuilder.styleNavTabPill(
+                    gtvSearchTab, gtvSearchTabIcon, gtvSearchTabLabel,
+                    false, gtvSearchTab != null && gtvSearchTab.hasFocus(), density);
+            GoogleTvHeroBuilder.styleNavTabPill(
+                    gtvHomeTab, null, gtvHomeTabLabel,
+                    !isAllAppsOpen, gtvHomeTab != null && gtvHomeTab.hasFocus(), density);
+            GoogleTvHeroBuilder.styleNavTabPill(
+                    gtvLiveTab, null, gtvLiveTabLabel,
+                    false, gtvLiveTab != null && gtvLiveTab.hasFocus(), density);
+            GoogleTvHeroBuilder.styleNavTabPill(
+                    gtvAppsTab, null, gtvAppsTabLabel,
+                    isAllAppsOpen, gtvAppsTab != null && gtvAppsTab.hasFocus(), density);
+        }
+
+        if (!isAllAppsOpen && homeDockContainer != null) {
+            if (topHomeSpacer != null) topHomeSpacer.setVisibility(gtv ? View.GONE : View.VISIBLE);
+            if (homeSpacer != null) homeSpacer.setVisibility(gtv ? View.GONE : View.VISIBLE);
+            if (heroWidgetContainer != null) heroWidgetContainer.setVisibility(gtv ? View.GONE : View.VISIBLE);
+            if (widgetAreaContainer != null) {
+                widgetAreaContainer.setVisibility(
+                        (!gtv && widgetAreaContainer.getChildCount() > 0) ? View.VISIBLE : View.GONE);
+            }
+            LinearLayout.LayoutParams dockLp = (LinearLayout.LayoutParams) homeDockContainer.getLayoutParams();
+            if (dockLp != null) {
+                int targetH = gtv ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+                float targetW = gtv ? 1f : 0f;
+                if (dockLp.height != targetH || dockLp.weight != targetW) {
+                    dockLp.height = targetH;
+                    dockLp.weight = targetW;
+                    homeDockContainer.setLayoutParams(dockLp);
+                }
+            }
+        }
     }
 
     private void applyMoveHudText() {
@@ -2413,7 +2681,9 @@ public class MainActivity extends Activity implements
             heroWidgetContainer.addView(hero);
         }
 
-        widgetAreaContainer.setVisibility((!isAllAppsOpen && hasExtraWidgets) ? View.VISIBLE : View.GONE);
+        boolean gtv = uiPrefs.isGoogleTvLayout();
+        heroWidgetContainer.setVisibility((!isAllAppsOpen && !gtv) ? View.VISIBLE : View.GONE);
+        widgetAreaContainer.setVisibility((!isAllAppsOpen && !gtv && hasExtraWidgets) ? View.VISIBLE : View.GONE);
 
         // Ensure async weather refresh never steals focus away from the bottom Favorites grid
         if (!isAllAppsOpen && moveZone == MoveZone.NONE
@@ -2453,153 +2723,157 @@ public class MainActivity extends Activity implements
         int totalMarginPerCard = Math.round(12 * density);
         float aspectRatio = uiPrefs.getAspectRatio();
 
-        // Stage 1: Borderless crisp Favorites grid (or optional Frosted Glass Dock)
-        String primaryTitle = categoryManager.getPrimaryTitleText();
-        if (primaryTitle != null) {
-            int pMode = categoryManager.getPrimaryTitleMode();
-            String localizedPrimary = (pMode == CategoryManager.PRIMARY_TITLE_FAVORITES)
-                    ? L10n.t(uiPrefs, "favorites")
-                    : (pMode == CategoryManager.PRIMARY_TITLE_APPS ? L10n.t(uiPrefs, "apps") : primaryTitle);
-            addSectionHeader(homeDockContainer, localizedPrimary, null, density);
-        }
-
-        boolean useGlassDock = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
-        int dockPadH = useGlassDock ? Math.round(8 * density) : 0;
-
-        LinearLayout favHost;
-        if (useGlassDock) {
-            int dockCorner = Math.max(Math.round(14 * density),
-                    uiPrefs.getCornerRadiusPx(density) + Math.round(6 * density));
-            LinearLayout dockTray = new LinearLayout(this);
-            dockTray.setOrientation(LinearLayout.VERTICAL);
-            dockTray.setClipChildren(false);
-            dockTray.setClipToPadding(false);
-            LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dtp.topMargin = Math.round(2 * density);
-            dockTray.setLayoutParams(dtp);
-            dockTray.setPadding(dockPadH, Math.round(8 * density), dockPadH, Math.round(6 * density));
-            dockTray.setElevation(Math.round(10 * density));
-            dockTray.setBackground(new WallpaperBlurEngine.FrostedGlassDrawable(
-                    dockTray, 0x5E0E1422, 0x7C070A12, dockCorner, density, true));
-            homeDockContainer.addView(dockTray);
-            favHost = dockTray;
+        if (uiPrefs.isGoogleTvLayout()) {
+            buildGoogleTvHome(favorites, hasSecondSection ? secondSectionTitle : null, secondSectionApps, density);
         } else {
-            favHost = homeDockContainer;
-        }
-
-        int favCols = uiPrefs.getFavColumns();
-        int usableFavWidth = usableWidth - (dockPadH * 2);
-        int favTileW = (usableFavWidth / favCols) - totalMarginPerCard;
-        int favTileH = Math.round(favTileW * aspectRatio);
-
-        // Compute exact vertical budget so Favorites + labels + Hero + OTT never clip off-screen
-        boolean hasExtraWidgets = (widgetAreaContainer != null && widgetAreaContainer.getChildCount() > 0);
-        boolean hasHero = (heroWidgetContainer != null && heroWidgetContainer.getChildCount() > 0);
-        float heroScale = Math.min(1.14f, Math.max(0.95f, fontScale));
-        int topBarEstPx = Math.round(52 * density);
-        int heroEstPx = hasHero
-                ? Math.round((hasExtraWidgets ? 158f : 192f) * heroScale * density)
-                : 0;
-        int extraEstPx = 0;
-        if (repository.isOttWidgetEnabled()) {
-            boolean dualCards = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_DUAL_CARDS);
-            extraEstPx += Math.round((dualCards ? 126f : (98f * Math.min(1.12f, fontScale))) * density);
-        }
-        if (uiPrefs.isMediaBarEnabled() && MediaControlBarHelper.isMediaPlaying(this)) {
-            extraEstPx += Math.round(46 * density);
-        }
-
-        if (repository.isSysInfoWidgetEnabled()) {
-            extraEstPx += Math.round(40 * density);
-        }
-        if (repository.getSavedAppWidgetId() != -1) {
-            extraEstPx += Math.round(146 * density);
-        }
-        boolean hasExternalLabels = (uiPrefs.getLabelMode() != UiPreferences.LABEL_HIDDEN)
-                || (moveZone == MoveZone.FAVORITES);
-        int rowExtraPx = Math.round(12 * density)
-                + (hasExternalLabels ? Math.round((9f + 16f * fontScale) * density) : 0);
-
-        int secTileH = 0;
-        if (hasSecondSection) {
-            int secHeaderEstPx = Math.round(28f * fontScale * density);
-            float baseSecDp = (hasExtraWidgets || hasExternalLabels) ? 62f : 78f;
-            secTileH = Math.min(favTileH, Math.round(baseSecDp * density));
-            extraEstPx += secHeaderEstPx + secTileH + rowExtraPx;
-        }
-        int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
-        int rawAvailableFavPx = dm.heightPixels - topBarEstPx - heroEstPx - extraEstPx - dockOverheadPx;
-        int minFavFloorPx = Math.round((hasSecondSection ? 84f : 110f) * density);
-        int availableFavPx = Math.max(minFavFloorPx, rawAvailableFavPx);
-
-        int rowsCount = Math.max(1, (favorites.size() + favCols - 1) / favCols);
-        int visibleRows = Math.min(hasSecondSection ? 1 : 2, rowsCount);
-        int budgetPerRowTileH = (availableFavPx / visibleRows) - rowExtraPx;
-        int hardMaxTileH = Math.round(dm.heightPixels * (hasExtraWidgets ? 0.165f : 0.185f));
-        int minReadableTileH = Math.round((hasSecondSection ? 58f : 66f) * density);
-
-        int targetTileH = Math.min(favTileH, Math.min(hardMaxTileH, Math.max(minReadableTileH, budgetPerRowTileH)));
-        favTileH = targetTileH;
-
-        boolean isSquareAspect = (uiPrefs.getCardAspect() == UiPreferences.ASPECT_SQUARE);
-        if (isSquareAspect) {
-            int proportionalW = Math.round(favTileH / aspectRatio);
-            if (proportionalW < favTileW) {
-                favTileW = proportionalW;
+            // Stage 1: Borderless crisp Favorites grid (or optional Frosted Glass Dock)
+            String primaryTitle = categoryManager.getPrimaryTitleText();
+            if (primaryTitle != null) {
+                int pMode = categoryManager.getPrimaryTitleMode();
+                String localizedPrimary = (pMode == CategoryManager.PRIMARY_TITLE_FAVORITES)
+                        ? L10n.t(uiPrefs, "favorites")
+                        : (pMode == CategoryManager.PRIMARY_TITLE_APPS ? L10n.t(uiPrefs, "apps") : primaryTitle);
+                addSectionHeader(homeDockContainer, localizedPrimary, null, density);
             }
-        }
 
-        if (favorites.isEmpty()) {
-            TextView emptyHint = new TextView(this);
-            emptyHint.setText(L10n.t(uiPrefs, "empty_favs"));
-            emptyHint.setTextColor(0xFFD0DCEB);
-            emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13f));
-            emptyHint.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
-            emptyHint.setPadding(Math.round(6 * density), Math.round(12 * density), 0, Math.round(12 * density));
-            favHost.addView(emptyHint);
-            firstHomeFocusTarget = appsToggleBtn;
-        } else {
-            boolean singleRow = favorites.size() <= favCols;
-            int totalRowsNeededPx = rowsCount * (favTileH + rowExtraPx);
-            boolean needsScroll = (favorites.size() > favCols * 2) || (totalRowsNeededPx > availableFavPx + Math.round(4 * density));
-            if (needsScroll) {
-                ScrollView favScroll = new ScrollView(this);
-                int maxScrollH = Math.max(favTileH + rowExtraPx, availableFavPx);
-                favScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, maxScrollH));
-                favScroll.setVerticalScrollBarEnabled(false);
-                favScroll.setClipChildren(false);
-                favScroll.setClipToPadding(false);
+            boolean useGlassDock = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_GLASS_DOCK);
+            int dockPadH = useGlassDock ? Math.round(8 * density) : 0;
 
-                LinearLayout favInner = new LinearLayout(this);
-                favInner.setOrientation(LinearLayout.VERTICAL);
-                favInner.setClipChildren(false);
-                favInner.setClipToPadding(false);
-                firstHomeFocusTarget = addAppRows(
-                        favInner, favorites, favCols, favTileW, favTileH,
-                        MoveZone.FAVORITES, false, isSquareAspect, density);
-                favScroll.addView(favInner);
-                favHost.addView(favScroll);
+            LinearLayout favHost;
+            if (useGlassDock) {
+                int dockCorner = Math.max(Math.round(14 * density),
+                        uiPrefs.getCornerRadiusPx(density) + Math.round(6 * density));
+                LinearLayout dockTray = new LinearLayout(this);
+                dockTray.setOrientation(LinearLayout.VERTICAL);
+                dockTray.setClipChildren(false);
+                dockTray.setClipToPadding(false);
+                LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dtp.topMargin = Math.round(2 * density);
+                dockTray.setLayoutParams(dtp);
+                dockTray.setPadding(dockPadH, Math.round(8 * density), dockPadH, Math.round(6 * density));
+                dockTray.setElevation(Math.round(10 * density));
+                dockTray.setBackground(new WallpaperBlurEngine.FrostedGlassDrawable(
+                        dockTray, 0x5E0E1422, 0x7C070A12, dockCorner, density, true));
+                homeDockContainer.addView(dockTray);
+                favHost = dockTray;
             } else {
-                firstHomeFocusTarget = addAppRows(
-                        favHost, favorites, favCols, favTileW, favTileH,
-                        MoveZone.FAVORITES, singleRow, isSquareAspect, density);
+                favHost = homeDockContainer;
             }
-            if (firstHomeFocusTarget != null && !isAllAppsOpen) {
-                firstHomeFocusTarget.setFocusedByDefault(true);
-            }
-        }
 
-        // Optional 2nd Home Section (default OFF so v5.0 clean layout is 100% preserved)
-        if (hasSecondSection) {
-            addSectionHeader(homeDockContainer, secondSectionTitle, null, density);
-            int maxSecItems = Math.min(favCols, secondSectionApps.size());
-            List<AppItem> secRowItems = secondSectionApps.subList(0, maxSecItems);
-            int finalSecTileH = Math.min(favTileH, secTileH);
-            int secTileW = isSquareAspect ? Math.min(favTileW, Math.round(finalSecTileH / aspectRatio)) : favTileW;
-            addAppRows(homeDockContainer, secRowItems, favCols, secTileW, finalSecTileH,
-                    MoveZone.NONE, true, isSquareAspect, density);
+            int favCols = uiPrefs.getFavColumns();
+            int usableFavWidth = usableWidth - (dockPadH * 2);
+            int favTileW = (usableFavWidth / favCols) - totalMarginPerCard;
+            int favTileH = Math.round(favTileW * aspectRatio);
+
+            // Compute exact vertical budget so Favorites + labels + Hero + OTT never clip off-screen
+            boolean hasExtraWidgets = (widgetAreaContainer != null && widgetAreaContainer.getChildCount() > 0);
+            boolean hasHero = (heroWidgetContainer != null && heroWidgetContainer.getChildCount() > 0);
+            float heroScale = Math.min(1.14f, Math.max(0.95f, fontScale));
+            int topBarEstPx = Math.round(52 * density);
+            int heroEstPx = hasHero
+                    ? Math.round((hasExtraWidgets ? 158f : 192f) * heroScale * density)
+                    : 0;
+            int extraEstPx = 0;
+            if (repository.isOttWidgetEnabled()) {
+                boolean dualCards = (uiPrefs.getHomeLayout() == UiPreferences.HOME_LAYOUT_DUAL_CARDS);
+                extraEstPx += Math.round((dualCards ? 126f : (98f * Math.min(1.12f, fontScale))) * density);
+            }
+            if (uiPrefs.isMediaBarEnabled() && MediaControlBarHelper.isMediaPlaying(this)) {
+                extraEstPx += Math.round(46 * density);
+            }
+
+            if (repository.isSysInfoWidgetEnabled()) {
+                extraEstPx += Math.round(40 * density);
+            }
+            if (repository.getSavedAppWidgetId() != -1) {
+                extraEstPx += Math.round(146 * density);
+            }
+            boolean hasExternalLabels = (uiPrefs.getLabelMode() != UiPreferences.LABEL_HIDDEN)
+                    || (moveZone == MoveZone.FAVORITES);
+            int rowExtraPx = Math.round(12 * density)
+                    + (hasExternalLabels ? Math.round((9f + 16f * fontScale) * density) : 0);
+
+            int secTileH = 0;
+            if (hasSecondSection) {
+                int secHeaderEstPx = Math.round(28f * fontScale * density);
+                float baseSecDp = (hasExtraWidgets || hasExternalLabels) ? 62f : 78f;
+                secTileH = Math.min(favTileH, Math.round(baseSecDp * density));
+                extraEstPx += secHeaderEstPx + secTileH + rowExtraPx;
+            }
+            int dockOverheadPx = Math.round((20f + 26f * fontScale + (useGlassDock ? 16f : 0f)) * density);
+            int rawAvailableFavPx = dm.heightPixels - topBarEstPx - heroEstPx - extraEstPx - dockOverheadPx;
+            int minFavFloorPx = Math.round((hasSecondSection ? 84f : 110f) * density);
+            int availableFavPx = Math.max(minFavFloorPx, rawAvailableFavPx);
+
+            int rowsCount = Math.max(1, (favorites.size() + favCols - 1) / favCols);
+            int visibleRows = Math.min(hasSecondSection ? 1 : 2, rowsCount);
+            int budgetPerRowTileH = (availableFavPx / visibleRows) - rowExtraPx;
+            int hardMaxTileH = Math.round(dm.heightPixels * (hasExtraWidgets ? 0.165f : 0.185f));
+            int minReadableTileH = Math.round((hasSecondSection ? 58f : 66f) * density);
+
+            int targetTileH = Math.min(favTileH, Math.min(hardMaxTileH, Math.max(minReadableTileH, budgetPerRowTileH)));
+            favTileH = targetTileH;
+
+            boolean isSquareOrCircle = uiPrefs.isSquareOrCircleAspect();
+            if (isSquareOrCircle) {
+                int proportionalW = Math.round(favTileH / aspectRatio);
+                if (proportionalW < favTileW) {
+                    favTileW = proportionalW;
+                }
+            }
+
+            if (favorites.isEmpty()) {
+                TextView emptyHint = new TextView(this);
+                emptyHint.setText(L10n.t(uiPrefs, "empty_favs"));
+                emptyHint.setTextColor(0xFFD0DCEB);
+                emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13f));
+                emptyHint.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
+                emptyHint.setPadding(Math.round(6 * density), Math.round(12 * density), 0, Math.round(12 * density));
+                favHost.addView(emptyHint);
+                firstHomeFocusTarget = appsToggleBtn;
+            } else {
+                boolean singleRow = favorites.size() <= favCols;
+                int totalRowsNeededPx = rowsCount * (favTileH + rowExtraPx);
+                boolean needsScroll = (favorites.size() > favCols * 2) || (totalRowsNeededPx > availableFavPx + Math.round(4 * density));
+                if (needsScroll) {
+                    ScrollView favScroll = new ScrollView(this);
+                    int maxScrollH = Math.max(favTileH + rowExtraPx, availableFavPx);
+                    favScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, maxScrollH));
+                    favScroll.setVerticalScrollBarEnabled(false);
+                    favScroll.setClipChildren(false);
+                    favScroll.setClipToPadding(false);
+
+                    LinearLayout favInner = new LinearLayout(this);
+                    favInner.setOrientation(LinearLayout.VERTICAL);
+                    favInner.setClipChildren(false);
+                    favInner.setClipToPadding(false);
+                    firstHomeFocusTarget = addAppRows(
+                            favInner, favorites, favCols, favTileW, favTileH,
+                            MoveZone.FAVORITES, false, isSquareOrCircle, density);
+                    favScroll.addView(favInner);
+                    favHost.addView(favScroll);
+                } else {
+                    firstHomeFocusTarget = addAppRows(
+                            favHost, favorites, favCols, favTileW, favTileH,
+                            MoveZone.FAVORITES, singleRow, isSquareOrCircle, density);
+                }
+                if (firstHomeFocusTarget != null && !isAllAppsOpen) {
+                    firstHomeFocusTarget.setFocusedByDefault(true);
+                }
+            }
+
+            // Optional 2nd Home Section (default OFF so v5.0 clean layout is 100% preserved)
+            if (hasSecondSection) {
+                addSectionHeader(homeDockContainer, secondSectionTitle, null, density);
+                int maxSecItems = Math.min(favCols, secondSectionApps.size());
+                List<AppItem> secRowItems = secondSectionApps.subList(0, maxSecItems);
+                int finalSecTileH = Math.min(favTileH, secTileH);
+                int secTileW = isSquareOrCircle ? Math.min(favTileW, Math.round(finalSecTileH / aspectRatio)) : favTileW;
+                addAppRows(homeDockContainer, secRowItems, favCols, secTileW, finalSecTileH,
+                        MoveZone.NONE, true, isSquareOrCircle, density);
+            }
         }
         if (isAllAppsOpen || moveZone == MoveZone.ALL_APPS) {
             rebuildFilterChips(density, false);
@@ -2644,6 +2918,286 @@ public class MainActivity extends Activity implements
                 });
             }
         }
+    }
+
+    /**
+     * Renders the optional Google TV (Material 3 TV) Home experience:
+     * Cinematic Hero Spotlight + horizontal scrollable "Your apps" rail (respecting the user's
+     * selectable Card Aspect: Circle / Square / 16:9) + Live TV & IPTV rail + optional 2nd section
+     * & custom folders rails.
+     */
+    private void buildGoogleTvHome(
+            List<AppItem> favorites,
+            String secondSectionTitle,
+            List<AppItem> secondSectionApps,
+            final float density) {
+
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        scrollView.setVerticalScrollBarEnabled(false);
+        scrollView.setClipChildren(false);
+        scrollView.setClipToPadding(false);
+
+        LinearLayout feed = new LinearLayout(this);
+        feed.setOrientation(LinearLayout.VERTICAL);
+        feed.setClipChildren(false);
+        feed.setClipToPadding(false);
+        feed.setPadding(0, 0, 0, Math.round(24 * density));
+        feed.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 1. Cinematic Hero Spotlight (Live IPTV featured channel or Greeting + Weather)
+        IptvChannel featuredCh = null;
+        int totalIptv = 0;
+        if (iptvRepository != null) {
+            totalIptv = iptvRepository.getChannelCount();
+            List<IptvChannel> top = iptvRepository.getFavoriteOrTopChannels(1);
+            if (!top.isEmpty()) featuredCh = top.get(0);
+        }
+        View heroView = GoogleTvHeroBuilder.buildHeroSpotlight(
+                this, uiPrefs, featuredCh, totalIptv, this,
+                new GoogleTvHeroBuilder.HeroCallbacks() {
+                    @Override
+                    public void onWatchFeaturedChannel(IptvChannel channel) {
+                        if (channel != null) openIptvPlayer(channel.id);
+                    }
+
+                    @Override
+                    public void onOpenChannelList() {
+                        Intent intent = new Intent(MainActivity.this, IptvPlayerActivity.class);
+                        intent.putExtra(IptvPlayerActivity.EXTRA_OPEN_CHANNEL_LIST, true);
+                        startActivity(intent);
+                    }
+
+                    @Override
+                    public void onOpenAllApps() {
+                        exitMoveMode();
+                        setStage(true, true);
+                    }
+
+                    @Override
+                    public void onOpenIptvSetup() {
+                        MainActivity.this.onOpenIptvSetup();
+                    }
+
+                    @Override
+                    public void onOpenSettings() {
+                        exitMoveMode();
+                        openSettingsWithOptionalPin();
+                    }
+                }, density);
+        feed.addView(heroView);
+
+        // Optional Now Playing media pill
+        if (uiPrefs.isMediaBarEnabled() && MediaControlBarHelper.isMediaPlaying(this)) {
+            View mediaPill = MediaControlBarHelper.buildMediaPill(this, uiPrefs, density);
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mp.leftMargin = Math.round(6 * density);
+            mp.bottomMargin = Math.round(14 * density);
+            mediaPill.setLayoutParams(mp);
+            feed.addView(mediaPill);
+        }
+
+        // 2. Shelf 1: Favorites / Your Apps Horizontal Rail (honors Circle / Square / 16:9 aspect)
+        String primaryTitle = categoryManager.getPrimaryTitleText();
+        int pMode = categoryManager.getPrimaryTitleMode();
+        String shelfTitle = (primaryTitle != null)
+                ? (pMode == CategoryManager.PRIMARY_TITLE_FAVORITES
+                        ? L10n.t(uiPrefs, "favorites")
+                        : (pMode == CategoryManager.PRIMARY_TITLE_APPS ? L10n.t(uiPrefs, "apps") : primaryTitle))
+                : L10n.t(uiPrefs, "favorites");
+        addGoogleTvRailHeader(feed, shelfTitle, density);
+
+        int aspect = uiPrefs.getCardAspect();
+        int railTileW;
+        int railTileH;
+        if (aspect == UiPreferences.ASPECT_CIRCLE) {
+            railTileW = Math.round(86 * density);
+            railTileH = railTileW;
+        } else if (aspect == UiPreferences.ASPECT_SQUARE) {
+            railTileW = Math.round(94 * density);
+            railTileH = Math.round(90 * density);
+        } else {
+            railTileW = Math.round(156 * density);
+            railTileH = Math.round(88 * density);
+        }
+        boolean forceLabels = (aspect == UiPreferences.ASPECT_CIRCLE)
+                || (uiPrefs.getLabelMode() != UiPreferences.LABEL_HIDDEN)
+                || (moveZone == MoveZone.FAVORITES);
+
+        HorizontalScrollView favScroll = new HorizontalScrollView(this);
+        favScroll.setHorizontalScrollBarEnabled(false);
+        favScroll.setClipChildren(false);
+        favScroll.setClipToPadding(false);
+        LinearLayout.LayoutParams fsp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fsp.bottomMargin = Math.round(18 * density);
+        favScroll.setLayoutParams(fsp);
+
+        LinearLayout favRail = new LinearLayout(this);
+        favRail.setOrientation(LinearLayout.HORIZONTAL);
+        favRail.setGravity(Gravity.TOP);
+        favRail.setClipChildren(false);
+        favRail.setClipToPadding(false);
+        favRail.setPadding(Math.round(4 * density), Math.round(6 * density),
+                Math.round(18 * density), Math.round(6 * density));
+
+        for (AppItem app : favorites) {
+            boolean isMoving = (moveZone == MoveZone.FAVORITES && app.packageName.equals(movingPkg));
+            View card = CardViewFactory.createCard(
+                    this, app, railTileW, railTileH, uiPrefs,
+                    isMoving, false, true, forceLabels, this);
+            if (firstHomeFocusTarget == null) {
+                firstHomeFocusTarget = card;
+            }
+            favRail.addView(card);
+        }
+
+        View seeAllTile = GoogleTvHeroBuilder.createSeeAllTile(
+                this, uiPrefs, railTileW, railTileH, density,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        exitMoveMode();
+                        setStage(true, true);
+                    }
+                });
+        if (firstHomeFocusTarget == null) {
+            firstHomeFocusTarget = seeAllTile;
+        }
+        favRail.addView(seeAllTile);
+        favScroll.addView(favRail);
+        feed.addView(favScroll);
+
+        if (firstHomeFocusTarget != null && !isAllAppsOpen) {
+            firstHomeFocusTarget.setFocusedByDefault(true);
+        }
+
+        // 3. Shelf 2: Live TV & OTT Channels Rail (when enabled)
+        if (repository.isOttWidgetEnabled()) {
+            List<AppItem> ottApps = repository.getOttChannelApps(cachedAppsMap);
+            if (profileManager != null && profileManager.isKidsMode()) {
+                ottApps = profileManager.filterForCurrentProfile(ottApps);
+            }
+            List<TvChannelWidgetHelper.ChannelItem> liveCh = new ArrayList<>();
+            if (iptvRepository != null) {
+                List<IptvChannel> iptvTop = iptvRepository.getFavoriteOrTopChannels(12);
+                for (IptvChannel ch : iptvTop) {
+                    Intent playIntent = new Intent(this, IptvPlayerActivity.class);
+                    playIntent.putExtra(IptvPlayerActivity.EXTRA_CHANNEL_ID, ch.id);
+                    liveCh.add(new TvChannelWidgetHelper.ChannelItem(
+                            ch.streamId, String.valueOf(ch.number), ch.name, playIntent));
+                }
+            }
+            List<TvChannelWidgetHelper.ChannelItem> tvCh = TvChannelWidgetHelper.loadOnlyLiveTvChannels(this, 8);
+            if (tvCh != null) liveCh.addAll(tvCh);
+
+            String movingOtt = (moveZone == MoveZone.OTT) ? movingPkg : null;
+            View ottWidget = OttWidgetFactory.buildOttWidget(
+                    this, ottApps, liveCh, uiPrefs, movingOtt, density, this);
+            if (ottWidget != null) {
+                LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                op.bottomMargin = Math.round(16 * density);
+                ottWidget.setLayoutParams(op);
+                feed.addView(ottWidget);
+            }
+        }
+
+        // 4. Shelf 3: Optional 2nd Home Section Horizontal Rail
+        if (secondSectionTitle != null && secondSectionApps != null && !secondSectionApps.isEmpty()) {
+            addGoogleTvRailHeader(feed, secondSectionTitle, density);
+            HorizontalScrollView secScroll = new HorizontalScrollView(this);
+            secScroll.setHorizontalScrollBarEnabled(false);
+            secScroll.setClipChildren(false);
+            secScroll.setClipToPadding(false);
+            LinearLayout.LayoutParams ssp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ssp.bottomMargin = Math.round(16 * density);
+            secScroll.setLayoutParams(ssp);
+
+            LinearLayout secRail = new LinearLayout(this);
+            secRail.setOrientation(LinearLayout.HORIZONTAL);
+            secRail.setClipChildren(false);
+            secRail.setClipToPadding(false);
+            secRail.setPadding(Math.round(4 * density), Math.round(6 * density),
+                    Math.round(18 * density), Math.round(6 * density));
+
+            int secW = (aspect == UiPreferences.ASPECT_CIRCLE) ? railTileW : Math.round(156 * density);
+            int secH = (aspect == UiPreferences.ASPECT_CIRCLE) ? railTileH : Math.round(88 * density);
+            int maxSec = Math.min(12, secondSectionApps.size());
+            for (int i = 0; i < maxSec; i++) {
+                secRail.addView(CardViewFactory.createCard(
+                        this, secondSectionApps.get(i), secW, secH, uiPrefs,
+                        false, false, true, forceLabels, this));
+            }
+            secScroll.addView(secRail);
+            feed.addView(secScroll);
+        }
+
+        // 5. Shelf 4: Custom Folders Horizontal Rail (when folders exist)
+        if (folderManager != null) {
+            List<String> fNames = folderManager.getFolderNames();
+            if (!fNames.isEmpty()) {
+                addGoogleTvRailHeader(feed, L10n.t(uiPrefs, "folders"), density);
+                HorizontalScrollView fScroll = new HorizontalScrollView(this);
+                fScroll.setHorizontalScrollBarEnabled(false);
+                fScroll.setClipChildren(false);
+                fScroll.setClipToPadding(false);
+
+                LinearLayout fRail = new LinearLayout(this);
+                fRail.setOrientation(LinearLayout.HORIZONTAL);
+                fRail.setClipChildren(false);
+                fRail.setClipToPadding(false);
+                fRail.setPadding(Math.round(4 * density), Math.round(6 * density),
+                        Math.round(18 * density), Math.round(6 * density));
+
+                int fw = Math.round(156 * density);
+                int fh = Math.round(88 * density);
+                for (String fn : fNames) {
+                    List<AppItem> fItems = folderManager.getFolderAppItems(fn, cachedAppsMap);
+                    if (profileManager != null && profileManager.isKidsMode()) {
+                        fItems = profileManager.filterForCurrentProfile(fItems);
+                    }
+                    fRail.addView(FolderTileView.createFolderTile(
+                            this, fn, fItems, fw, fh, uiPrefs,
+                            new FolderTileView.FolderCallbacks() {
+                                @Override
+                                public void onFolderClick(String folderName) {
+                                    showFolderDetailDialog(folderName);
+                                }
+
+                                @Override
+                                public void onFolderLongClick(String folderName) {
+                                    showFolderAppPicker(folderName);
+                                }
+                            }));
+                }
+                fScroll.addView(fRail);
+                feed.addView(fScroll);
+            }
+        }
+
+        scrollView.addView(feed);
+        homeDockContainer.addView(scrollView);
+    }
+
+    private void addGoogleTvRailHeader(LinearLayout parent, String title, float density) {
+        TextView tv = new TextView(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = Math.round(8 * density);
+        lp.bottomMargin = Math.round(4 * density);
+        tv.setLayoutParams(lp);
+        tv.setText(title);
+        tv.setTextColor(0xF0E8EAED);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(15.5f, 1.14f));
+        tv.setTypeface(UiFonts.MEDIUM);
+        tv.setLetterSpacing(0.01f);
+        tv.setShadowLayer(4f, 0f, 1f, 0x80000000);
+        parent.addView(tv);
     }
 
     /**
@@ -2779,6 +3333,13 @@ public class MainActivity extends Activity implements
         int drawerCols = uiPrefs.getDrawerColumns();
         int drawerTileW = (usableWidth / drawerCols) - totalMarginPerCard;
         int drawerTileH = Math.round(drawerTileW * aspectRatio);
+        if (uiPrefs.getCardAspect() == UiPreferences.ASPECT_CIRCLE) {
+            int maxCircle = Math.round(118 * density);
+            if (drawerTileW > maxCircle) {
+                drawerTileW = maxCircle;
+                drawerTileH = maxCircle;
+            }
+        }
 
         // v11.0 Visual 2x2 Folder Tiles row at top of All Apps when custom folders exist
         View firstFolderTile = null;
@@ -3546,6 +4107,7 @@ public class MainActivity extends Activity implements
     public void onAppearanceChanged() {
         updateMoveDotColor();
         updateTopBarTypography();
+        updateGoogleTvChromeState();
         applyNightDimmer();
         reloadWidgets();
         reloadAppsGrid(false);
@@ -3662,6 +4224,7 @@ public class MainActivity extends Activity implements
         if (micBtnLabel != null) micBtnLabel.setText(L10n.t(uiPrefs, "assistant"));
         if (hdmiBtnLabel != null) hdmiBtnLabel.setText(L10n.t(uiPrefs, "inputs"));
         if (settingsBtnLabel != null) settingsBtnLabel.setText(L10n.t(uiPrefs, "customize"));
+        updateGoogleTvChromeState();
         applyMoveHudText();
         if (allAppsSearchInput != null) allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
         if (hiddenModeBadgeTv != null) hiddenModeBadgeTv.setText(L10n.t(uiPrefs, "hidden_on"));

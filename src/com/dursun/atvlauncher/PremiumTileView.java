@@ -50,6 +50,7 @@ public class PremiumTileView extends FrameLayout {
     private final int ambientGlowColor;
     private final boolean isMoving;
     private final boolean turboMode;
+    private final boolean isCircle;
 
     private final TileSurfaceDrawable surfaceDrawable;
     private final RimOverlayView rimOverlay;
@@ -89,6 +90,10 @@ public class PremiumTileView extends FrameLayout {
         this.moveRingColor = (accentColor == Color.WHITE) ? MOVE_RING_DEFAULT : accentColor;
         this.isMoving = isMoving;
         this.turboMode = (uiPrefs != null && uiPrefs.isTurboActive());
+        this.isCircle = (aspect == UiPreferences.ASPECT_CIRCLE);
+        final int effectiveRadiusPx = isCircle
+                ? Math.max(1, Math.min(tileW, tileH) / 2)
+                : cornerRadiusPx;
 
         Drawable paletteSource = (item.icon != null) ? item.icon : item.banner;
         ColorExtractor.TileColorStyle customStyle = (item.customColorPreset >= 0)
@@ -105,7 +110,8 @@ public class PremiumTileView extends FrameLayout {
             setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+                    int r = isCircle ? Math.min(view.getWidth(), view.getHeight()) / 2 : effectiveRadiusPx;
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
                 }
             });
         }
@@ -116,12 +122,13 @@ public class PremiumTileView extends FrameLayout {
         FrameLayout surface = new FrameLayout(ctx);
         surface.setLayoutParams(new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (showNativeBanner) {
+        if (showNativeBanner || isCircle) {
             surface.setClipToOutline(true);
             surface.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+                    int r = isCircle ? Math.min(view.getWidth(), view.getHeight()) / 2 : effectiveRadiusPx;
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
                 }
             });
         }
@@ -130,7 +137,7 @@ public class PremiumTileView extends FrameLayout {
                 surfaceStyle,
                 tileColor,
                 showNativeBanner,
-                cornerRadiusPx,
+                effectiveRadiusPx,
                 isMoving);
         surface.setBackground(surfaceDrawable);
 
@@ -292,7 +299,7 @@ public class PremiumTileView extends FrameLayout {
 
         int haloPad = Math.round(6f * density);
         this.rimOverlay = new RimOverlayView(
-                ctx, cornerRadiusPx, haloPad, accentColor, moveRingColor, isMoving, turboMode, density);
+                ctx, effectiveRadiusPx, haloPad, accentColor, moveRingColor, isMoving, turboMode, density);
         LayoutParams rimLp = new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         rimLp.setMargins(-haloPad, -haloPad, -haloPad, -haloPad);
@@ -342,7 +349,7 @@ public class PremiumTileView extends FrameLayout {
 
     public void setTileFocused(boolean focused) {
         if (isMoving) return;
-        float targetScale = focused ? 1.07f : 1.0f;
+        float targetScale = focused ? (isCircle ? 1.10f : 1.07f) : 1.0f;
         animate().cancel();
         animate()
                 .scaleX(targetScale)

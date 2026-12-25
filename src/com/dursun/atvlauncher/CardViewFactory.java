@@ -51,16 +51,35 @@ public final class CardViewFactory {
             final boolean isHiddenItem,
             boolean isSingleRow,
             final CardCallbacks callbacks) {
+        return createCard(ctx, item, tileWidthPx, tileHeightPx, uiPrefs,
+                isMoving, isHiddenItem, isSingleRow, false, callbacks);
+    }
+
+    public static View createCard(
+            final Context ctx,
+            final AppItem item,
+            int tileWidthPx,
+            int tileHeightPx,
+            final UiPreferences uiPrefs,
+            final boolean isMoving,
+            final boolean isHiddenItem,
+            boolean isSingleRow,
+            final boolean forceShowLabel,
+            final CardCallbacks callbacks) {
 
         final float density = ctx.getResources().getDisplayMetrics().density;
-        final int cornerRadiusPx = uiPrefs.getCornerRadiusPx(density);
-        final int surfaceStyle = uiPrefs.getCardSurface();
         final int aspect = uiPrefs.getCardAspect();
-        final int labelMode = uiPrefs.getLabelMode();
+        int baseCorner = uiPrefs.getCornerRadiusPx(density);
+        if (uiPrefs.isGoogleTvLayout() && aspect != UiPreferences.ASPECT_CIRCLE) {
+            baseCorner = Math.max(baseCorner, Math.round(14 * density));
+        }
+        final int cornerRadiusPx = baseCorner;
+        final int surfaceStyle = uiPrefs.getCardSurface();
+        final int labelMode = forceShowLabel ? UiPreferences.LABEL_ALWAYS : uiPrefs.getLabelMode();
         final int accentColor = uiPrefs.getAccentColor();
         final int moveTextColor = (accentColor == Color.WHITE)
                 ? PremiumTileView.MOVE_RING_DEFAULT : accentColor;
-        final int marginH = Math.round(6 * density);
+        final int marginH = Math.round((aspect == UiPreferences.ASPECT_CIRCLE ? 8 : 6) * density);
         final int marginV = Math.round(5 * density);
 
         final LinearLayout wrapper = new LinearLayout(ctx);
@@ -98,7 +117,7 @@ public final class CardViewFactory {
         final TextView titleView = new TextView(ctx);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = Math.round(6 * density);
+        titleParams.topMargin = Math.round((aspect == UiPreferences.ASPECT_CIRCLE ? 8 : 6) * density);
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
         String displayLabel = item.getDisplayLabel();
