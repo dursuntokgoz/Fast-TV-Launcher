@@ -108,8 +108,8 @@ public final class L10n {
         put("clock_style", "Saat Stili", "Clock Style", "Uhrstil");
         put("weather_5d", "Hava Durumu (5 Günlük)", "Weather (5-Day)", "Wetter (5 Tage)");
         put("weather_location", "Hava Durumu Konumu", "Weather Location", "Wetter-Standort");
-        put("ott_channels", "OTT & TV Kanalları", "OTT & TV Channels", "OTT- & TV-Kanäle");
-        put("edit_ott", "OTT Kanallarını Düzenle", "Edit OTT Channels", "OTT-Kanäle bearbeiten");
+        put("ott_channels", "Canlı TV & Yayınlar", "Live TV & Streams", "Live-TV & Streams");
+        put("edit_ott", "Canlı TV & Yayın Şeridini Düzenle", "Edit Live TV & Streams", "Live-TV-Leiste bearbeiten");
         put("sys_info_ram", "Sistem Bilgisi (RAM)", "System Info (RAM)", "Systeminfo (RAM)");
         put("add_android_widget", "Android Widget Ekle", "Add Android Widget", "Android-Widget hinzufügen");
         put("remove_android_widget", "Android Widget'ı Kaldır", "Remove Android Widget", "Android-Widget entfernen");
@@ -126,7 +126,7 @@ public final class L10n {
         put("backup_restore", "Ayarları Yedekle / Geri Yükle", "Backup / Restore Settings", "Einstellungen sichern");
         put("pin_lock", "Ayar & Gizli Uygulama PIN Kilidi", "Settings & Hidden PIN Lock", "PIN-Sperre");
         put("android_settings", "Android TV Sistem Ayarları", "Android TV System Settings", "Android TV-Einstellungen");
-        put("language", "Dil / Language", "Language / Dil", "Sprache / Language");
+        put("language", "Dil", "Language", "Sprache");
         put("perf_mode", "Performans Modu", "Performance Mode", "Leistungsmodus");
         put("reset_order", "Sıralamayı Sıfırla", "Reset App Order", "Sortierung zurücksetzen");
         put("perf_standard", "Standart", "Standard", "Standard");
@@ -338,7 +338,7 @@ public final class L10n {
         put("scrim_70", "%70 (Koyu)", "70% (Dark)", "70 % (Dunkel)");
         put("layout_dock", "Cam Dock", "Glass Dock", "Glas-Dock");
         put("layout_dual", "Çift Kart", "Dual Cards", "Doppelkarten");
-        put("layout_clean", "Şeffaf Grid", "Clean Grid", "Klares Raster");
+        put("layout_clean", "Temiz Düzen", "Clean Grid", "Klares Raster");
         put("clock_editorial", "Editoryal Orta", "Editorial Medium", "Editorial Mittel");
         put("clock_light", "Modern İnce", "Modern Light", "Modern Fein");
         put("clock_topbar", "Üst Çubuk", "Top Bar", "Obere Leiste");
@@ -351,6 +351,7 @@ public final class L10n {
         put("wp_forest", "Sisli Orman", "Misty Forest", "Nebelwald");
         put("wp_waves", "Koyu Dalgalar", "Dark Waves", "Dunkle Wellen");
         put("wp_obsidian", "Obsidyen", "Obsidian", "Obsidian");
+        put("wp_midnight_slate", "Gece Arduvazı", "Midnight Slate", "Mitternachts-Schiefer");
         put("wp_oled", "Saf Siyah OLED", "Pure Black OLED", "Reinschwarz OLED");
         put("file_picker_missing", "Dosya seçici bulunamadı, TV & USB tarayıcıyı deneyin",
                 "File picker not found, try TV & USB browser",
@@ -551,17 +552,19 @@ public final class L10n {
                 "Add or remove apps in the home OTT strip",
                 "Apps zur OTT-Leiste hinzufügen/entfernen");
         put("no_hidden_apps", "Gizlenmiş uygulama yok", "No hidden apps", "Keine versteckten Apps");
+        put("no_hidden_apps_short", "Yok", "None", "Keine");
         put("unhide_suffix", " (Gizliliği Kaldır)", " (Unhide)", " (Einblenden)");
         put("unhide_all", "Tümünün Gizliliğini Kaldır", "Unhide All", "Alle einblenden");
         put("apps_hidden_suffix", " uygulama gizli", " apps hidden", " Apps versteckt");
 
         // Companion Web Studio HTML/JS localization
+        put("web_local_mgmt", "Yerel TV Yönetimi", "Local TV Control", "Lokale TV-Steuerung");
         put("web_enter_pin", "TV ekranındaki 4 haneli PIN kodunu girin",
                 "Enter the 4-digit PIN shown on your TV",
                 "4-stellige PIN vom TV-Bildschirm eingeben");
         put("web_pin_placeholder", "4 Haneli PIN", "4-Digit PIN", "4-stellige PIN");
         put("web_connect", "Bağlan", "Connect", "Verbinden");
-        put("web_quick_actions", "Hızlı İşlemler", "Quick Actions", "Schnellaktionen");
+        put("web_quick_actions", "Araçlar", "Tools", "Werkzeuge");
         put("web_download_backup", "JSON Yedek İndir", "Download JSON Backup", "JSON-Backup laden");
         put("web_upload_wp", "Duvar Kağıdı Yükle", "Upload Wallpaper", "Hintergrund hochladen");
         put("web_too_many_pins", "Çok fazla hatalı PIN. 60 saniye bekleyin.",
@@ -569,15 +572,19 @@ public final class L10n {
                 "Zu viele falsche PINs. Bitte 60 Sekunden warten.");
         put("web_free_ram", "Boş RAM", "Free RAM", "Freier RAM");
         put("web_fav_short", "Favori", "Favorites", "Favoriten");
-        put("web_rename_btn", "Ad", "Rename", "Name");
+        put("web_rename_btn", "Adlandır", "Rename", "Umbenennen");
         put("web_show_btn", "Göster", "Show", "Zeigen");
         put("web_hide_btn", "Gizle", "Hide", "Verstecken");
+        put("web_status_fav", "Favori", "Favorite", "Favorit");
+        put("web_status_hidden", "Gizli", "Hidden", "Versteckt");
+        put("web_status_installed", "Yüklü", "Installed", "Installiert");
         put("web_new_name_prompt", "Yeni ad:", "New name:", "Neuer Name:");
         put("web_wp_updated", "Duvar kağıdı güncellendi!", "Wallpaper updated!", "Hintergrund aktualisiert!");
         put("web_invalid_img", "Geçersiz görsel", "Invalid image", "Ungültiges Bild");
+        put("web_iptv_tab", "IPTV", "IPTV", "IPTV");
 
         // v14.0 Built-in IPTV (M3U8 / Xtream) & Player
-        put("iptv_title", "IPTV (M3U8 / Xtream)", "IPTV (M3U8 / Xtream)", "IPTV (M3U8 / Xtream)");
+        put("iptv_title", "IPTV Kurulumu", "IPTV Setup", "IPTV-Einrichtung");
         put("iptv_channels_suffix", " kanal", " channels", " Kanäle");
         put("iptv_enter_m3u", "M3U / M3U8 URL Gir", "Enter M3U / M3U8 URL", "M3U / M3U8-URL eingeben");
         put("iptv_m3u_hint", "http://... veya get.php?username=...",

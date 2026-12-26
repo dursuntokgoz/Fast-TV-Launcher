@@ -12,7 +12,6 @@ import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -25,8 +24,6 @@ import java.util.List;
  * of the apps inside the folder alongside the folder title and app count.
  */
 public final class FolderTileView {
-
-    private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(0.9f);
 
     public interface FolderCallbacks {
         void onFolderClick(String folderName);
@@ -234,15 +231,22 @@ public final class FolderTileView {
                 if (hasFocus && uiPrefs.isFocusSoundEnabled()) {
                     v.playSoundEffect(SoundEffectConstants.CLICK);
                 }
+                long dur = DesignTokens.scaledDuration(ctx, uiPrefs, DesignTokens.DUR_FOCUS_MS);
+                float targetScale = hasFocus ? 1.05f : 1f;
                 v.animate().cancel();
-                v.animate()
-                        .scaleX(hasFocus ? 1.06f : 1f)
-                        .scaleY(hasFocus ? 1.06f : 1f)
-                        .setDuration(turbo ? 70 : 145)
-                        .setInterpolator(FOCUS_SPRING)
-                        .withLayer()
-                        .start();
-                card.setElevation((hasFocus && !turbo) ? Math.round(14 * density) : 0f);
+                if (dur == 0L) {
+                    v.setScaleX(targetScale);
+                    v.setScaleY(targetScale);
+                } else {
+                    v.animate()
+                            .scaleX(targetScale)
+                            .scaleY(targetScale)
+                            .setDuration(dur)
+                            .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                            .withLayer()
+                            .start();
+                }
+                card.setElevation((hasFocus && !turbo) ? Math.round(12 * density) : 0f);
             }
         });
 

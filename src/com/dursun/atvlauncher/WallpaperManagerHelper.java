@@ -56,6 +56,7 @@ public final class WallpaperManagerHelper {
             R.drawable.wp_forest,
             R.drawable.wp_waves,
             0, // Obsidyen (Düz Koyu)
+            0, // Gece Arduvazı (Koyu Mavi-Gri)
             0  // Saf Siyah (OLED)
     };
 
@@ -66,6 +67,7 @@ public final class WallpaperManagerHelper {
             null,
             null,
             {0xFF161B26, 0xFF0E121B, 0xFF07090E},
+            {0xFF141C2B, 0xFF0C1018, 0xFF080A10},
             {0xFF000000, 0xFF050608, 0xFF000000}
     };
 
@@ -76,6 +78,7 @@ public final class WallpaperManagerHelper {
             "wp_forest",
             "wp_waves",
             "wp_obsidian",
+            "wp_midnight_slate",
             "wp_oled"
     };
 
@@ -85,7 +88,14 @@ public final class WallpaperManagerHelper {
     }
 
     private static final ExecutorService WP_EXECUTOR = Executors.newSingleThreadExecutor();
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final Handler MAIN_HANDLER;
+    static {
+        Handler h = null;
+        try {
+            h = new Handler(Looper.getMainLooper());
+        } catch (Throwable ignored) {}
+        MAIN_HANDLER = h;
+    }
     private static final AtomicInteger WP_GENERATION = new AtomicInteger(0);
     private static String cachedWpKey = null;
     private static Bitmap cachedWpBitmap = null;

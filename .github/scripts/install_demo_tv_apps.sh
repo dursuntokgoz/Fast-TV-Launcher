@@ -176,6 +176,14 @@ public class BannerGen {
             g.draw(new QuadCurve2D.Float(58, 76, 96, 62, 134, 78));
             g.draw(new QuadCurve2D.Float(64, 98, 96, 86, 128, 100));
             g.draw(new QuadCurve2D.Float(70, 120, 96, 110, 122, 122));
+        } else if ("tv".equals(style)) {
+            g.setColor(new Color(255, 255, 255, 36));
+            g.fillRoundRect(26, 38, 140, 104, 24, 24);
+            g.setColor(Color.WHITE);
+            g.setStroke(new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawRoundRect(30, 42, 132, 96, 20, 20);
+            g.fill(new Polygon(new int[]{82, 82, 120}, new int[]{70, 110, 90}, 3));
+            g.fillRoundRect(68, 150, 56, 8, 4, 4);
         } else {
             g.setColor(fg);
             String mark = title.substring(0, 1).toUpperCase();

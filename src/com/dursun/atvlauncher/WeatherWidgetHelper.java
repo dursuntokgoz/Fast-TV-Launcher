@@ -166,7 +166,7 @@ public final class WeatherWidgetHelper {
                     String url = String.format(
                             Locale.US,
                             "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-                                    + "&current=temperature_2m,relative_humidity_2m,weather_code"
+                                    + "&current=temperature_2m,relative_humidity_2m,weather_code,is_day"
                                     + "&daily=weather_code,temperature_2m_max,temperature_2m_min"
                                     + "&timezone=auto&forecast_days=5",
                             lat, lon);
@@ -177,9 +177,11 @@ public final class WeatherWidgetHelper {
                         float temp = (float) current.getDouble("temperature_2m");
                         int code = current.getInt("weather_code");
                         int humidity = current.optInt("relative_humidity_2m", -1);
+                        boolean isDay = current.optInt("is_day", 1) != 0;
 
                         float min = temp;
                         float max = temp;
+                        String firstDateIso = "";
                         StringBuilder forecastCsv = new StringBuilder();
                         if (root.has("daily")) {
                             JSONObject daily = root.getJSONObject("daily");
@@ -187,12 +189,19 @@ public final class WeatherWidgetHelper {
                             JSONArray codeArr = daily.optJSONArray("weather_code");
                             JSONArray maxArr = daily.optJSONArray("temperature_2m_max");
                             JSONArray minArr = daily.optJSONArray("temperature_2m_min");
+                            if (timeArr != null && timeArr.length() > 0) {
+                                firstDateIso = timeArr.optString(0, "");
+                            }
                             if (maxArr != null && maxArr.length() > 0) {
                                 max = (float) maxArr.getDouble(0);
                             }
                             if (minArr != null && minArr.length() > 0) {
                                 min = (float) minArr.getDouble(0);
                             }
+                            float[] bounds = reconcileDailyBounds(temp, min, max);
+                            min = bounds[0];
+                            max = bounds[1];
+
                             int days = Math.min(5, timeArr != null ? timeArr.length() : 0);
                             Locale activeLocale = L10n.getEffectiveLocale(uiPrefs);
                             SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
@@ -214,13 +223,17 @@ public final class WeatherWidgetHelper {
                                 int dCode = (codeArr != null && i < codeArr.length()) ? codeArr.optInt(i, code) : code;
                                 int dMax = (maxArr != null && i < maxArr.length()) ? (int) Math.round(maxArr.optDouble(i, max)) : Math.round(max);
                                 int dMin = (minArr != null && i < minArr.length()) ? (int) Math.round(minArr.optDouble(i, min)) : Math.round(min);
+                                if (i == 0) {
+                                    dMax = Math.max(dMax, Math.round(temp));
+                                    dMin = Math.min(dMin, Math.round(temp));
+                                }
                                 if (i > 0) forecastCsv.append(";");
                                 forecastCsv.append(shortDay).append("|").append(dCode)
                                         .append("|").append(dMax).append("|").append(dMin);
                             }
                         }
 
-                        uiPrefs.cacheWeatherFull(temp, min, max, code, humidity, forecastCsv.toString());
+                        uiPrefs.cacheWeatherFull(temp, min, max, code, humidity, forecastCsv.toString(), isDay, firstDateIso);
                         mainHandler.post(new Runnable() {
                             @Override
                             public void run() {
@@ -236,11 +249,31 @@ public final class WeatherWidgetHelper {
         }).start();
     }
 
+    /**
+     * Ensures today's min/max range always contains the current observed temperature.
+     */
+    static float[] reconcileDailyBounds(float currentTemp, float dailyMin, float dailyMax) {
+        float low = Math.min(Math.min(dailyMin, dailyMax), currentTemp);
+        float high = Math.max(Math.max(dailyMin, dailyMax), currentTemp);
+        return new float[]{low, high};
+    }
+
+    /**
+     * Returns true when the cached daily forecast ISO date does not match today's ISO date.
+     */
+    static boolean isForecastDateStale(String cachedIsoDate, String todayIsoDate) {
+        if (cachedIsoDate == null || cachedIsoDate.trim().isEmpty()) return false;
+        if (todayIsoDate == null || todayIsoDate.trim().isEmpty()) return false;
+        return !cachedIsoDate.trim().equals(todayIsoDate.trim());
+    }
+
     private static List<DayForecast> parseCachedForecast(UiPreferences uiPrefs) {
         List<DayForecast> list = new ArrayList<>();
         Locale loc = L10n.getEffectiveLocale(uiPrefs);
         SimpleDateFormat locDayFmt = new SimpleDateFormat("EEE", loc);
-        String csv = uiPrefs.getCachedForecastCsv();
+        String todayIso = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        boolean staleDate = isForecastDateStale(uiPrefs.getCachedForecastDate(), todayIso);
+        String csv = staleDate ? "" : uiPrefs.getCachedForecastCsv();
         if (csv != null && !csv.isEmpty()) {
             String[] entries = csv.split(";");
             for (int idx = 0; idx < entries.length; idx++) {
@@ -673,7 +706,16 @@ public final class WeatherWidgetHelper {
             mainRow.addView(hiLoCol);
 
             int iconSz = Math.round((compact ? 32 : 38) * density);
-            WeatherIconView mainIcon = new WeatherIconView(ctx, code);
+            boolean isClearNight = (code == 0 && uiPrefs.hasAnyWeatherCache() && !uiPrefs.isCachedWeatherDay());
+            View mainIcon;
+            if (isClearNight) {
+                ImageView moonIv = new ImageView(ctx);
+                moonIv.setImageResource(R.drawable.ic_weather_night);
+                moonIv.setColorFilter(0xFFE2E8F0);
+                mainIcon = moonIv;
+            } else {
+                mainIcon = new WeatherIconView(ctx, code);
+            }
             LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(iconSz, iconSz);
             icp.leftMargin = Math.round(9 * density);
             mainIcon.setLayoutParams(icp);

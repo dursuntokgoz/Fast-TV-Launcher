@@ -84,6 +84,7 @@ public final class CardViewFactory {
 
         final LinearLayout wrapper = new LinearLayout(ctx);
         wrapper.setTag(item.packageName);
+        wrapper.setContentDescription(item.getDisplayLabel());
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(Gravity.CENTER_HORIZONTAL);
         wrapper.setClipChildren(false);
@@ -121,19 +122,25 @@ public final class CardViewFactory {
         titleView.setLayoutParams(titleParams);
         titleView.setGravity(Gravity.CENTER);
         String displayLabel = item.getDisplayLabel();
-        titleView.setText(isMoving
-                ? (isSingleRow ? "‹  " + displayLabel + "  ›" : "‹ ↕ ›  " + displayLabel)
-                : displayLabel);
-        titleView.setTextColor(isMoving ? moveTextColor : 0xFFE2E8F0);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(12.5f));
+        titleView.setText(displayLabel);
+        titleView.setTextColor(isMoving ? moveTextColor : DesignTokens.INK_PRIMARY);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(UiFonts.SP_LABEL));
         titleView.setTypeface(isMoving ? UiFonts.MEDIUM : UiFonts.REGULAR);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setShadowLayer(6f, 0f, 1.5f, 0xB8000000);
+        titleView.setShadowLayer(4f, 0f, 1.2f, 0xA0000000);
 
-        if (labelMode == UiPreferences.LABEL_HIDDEN && !isMoving) {
+        // 16:9 tiles already display the app name inside the banner/synthesized surface;
+        // reveal the external label only on focus to eliminate duplicate text across the grid.
+        final int effectiveLabelMode = (aspect == UiPreferences.ASPECT_RECT
+                && !forceShowLabel
+                && labelMode == UiPreferences.LABEL_ALWAYS)
+                ? UiPreferences.LABEL_FOCUS_ONLY
+                : labelMode;
+
+        if (effectiveLabelMode == UiPreferences.LABEL_HIDDEN && !isMoving) {
             titleView.setVisibility(View.GONE);
-        } else if (labelMode == UiPreferences.LABEL_FOCUS_ONLY && !isMoving) {
+        } else if (effectiveLabelMode == UiPreferences.LABEL_FOCUS_ONLY && !isMoving) {
             titleView.setAlpha(0f);
         }
         wrapper.addView(titleView);
@@ -149,10 +156,20 @@ public final class CardViewFactory {
                 }
                 if (isMoving) return;
                 tile.setTileFocused(hasFocus);
-                titleView.setTextColor(hasFocus ? Color.WHITE : 0xFFE2E8F0);
+                titleView.setTextColor(hasFocus ? Color.WHITE : DesignTokens.INK_PRIMARY);
                 titleView.setTypeface(hasFocus ? UiFonts.MEDIUM : UiFonts.REGULAR);
-                if (labelMode == UiPreferences.LABEL_FOCUS_ONLY) {
-                    titleView.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
+                if (effectiveLabelMode == UiPreferences.LABEL_FOCUS_ONLY) {
+                    long dur = DesignTokens.scaledDuration(ctx, uiPrefs, DesignTokens.DUR_FOCUS_MS);
+                    titleView.animate().cancel();
+                    if (dur == 0L) {
+                        titleView.setAlpha(hasFocus ? 1f : 0f);
+                    } else {
+                        titleView.animate()
+                                .alpha(hasFocus ? 1f : 0f)
+                                .setDuration(dur)
+                                .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                                .start();
+                    }
                 }
             }
         });

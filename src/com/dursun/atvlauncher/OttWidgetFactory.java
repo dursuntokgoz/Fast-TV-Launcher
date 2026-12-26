@@ -16,7 +16,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -27,9 +26,8 @@ import android.widget.Toast;
 import java.util.List;
 
 /**
- * Horizontal OTT & TV Channels strip for Stage 1 Home.
- * Renders distinct slim frosted-glass media pills on Glass Dock mode (breaking visual
- * duplication with Favorites) or full 16:9 cards on Dual Cards mode, with full font scaling.
+ * Horizontal Live TV & Streams strip for Stage 1 Home.
+ * Renders distinct slim frosted-glass media pills on Glass Dock mode or full 16:9 cards on Dual Cards mode.
  */
 public final class OttWidgetFactory {
 
@@ -41,8 +39,6 @@ public final class OttWidgetFactory {
         void onOttExitMoveMode();
         void onOttCardFocused(AppItem item, int glowColor);
     }
-
-    private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(1.0f);
 
     private OttWidgetFactory() {}
 
@@ -62,7 +58,7 @@ public final class OttWidgetFactory {
 
         int totalCount = ottApps.size() + (liveChannels != null ? liveChannels.size() : 0);
 
-        // Airy 10-foot readable editorial section header with vertical accent bar
+        // Clean typographic 10-foot section header (no one-sided vertical accent bar)
         LinearLayout headerRow = new LinearLayout(ctx);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -74,39 +70,28 @@ public final class OttWidgetFactory {
         hrp.bottomMargin = Math.round(7 * density);
         headerRow.setLayoutParams(hrp);
 
-        View accentBar = new View(ctx);
-        accentBar.setFocusable(false);
-        accentBar.setClickable(false);
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
-                Math.max(2, Math.round(2.5f * density)), Math.round(13f * density));
-        abp.rightMargin = Math.round(8.5f * density);
-        accentBar.setLayoutParams(abp);
-        GradientDrawable abBg = new GradientDrawable();
-        abBg.setColor((uiPrefs.getAccentColor() & 0x00FFFFFF) | 0xCC000000);
-        abBg.setCornerRadius(1.25f * density);
-        accentBar.setBackground(abBg);
-        headerRow.addView(accentBar);
-
         TextView headerTv = new TextView(ctx);
         headerTv.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         String prefix = L10n.t(uiPrefs, "ott_channels");
-        String suffix = "  ·  " + totalCount;
+        String suffix = "   " + totalCount;
         SpannableString span = new SpannableString(prefix + suffix);
-        span.setSpan(new ForegroundColorSpan(0xFFEAF0FA), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        span.setSpan(new ForegroundColorSpan(0xFF9BAAC0), prefix.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(DesignTokens.INK_PRIMARY), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(DesignTokens.INK_SECONDARY), prefix.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         headerTv.setText(span);
-        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(13.5f));
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(UiFonts.SP_SECTION));
         headerTv.setTypeface(UiFonts.MEDIUM);
-        headerTv.setLetterSpacing(0.03f);
+        headerTv.setLetterSpacing(0.02f);
         headerTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
         headerRow.addView(headerTv);
         section.addView(headerRow);
 
         final HorizontalScrollView hsv = new HorizontalScrollView(ctx);
         hsv.setHorizontalScrollBarEnabled(false);
-        hsv.setClipChildren(false);
-        hsv.setClipToPadding(false);
+        hsv.setHorizontalFadingEdgeEnabled(true);
+        hsv.setFadingEdgeLength(Math.round(24 * density));
+        hsv.setClipChildren(true);
+        hsv.setClipToPadding(true);
         hsv.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -115,10 +100,10 @@ public final class OttWidgetFactory {
         strip.setClipChildren(false);
         strip.setClipToPadding(false);
         strip.setPadding(
-                Math.round(0 * density),
-                Math.round(4 * density),
+                Math.round(2 * density),
+                Math.round(6 * density),
                 Math.round(24 * density),
-                Math.round(8 * density));
+                Math.round(10 * density));
 
         boolean slimMode = (uiPrefs.getHomeLayout() != UiPreferences.HOME_LAYOUT_DUAL_CARDS
                 && !uiPrefs.isGoogleTvLayout());
@@ -305,7 +290,7 @@ public final class OttWidgetFactory {
                         .scaleX(hasFocus ? 1.06f : 1f)
                         .scaleY(hasFocus ? 1.06f : 1f)
                         .setDuration(turbo ? 70 : 140)
-                        .setInterpolator(FOCUS_SPRING)
+                        .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
                         .withLayer()
                         .start();
                 titleTv.setTextColor(hasFocus ? Color.WHITE : 0xFFEAF0FA);
@@ -469,7 +454,7 @@ public final class OttWidgetFactory {
             public void onFocusChange(View v, boolean hasFocus) {
                 glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
                 pill.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
-                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                        .setDuration(150).setInterpolator(DesignTokens.EASE_OUT_STANDARD).start();
                 titleTv.setTextColor(hasFocus ? Color.WHITE : 0xFFEAF0FA);
                 if (hasFocus) centerInScrollView(hsv, v);
             }
@@ -529,7 +514,7 @@ public final class OttWidgetFactory {
             public void onFocusChange(View v, boolean hasFocus) {
                 glassBg.setFocusBorder(hasFocus ? accentColor : 0, hasFocus ? 2.1f : 0f);
                 pill.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
-                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                        .setDuration(150).setInterpolator(DesignTokens.EASE_OUT_STANDARD).start();
                 tv.setTextColor(hasFocus ? Color.WHITE : 0xFFD0D8E6);
                 if (hasFocus) centerInScrollView(hsv, v);
             }
@@ -817,7 +802,7 @@ public final class OttWidgetFactory {
                 tile.setElevation((hasFocus && !turbo) ? Math.round(14 * density) : 0f);
                 tile.animate().cancel();
                 tile.animate().scaleX(hasFocus ? 1.07f : 1f).scaleY(hasFocus ? 1.07f : 1f)
-                        .setDuration(turbo ? 70 : 140).setInterpolator(FOCUS_SPRING).withLayer().start();
+                        .setDuration(turbo ? 70 : 140).setInterpolator(DesignTokens.EASE_OUT_STANDARD).withLayer().start();
                 subLabel.setTextColor(hasFocus ? Color.WHITE : 0xFFC8D2E1);
                 if (hasFocus) centerInScrollView(hsv, v);
             }
@@ -906,7 +891,7 @@ public final class OttWidgetFactory {
             public void onFocusChange(View v, boolean hasFocus) {
                 tile.setBackground(hasFocus ? focusBg : normalBg);
                 tile.animate().scaleX(hasFocus ? 1.07f : 1f).scaleY(hasFocus ? 1.07f : 1f)
-                        .setDuration(150).setInterpolator(FOCUS_SPRING).start();
+                        .setDuration(150).setInterpolator(DesignTokens.EASE_OUT_STANDARD).start();
                 plus.setTextColor(hasFocus ? Color.WHITE : 0xFFD0D8E6);
                 lbl.setTextColor(hasFocus ? Color.WHITE : 0xFF9BAAC0);
                 if (hasFocus) centerInScrollView(hsv, v);

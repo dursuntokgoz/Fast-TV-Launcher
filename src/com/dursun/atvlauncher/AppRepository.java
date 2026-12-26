@@ -90,7 +90,7 @@ public class AppRepository {
     }
 
     public int getThemeIndex() {
-        return prefs.getInt(KEY_THEME, 0);
+        return prefs.getInt(KEY_THEME, 2);
     }
 
     public void setThemeIndex(int index) {

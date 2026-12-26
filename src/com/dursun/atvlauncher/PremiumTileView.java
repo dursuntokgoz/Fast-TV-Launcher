@@ -1,7 +1,5 @@
 package com.dursun.atvlauncher;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -25,8 +23,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -35,14 +31,12 @@ import android.widget.TextView;
 /**
  * Crisp architectural full-bleed TV tile:
  * - Native 16:9 rectangular TV banners render pure full-bleed edge-to-edge.
- * - Icon-only apps synthesize clean full-bleed brand or pearl-silver horizontal TV banners
- *   (vibrant icon + crisp typography) matching the reference ATV Launcher aesthetic.
- * - Supports hidden-app visual badge ("GİZLİ"), crisp focus border, elevation shadow, and move mode.
+ * - Icon-only apps synthesize clean full-bleed brand or platinum studio horizontal TV banners
+ *   (vibrant icon + crisp typography).
+ * - Supports hidden-app visual badge, damped focus ring, elevation shadow, and calm move mode.
  */
 public class PremiumTileView extends FrameLayout {
 
-    private static final OvershootInterpolator FOCUS_SPRING = new OvershootInterpolator(0.9f);
-    private static final DecelerateInterpolator TURBO_DECEL = new DecelerateInterpolator(1.5f);
     public static final int MOVE_RING_DEFAULT = 0xFF7DD3FC;
 
     private final float density;
@@ -51,11 +45,11 @@ public class PremiumTileView extends FrameLayout {
     private final boolean isMoving;
     private final boolean turboMode;
     private final boolean isCircle;
+    private final UiPreferences uiPrefsRef;
 
     private final TileSurfaceDrawable surfaceDrawable;
     private final RimOverlayView rimOverlay;
     private final View iconParallaxRef;
-    private ObjectAnimator moveBreathAnimator;
 
     public PremiumTileView(
             Context ctx,
@@ -91,6 +85,7 @@ public class PremiumTileView extends FrameLayout {
         this.isMoving = isMoving;
         this.turboMode = (uiPrefs != null && uiPrefs.isTurboActive());
         this.isCircle = (aspect == UiPreferences.ASPECT_CIRCLE);
+        this.uiPrefsRef = uiPrefs;
         final int effectiveRadiusPx = isCircle
                 ? Math.max(1, Math.min(tileW, tileH) / 2)
                 : cornerRadiusPx;
@@ -309,8 +304,8 @@ public class PremiumTileView extends FrameLayout {
         addView(rimOverlay);
 
         if (isMoving) {
-            setScaleX(1.09f);
-            setScaleY(1.09f);
+            setScaleX(1.06f);
+            setScaleY(1.06f);
             applyElevation(true);
         } else {
             applyElevation(false);
@@ -349,24 +344,36 @@ public class PremiumTileView extends FrameLayout {
 
     public void setTileFocused(boolean focused) {
         if (isMoving) return;
-        float targetScale = focused ? (isCircle ? 1.10f : 1.07f) : 1.0f;
+        float targetScale = focused ? (isCircle ? 1.08f : 1.06f) : 1.0f;
+        long dur = DesignTokens.scaledDuration(getContext(), uiPrefsRef, DesignTokens.DUR_FOCUS_MS);
         animate().cancel();
-        animate()
-                .scaleX(targetScale)
-                .scaleY(targetScale)
-                .setDuration(turboMode ? 70 : 145)
-                .setInterpolator(turboMode ? TURBO_DECEL : FOCUS_SPRING)
-                .start();
+        if (dur == 0L) {
+            setScaleX(targetScale);
+            setScaleY(targetScale);
+        } else {
+            animate()
+                    .scaleX(targetScale)
+                    .scaleY(targetScale)
+                    .setDuration(dur)
+                    .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                    .start();
+        }
 
         if (iconParallaxRef != null && !turboMode) {
+            float iconScale = focused ? 1.04f : 1.0f;
             iconParallaxRef.animate().cancel();
-            iconParallaxRef.animate()
-                    .scaleX(focused ? 1.05f : 1.0f)
-                    .scaleY(focused ? 1.05f : 1.0f)
-                    .setDuration(155)
-                    .setInterpolator(FOCUS_SPRING)
-                    .withLayer()
-                    .start();
+            if (dur == 0L) {
+                iconParallaxRef.setScaleX(iconScale);
+                iconParallaxRef.setScaleY(iconScale);
+            } else {
+                iconParallaxRef.animate()
+                        .scaleX(iconScale)
+                        .scaleY(iconScale)
+                        .setDuration(dur)
+                        .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                        .withLayer()
+                        .start();
+            }
         }
 
         applyElevation(focused);
@@ -377,7 +384,7 @@ public class PremiumTileView extends FrameLayout {
     private void applyElevation(boolean lifted) {
         // Unfocused tiles always stay at 0dp so Skia never computes dozens of idle hardware shadows per frame.
         // In Turbo Mode (low-RAM TVs), focused tiles rely on crisp focus ring + scale for locked 60fps.
-        float elev = (lifted && !turboMode) ? (14f * density) : 0f;
+        float elev = (lifted && !turboMode) ? (12f * density) : 0f;
         setElevation(elev);
         if (elev > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             setOutlineSpotShadowColor(0xD8000000);
@@ -386,26 +393,7 @@ public class PremiumTileView extends FrameLayout {
     }
 
     @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (isMoving && moveBreathAnimator == null) {
-            moveBreathAnimator = ObjectAnimator.ofPropertyValuesHolder(
-                    this,
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1.075f, 1.105f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.075f, 1.105f));
-            moveBreathAnimator.setDuration(860);
-            moveBreathAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            moveBreathAnimator.setRepeatMode(ValueAnimator.REVERSE);
-            moveBreathAnimator.start();
-        }
-    }
-
-    @Override
     protected void onDetachedFromWindow() {
-        if (moveBreathAnimator != null) {
-            moveBreathAnimator.cancel();
-            moveBreathAnimator = null;
-        }
         rimOverlay.cancelSheen();
         super.onDetachedFromWindow();
     }
@@ -528,8 +516,6 @@ public class PremiumTileView extends FrameLayout {
      */
     private static final class RimOverlayView extends View {
 
-        private static final DecelerateInterpolator SHEEN_INTERP = new DecelerateInterpolator(1.4f);
-
         private final float radius;
         private final int haloPad;
         private final int accentColor;
@@ -582,28 +568,9 @@ public class PremiumTileView extends FrameLayout {
         void setFocused(boolean focused) {
             if (this.focused != focused) {
                 this.focused = focused;
-                if (focused && !isMoving && !turboMode) {
-                    startSheenSweep();
-                } else {
-                    cancelSheen();
-                }
+                cancelSheen();
                 invalidate();
             }
-        }
-
-        private void startSheenSweep() {
-            cancelSheen();
-            sheenAnim = ValueAnimator.ofFloat(0f, 1f);
-            sheenAnim.setDuration(320);
-            sheenAnim.setInterpolator(SHEEN_INTERP);
-            sheenAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                @Override
-                public void onAnimationUpdate(ValueAnimator animation) {
-                    sheenProgress = (Float) animation.getAnimatedValue();
-                    invalidate();
-                }
-            });
-            sheenAnim.start();
         }
 
         void cancelSheen() {

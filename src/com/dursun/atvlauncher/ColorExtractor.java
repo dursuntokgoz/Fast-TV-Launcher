@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ColorExtractor {
 
-    public static final int STYLE_SCHEMA_VERSION = 4;
+    public static final int STYLE_SCHEMA_VERSION = 5;
 
     public static final class TileColorStyle {
         public final int topColor;
@@ -42,8 +42,9 @@ public final class ColorExtractor {
     private static final int FALLBACK_STUDIO_BASE = 0xFF1F3A56;
     private static final int FALLBACK_GLOW_COLOR = 0xFF4A86C8;
 
-    private static final int PEARL_TOP = 0xFFF0F3F7;
-    private static final int PEARL_BOT = 0xFFDCE3EC;
+    // Softened platinum surface (reduces dark-room glare vs pure white while keeping dark icon contrast)
+    private static final int PEARL_TOP = 0xFFD4DCE6;
+    private static final int PEARL_BOT = 0xFFB8C4D4;
 
     private static final int DARK_SLATE_TOP = 0xFF2B3B4E;
     private static final int DARK_SLATE_BOT = 0xFF1A2533;

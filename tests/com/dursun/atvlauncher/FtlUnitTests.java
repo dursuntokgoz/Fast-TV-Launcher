@@ -711,16 +711,16 @@ public final class FtlUnitTests {
         String en = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_EN);
         String de = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_DE);
 
-        check("webui TR localized", tr.contains("lang='tr'") && tr.contains("Bağlan") && tr.contains("Hızlı İşlemler"));
+        check("webui TR localized", tr.contains("lang='tr'") && tr.contains("Bağlan") && tr.contains("Araçlar"));
         check("webui EN localized & XSS-safe",
-                en.contains("lang='en'") && en.contains("Connect") && en.contains("Quick Actions")
+                en.contains("lang='en'") && en.contains("Connect") && en.contains("Tools")
                         && en.contains("Download JSON Backup") && en.contains("Upload Wallpaper")
-                        && !en.contains("Bağlan") && !en.contains("Hızlı İşlemler")
+                        && !en.contains("Bağlan") && !en.contains("Araçlar")
                         && !en.contains("Duvar Kağıdı") && !en.contains("innerHTML") && !en.contains("?pin="));
         check("webui DE localized & XSS-safe",
-                de.contains("lang='de'") && de.contains("Verbinden") && de.contains("Schnellaktionen")
+                de.contains("lang='de'") && de.contains("Verbinden") && de.contains("Werkzeuge")
                         && de.contains("JSON-Backup laden") && de.contains("Hintergrund hochladen")
-                        && !de.contains("Bağlan") && !de.contains("Hızlı İşlemler")
+                        && !de.contains("Bağlan") && !de.contains("Araçlar")
                         && !de.contains("Duvar Kağıdı") && !de.contains("innerHTML") && !de.contains("?pin="));
     }
 
@@ -800,7 +800,7 @@ public final class FtlUnitTests {
     }
 
     private static void testVisualExcellencePalettesAndMonograms() {
-        check("v13 schema version == 4", ColorExtractor.STYLE_SCHEMA_VERSION == 4);
+        check("v15.1 schema version == 5", ColorExtractor.STYLE_SCHEMA_VERSION == 5);
         int count = IconQualityInspector.getMonogramStyleCount();
         check("v13 monogram palette count == 8", count == 8);
         for (int i = 0; i < count; i++) {
@@ -1099,5 +1099,61 @@ public final class FtlUnitTests {
                 "Canlı TV".equals(L10n.tForLang(L10n.LANG_TR, "nav_live_tv"))
                         && "Live".equals(L10n.tForLang(L10n.LANG_EN, "nav_live_tv"))
                         && "Live-TV".equals(L10n.tForLang(L10n.LANG_DE, "nav_live_tv")));
+
+        testDesignOverhaulAndMotionHygiene();
+    }
+
+    private static void testDesignOverhaulAndMotionHygiene() {
+        // 1. DesignTokens & balanced 4x2 wallpaper gallery
+        check("DesignTokens focus duration <= 160ms", DesignTokens.DUR_FOCUS_MS > 0 && DesignTokens.DUR_FOCUS_MS <= 160L);
+        check("DesignTokens overlay duration <= 220ms", DesignTokens.DUR_OVERLAY_MS > 0 && DesignTokens.DUR_OVERLAY_MS <= 220L);
+        check("DesignTokens scaledDuration(null, null, 130) == 130",
+                DesignTokens.scaledDuration(null, null, DesignTokens.DUR_FOCUS_MS) == DesignTokens.DUR_FOCUS_MS);
+        check("DesignTokens scaledDuration(null, null, 0) == 0",
+                DesignTokens.scaledDuration(null, null, 0L) == 0L);
+        check("Wallpaper gallery has even 4x2 count (8 themes)",
+                WallpaperManagerHelper.WALLPAPER_RES.length == 8
+                        && WallpaperManagerHelper.SOLID_THEMES.length == 8);
+
+        // 2. Weather min/max reconciliation & stale date rollover
+        float[] b1 = WeatherWidgetHelper.reconcileDailyBounds(3f, 5f, 18f);
+        check("weather bounds expand min when current < min", b1[0] == 3f && b1[1] == 18f);
+        float[] b2 = WeatherWidgetHelper.reconcileDailyBounds(25f, 10f, 22f);
+        check("weather bounds expand max when current > max", b2[0] == 10f && b2[1] == 25f);
+        check("weather date stale when yesterday != today",
+                WeatherWidgetHelper.isForecastDateStale("2026-12-25", "2026-12-26"));
+        check("weather date fresh when equal",
+                !WeatherWidgetHelper.isForecastDateStale("2026-12-26", "2026-12-26"));
+        check("weather date non-stale when empty",
+                !WeatherWidgetHelper.isForecastDateStale("", "2026-12-26"));
+
+        // 3. Cleaned L10n terminology (no mixed language / jargon)
+        check("ott_channels TR cleaned", "Canlı TV & Yayınlar".equals(L10n.tForLang(L10n.LANG_TR, "ott_channels")));
+        check("ott_channels EN cleaned", "Live TV & Streams".equals(L10n.tForLang(L10n.LANG_EN, "ott_channels")));
+        check("layout_clean TR cleaned", "Temiz Düzen".equals(L10n.tForLang(L10n.LANG_TR, "layout_clean")));
+        check("language TR/EN/DE single-language",
+                "Dil".equals(L10n.tForLang(L10n.LANG_TR, "language"))
+                        && "Language".equals(L10n.tForLang(L10n.LANG_EN, "language"))
+                        && "Sprache".equals(L10n.tForLang(L10n.LANG_DE, "language")));
+        check("no_hidden_apps_short localized",
+                "Yok".equals(L10n.tForLang(L10n.LANG_TR, "no_hidden_apps_short"))
+                        && "None".equals(L10n.tForLang(L10n.LANG_EN, "no_hidden_apps_short"))
+                        && "Keine".equals(L10n.tForLang(L10n.LANG_DE, "no_hidden_apps_short")));
+        check("web_rename_btn TR cleaned", "Adlandır".equals(L10n.tForLang(L10n.LANG_TR, "web_rename_btn")));
+        check("wp_midnight_slate localized",
+                "Gece Arduvazı".equals(L10n.tForLang(L10n.LANG_TR, "wp_midnight_slate"))
+                        && "Midnight Slate".equals(L10n.tForLang(L10n.LANG_EN, "wp_midnight_slate")));
+
+        // 4. Companion Web Studio HTML craft & motion hygiene
+        String htmlTr = CompanionWebServer.buildWebUiHtmlForLang(L10n.LANG_TR);
+        check("web html no transition:all", !htmlTr.contains("transition:all"));
+        check("web html has prefers-reduced-motion", htmlTr.contains("prefers-reduced-motion:reduce"));
+        check("web html hides HLS/TS row in default M3U mode", htmlTr.contains("id='iptvFmtRow' class='seg hid'"));
+        check("web html fixes PIN placeholder spacing via :not(:placeholder-shown)",
+                htmlTr.contains(".pin-in:not(:placeholder-shown)"));
+        check("web html uses SVG star icons (no Unicode star)",
+                htmlTr.contains("createElementNS(ns,'svg')") && !htmlTr.contains("'★'"));
+        check("web html remains XSS-safe (no innerHTML, no ?pin=)",
+                !htmlTr.contains("innerHTML") && !htmlTr.contains("?pin="));
     }
 }

@@ -400,6 +400,8 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
 
         HorizontalScrollView catScroll = new HorizontalScrollView(this);
         catScroll.setHorizontalScrollBarEnabled(false);
+        catScroll.setHorizontalFadingEdgeEnabled(true);
+        catScroll.setFadingEdgeLength(Math.round(24 * density));
         LinearLayout.LayoutParams csp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         csp.topMargin = Math.round(12 * density);
@@ -408,15 +410,19 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
 
         catChipsRow = new LinearLayout(this);
         catChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        catChipsRow.setPadding(0, 0, Math.round(16 * density), 0);
         catScroll.addView(catChipsRow);
         channelOverlay.addView(catScroll);
 
         ScrollView chScroll = new ScrollView(this);
         chScroll.setVerticalScrollBarEnabled(false);
+        chScroll.setVerticalFadingEdgeEnabled(true);
+        chScroll.setFadingEdgeLength(Math.round(24 * density));
         chScroll.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         channelListBox = new LinearLayout(this);
         channelListBox.setOrientation(LinearLayout.VERTICAL);
+        channelListBox.setPadding(0, Math.round(2 * density), 0, Math.round(16 * density));
         chScroll.addView(channelListBox);
         channelOverlay.addView(chScroll);
 
@@ -492,6 +498,12 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
         infoFormatTv.setText(engineTag + IptvStreamHelper.formatBadgeLabel(urlForBadge));
         infoFavTv.setText(iptvRepo.isFavorite(ch.id) ? "★" : "☆");
 
+        if (overlayOpen) {
+            mainHandler.removeCallbacks(hideInfoBarRunnable);
+            infoBar.setVisibility(View.GONE);
+            return;
+        }
+
         mainHandler.removeCallbacks(hideInfoBarRunnable);
         infoBar.animate().cancel();
         infoBar.setAlpha(1f);
@@ -503,7 +515,7 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
 
     private void showStatus(String msg) {
         if (statusPillTv == null) return;
-        if (msg == null || msg.isEmpty()) {
+        if (msg == null || msg.isEmpty() || overlayOpen) {
             statusPillTv.setVisibility(View.GONE);
         } else {
             statusPillTv.setText(msg);
@@ -970,13 +982,60 @@ public class IptvPlayerActivity extends Activity implements SurfaceHolder.Callba
     private void openChannelOverlay() {
         overlayOpen = true;
         renderChannelOverlay();
+        if (infoBar != null) {
+            mainHandler.removeCallbacks(hideInfoBarRunnable);
+            infoBar.animate().cancel();
+            infoBar.setVisibility(View.GONE);
+        }
+        if (statusPillTv != null) {
+            statusPillTv.setVisibility(View.GONE);
+        }
+        float density = getResources().getDisplayMetrics().density;
+        long dur = DesignTokens.scaledDuration(this, uiPrefs, DesignTokens.DUR_OVERLAY_MS);
+        channelOverlay.animate().cancel();
         channelOverlay.setVisibility(View.VISIBLE);
-        updateInfoBar(false);
+        if (dur == 0L) {
+            channelOverlay.setAlpha(1f);
+            channelOverlay.setTranslationX(0f);
+        } else {
+            channelOverlay.setAlpha(0f);
+            channelOverlay.setTranslationX(-28f * density);
+            channelOverlay.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(dur)
+                    .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                    .start();
+        }
     }
 
     private void closeChannelOverlay() {
         overlayOpen = false;
-        channelOverlay.setVisibility(View.GONE);
+        float density = getResources().getDisplayMetrics().density;
+        long dur = DesignTokens.scaledDuration(this, uiPrefs, DesignTokens.DUR_OVERLAY_MS);
+        channelOverlay.animate().cancel();
+        if (dur == 0L) {
+            channelOverlay.setVisibility(View.GONE);
+            channelOverlay.setAlpha(1f);
+            channelOverlay.setTranslationX(0f);
+        } else {
+            channelOverlay.animate()
+                    .alpha(0f)
+                    .translationX(-20f * density)
+                    .setDuration(dur)
+                    .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!overlayOpen && channelOverlay != null) {
+                                channelOverlay.setVisibility(View.GONE);
+                                channelOverlay.setAlpha(1f);
+                                channelOverlay.setTranslationX(0f);
+                            }
+                        }
+                    })
+                    .start();
+        }
         if (rootContainer != null) rootContainer.requestFocus();
         updateInfoBar(true);
     }

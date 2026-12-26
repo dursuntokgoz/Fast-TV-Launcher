@@ -1856,24 +1856,31 @@ public class MainActivity extends Activity implements
         allAppsStageContainer.setClipToPadding(false);
         allAppsStageContainer.setVisibility(View.GONE);
 
-        // Persistent header bar (never destroyed while user types in the search box!)
+        // Persistent 2-row header bar (calm hierarchy, <= 4-5 items per row, never destroyed while searching)
         allAppsHeaderBar = new LinearLayout(this);
-        allAppsHeaderBar.setOrientation(LinearLayout.HORIZONTAL);
-        allAppsHeaderBar.setGravity(Gravity.CENTER_VERTICAL);
+        allAppsHeaderBar.setOrientation(LinearLayout.VERTICAL);
         allAppsHeaderBar.setPadding(
-                padH + Math.round(6 * density), Math.round(10 * density),
-                padH + Math.round(6 * density), Math.round(8 * density));
+                padH + Math.round(6 * density), Math.round(6 * density),
+                padH + Math.round(6 * density), Math.round(6 * density));
         allAppsHeaderBar.setClipChildren(false);
         allAppsHeaderBar.setClipToPadding(false);
+
+        LinearLayout headerTopRow = new LinearLayout(this);
+        headerTopRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerTopRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerTopRow.setClipChildren(false);
+        headerTopRow.setClipToPadding(false);
+        headerTopRow.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         allAppsTitleTv = new TextView(this);
         allAppsTitleTv.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        allAppsTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(15f));
+        allAppsTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(16f));
         allAppsTitleTv.setTypeface(UiFonts.MEDIUM);
-        allAppsTitleTv.setLetterSpacing(0.02f);
+        allAppsTitleTv.setLetterSpacing(0.015f);
         allAppsTitleTv.setShadowLayer(4f, 0f, 1.5f, 0x99000000);
-        allAppsHeaderBar.addView(allAppsTitleTv);
+        headerTopRow.addView(allAppsTitleTv);
 
         hiddenModeBadgeTv = new TextView(this);
         LinearLayout.LayoutParams hbp = new LinearLayout.LayoutParams(
@@ -1889,80 +1896,33 @@ public class MainActivity extends Activity implements
         GradientDrawable hBadgeBg = new GradientDrawable();
         hBadgeBg.setColor(0xB80F172A);
         hBadgeBg.setCornerRadius(Math.round(10 * density));
-        hBadgeBg.setStroke(Math.max(1, Math.round(1 * density)), 0xFFF59E0B);
+        hBadgeBg.setStroke(Math.max(1, Math.round(1 * density)), DesignTokens.STATUS_WARN);
         hiddenModeBadgeTv.setBackground(hBadgeBg);
         hiddenModeBadgeTv.setVisibility(View.GONE);
-        allAppsHeaderBar.addView(hiddenModeBadgeTv);
-
-        // Smart Sort toggle chip (Custom -> A-Z -> Most Used -> Recent)
-        allAppsSortChip = new TextView(this);
-        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scp.leftMargin = Math.round(10 * density);
-        allAppsSortChip.setLayoutParams(scp);
-        allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
-        allAppsSortChip.setTextColor(0xE0DCE6F2);
-        allAppsSortChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.14f));
-        allAppsSortChip.setTypeface(UiFonts.MEDIUM);
-        allAppsSortChip.setPadding(Math.round(10 * density), Math.round(4.5f * density),
-                Math.round(10 * density), Math.round(4.5f * density));
-        allAppsSortChip.setFocusable(true);
-        allAppsSortChip.setFocusableInTouchMode(false);
-        allAppsSortChip.setClickable(true);
-        allAppsSortChip.setDefaultFocusHighlightEnabled(false);
-        final GradientDrawable sortNormBg = new GradientDrawable();
-        sortNormBg.setColor(0x200B111E);
-        sortNormBg.setCornerRadius(Math.round(14 * density));
-        sortNormBg.setStroke(Math.max(1, Math.round(1 * density)), 0x38FFFFFF);
-        final GradientDrawable sortFocusBg = new GradientDrawable();
-        sortFocusBg.setColor(0xFFF8FAFC);
-        sortFocusBg.setCornerRadius(Math.round(14 * density));
-        sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
-        allAppsSortChip.setBackground(sortNormBg);
-        allAppsSortChip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                if (hasFocus) {
-                    sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
-                }
-                allAppsSortChip.setBackground(hasFocus ? sortFocusBg : sortNormBg);
-                allAppsSortChip.setTextColor(hasFocus ? 0xFF0B0E14 : 0xE0DCE6F2);
-            }
-        });
-        allAppsSortChip.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                uiPrefs.setAllAppsSortMode((uiPrefs.getAllAppsSortMode() + 1) % 4);
-                allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
-                rebuildAllAppsGridOnly(false);
-                allAppsSortChip.requestFocus();
-            }
-        });
-        allAppsHeaderBar.addView(allAppsSortChip);
+        headerTopRow.addView(hiddenModeBadgeTv);
 
         View headerSpacer = new View(this);
         headerSpacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        allAppsHeaderBar.addView(headerSpacer);
+        headerTopRow.addView(headerSpacer);
 
-        // Live App Search Box
+        // Live App Search Box (Row 1 right)
         allAppsSearchBox = new LinearLayout(this);
         allAppsSearchBox.setOrientation(LinearLayout.HORIZONTAL);
         allAppsSearchBox.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(
-                Math.round(235 * density), Math.round(34 * density));
-        sbp.rightMargin = Math.round(10 * density);
+                Math.round(260 * density), Math.round(34 * density));
         allAppsSearchBox.setLayoutParams(sbp);
-        allAppsSearchBox.setPadding(Math.round(11 * density), 0, Math.round(8 * density), 0);
+        allAppsSearchBox.setPadding(Math.round(12 * density), 0, Math.round(8 * density), 0);
 
         final GradientDrawable searchNormalBg = new GradientDrawable();
-        searchNormalBg.setColor(0x8A0A101C);
+        searchNormalBg.setColor(0x99121722);
         searchNormalBg.setCornerRadius(Math.round(17 * density));
-        searchNormalBg.setStroke(Math.max(1, Math.round(1 * density)), 0x42FFFFFF);
+        searchNormalBg.setStroke(Math.max(1, Math.round(1 * density)), DesignTokens.HAIRLINE_STRONG);
 
         final GradientDrawable searchFocusBg = new GradientDrawable();
-        searchFocusBg.setColor(0xCC0D1526);
+        searchFocusBg.setColor(0xD8151C2A);
         searchFocusBg.setCornerRadius(Math.round(17 * density));
-        searchFocusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
+        searchFocusBg.setStroke(Math.round(1.8f * density), uiPrefs.getAccentColor());
         allAppsSearchBox.setBackground(searchNormalBg);
 
         ImageView searchIv = new ImageView(this);
@@ -1993,7 +1953,7 @@ public class MainActivity extends Activity implements
         allAppsSearchInput.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                searchFocusBg.setStroke(Math.round(2 * density), uiPrefs.getAccentColor());
+                searchFocusBg.setStroke(Math.round(1.8f * density), uiPrefs.getAccentColor());
                 allAppsSearchBox.setBackground(hasFocus ? searchFocusBg : searchNormalBg);
             }
         });
@@ -2081,26 +2041,101 @@ public class MainActivity extends Activity implements
             }
         });
         allAppsSearchBox.addView(allAppsSearchClearBtn);
-        allAppsHeaderBar.addView(allAppsSearchBox);
+        headerTopRow.addView(allAppsSearchBox);
+        allAppsHeaderBar.addView(headerTopRow);
+
+        // Row 2: Category filter chips (left) + Smart Sort chip with vector icon (right)
+        LinearLayout headerControlsRow = new LinearLayout(this);
+        headerControlsRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerControlsRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerControlsRow.setClipChildren(false);
+        headerControlsRow.setClipToPadding(false);
+        LinearLayout.LayoutParams hcrp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hcrp.topMargin = Math.round(8 * density);
+        headerControlsRow.setLayoutParams(hcrp);
 
         allAppsFilterStrip = new LinearLayout(this);
         allAppsFilterStrip.setOrientation(LinearLayout.HORIZONTAL);
         allAppsFilterStrip.setGravity(Gravity.CENTER_VERTICAL);
-        allAppsHeaderBar.addView(allAppsFilterStrip);
+        headerControlsRow.addView(allAppsFilterStrip);
         rebuildFilterChips(density, false);
+
+        View row2Spacer = new View(this);
+        row2Spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        headerControlsRow.addView(row2Spacer);
+
+        // Smart Sort toggle chip (Custom -> A-Z -> Most Used -> Recent) with crisp vector ic_sort
+        allAppsSortChip = new TextView(this);
+        allAppsSortChip.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        allAppsSortChip.setText(uiPrefs.getAllAppsSortName());
+        allAppsSortChip.setTextColor(0xE0DCE6F2);
+        allAppsSortChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11f, 1.14f));
+        allAppsSortChip.setTypeface(UiFonts.MEDIUM);
+        allAppsSortChip.setGravity(Gravity.CENTER_VERTICAL);
+        allAppsSortChip.setCompoundDrawablePadding(Math.round(6 * density));
+        allAppsSortChip.setPadding(Math.round(10 * density), Math.round(4.5f * density),
+                Math.round(11 * density), Math.round(4.5f * density));
+        final android.graphics.drawable.Drawable sortIconNormal = getResources().getDrawable(R.drawable.ic_sort, getTheme()).mutate();
+        final android.graphics.drawable.Drawable sortIconFocus = getResources().getDrawable(R.drawable.ic_sort, getTheme()).mutate();
+        int sortIconSz = Math.round(13 * density);
+        sortIconNormal.setBounds(0, 0, sortIconSz, sortIconSz);
+        sortIconNormal.setTint(0xCCE2E8F0);
+        sortIconFocus.setBounds(0, 0, sortIconSz, sortIconSz);
+        sortIconFocus.setTint(0xFF0E1014);
+        allAppsSortChip.setCompoundDrawablesRelative(sortIconNormal, null, null, null);
+        allAppsSortChip.setFocusable(true);
+        allAppsSortChip.setFocusableInTouchMode(false);
+        allAppsSortChip.setClickable(true);
+        allAppsSortChip.setDefaultFocusHighlightEnabled(false);
+        final GradientDrawable sortNormBg = new GradientDrawable();
+        sortNormBg.setColor(0x200B111E);
+        sortNormBg.setCornerRadius(Math.round(14 * density));
+        sortNormBg.setStroke(Math.max(1, Math.round(1 * density)), DesignTokens.HAIRLINE_STRONG);
+        final GradientDrawable sortFocusBg = new GradientDrawable();
+        sortFocusBg.setColor(0xFFF8FAFC);
+        sortFocusBg.setCornerRadius(Math.round(14 * density));
+        sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+        allAppsSortChip.setBackground(sortNormBg);
+        allAppsSortChip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    sortFocusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+                }
+                allAppsSortChip.setBackground(hasFocus ? sortFocusBg : sortNormBg);
+                allAppsSortChip.setTextColor(hasFocus ? 0xFF0E1014 : 0xE0DCE6F2);
+                allAppsSortChip.setCompoundDrawablesRelative(hasFocus ? sortIconFocus : sortIconNormal, null, null, null);
+            }
+        });
+        allAppsSortChip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                uiPrefs.setAllAppsSortMode((uiPrefs.getAllAppsSortMode() + 1) % 4);
+                allAppsSortChip.setText(uiPrefs.getAllAppsSortName());
+                rebuildAllAppsGridOnly(false);
+                allAppsSortChip.requestFocus();
+            }
+        });
+        headerControlsRow.addView(allAppsSortChip);
+        allAppsHeaderBar.addView(headerControlsRow);
 
         allAppsStageContainer.addView(allAppsHeaderBar);
 
+        // Clipped ScrollView so scrolled tiles never bleed over the persistent header or top bar
         allAppsScrollView = new ScrollView(this);
         allAppsScrollView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         allAppsScrollView.setVerticalScrollBarEnabled(false);
-        allAppsScrollView.setClipChildren(false);
-        allAppsScrollView.setClipToPadding(false);
+        allAppsScrollView.setVerticalFadingEdgeEnabled(true);
+        allAppsScrollView.setFadingEdgeLength(Math.round(20 * density));
+        allAppsScrollView.setClipChildren(true);
+        allAppsScrollView.setClipToPadding(true);
 
         allAppsGridRows = new LinearLayout(this);
         allAppsGridRows.setOrientation(LinearLayout.VERTICAL);
-        allAppsGridRows.setPadding(padH, Math.round(6 * density), padH, Math.round(28 * density));
+        allAppsGridRows.setPadding(padH, Math.round(12 * density), padH, Math.round(28 * density));
         allAppsGridRows.setClipChildren(false);
         allAppsGridRows.setClipToPadding(false);
 
@@ -2445,7 +2480,10 @@ public class MainActivity extends Activity implements
 
     private void updateTopClockVisibility() {
         if (compactClockBox == null) return;
-        boolean show = (uiPrefs.getClockMode() != UiPreferences.CLOCK_OFF);
+        boolean heroClockOnHome = !isAllAppsOpen
+                && uiPrefs.getClockMode() == UiPreferences.CLOCK_HERO
+                && !uiPrefs.isGoogleTvLayout();
+        boolean show = (uiPrefs.getClockMode() != UiPreferences.CLOCK_OFF) && !heroClockOnHome;
         compactClockBox.setVisibility(show ? View.VISIBLE : View.GONE);
         if (topRightDivider != null) {
             topRightDivider.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -2842,11 +2880,14 @@ public class MainActivity extends Activity implements
                     favScroll.setLayoutParams(new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, maxScrollH));
                     favScroll.setVerticalScrollBarEnabled(false);
-                    favScroll.setClipChildren(false);
-                    favScroll.setClipToPadding(false);
+                    favScroll.setVerticalFadingEdgeEnabled(true);
+                    favScroll.setFadingEdgeLength(Math.round(18 * density));
+                    favScroll.setClipChildren(true);
+                    favScroll.setClipToPadding(true);
 
                     LinearLayout favInner = new LinearLayout(this);
                     favInner.setOrientation(LinearLayout.VERTICAL);
+                    favInner.setPadding(0, Math.round(6 * density), 0, Math.round(12 * density));
                     favInner.setClipChildren(false);
                     favInner.setClipToPadding(false);
                     firstHomeFocusTarget = addAppRows(
@@ -2936,14 +2977,16 @@ public class MainActivity extends Activity implements
         scrollView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         scrollView.setVerticalScrollBarEnabled(false);
-        scrollView.setClipChildren(false);
-        scrollView.setClipToPadding(false);
+        scrollView.setVerticalFadingEdgeEnabled(true);
+        scrollView.setFadingEdgeLength(Math.round(20 * density));
+        scrollView.setClipChildren(true);
+        scrollView.setClipToPadding(true);
 
         LinearLayout feed = new LinearLayout(this);
         feed.setOrientation(LinearLayout.VERTICAL);
         feed.setClipChildren(false);
         feed.setClipToPadding(false);
-        feed.setPadding(0, 0, 0, Math.round(24 * density));
+        feed.setPadding(0, Math.round(4 * density), 0, Math.round(24 * density));
         feed.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -3220,7 +3263,7 @@ public class MainActivity extends Activity implements
         List<AppItem> displayApps = filterAllApps(drawerApps);
         applyAllAppsSorting(displayApps);
         if (allAppsSortChip != null) {
-            allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+            allAppsSortChip.setText(uiPrefs.getAllAppsSortName());
         }
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -3445,22 +3488,9 @@ public class MainActivity extends Activity implements
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = Math.round(2 * density);
-        rlp.bottomMargin = Math.round(5 * density);
+        rlp.bottomMargin = Math.round(6 * density);
         rlp.leftMargin = Math.round(6 * density);
         row.setLayoutParams(rlp);
-
-        View accentBar = new View(this);
-        accentBar.setFocusable(false);
-        accentBar.setClickable(false);
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
-                Math.max(2, Math.round(2.5f * density)), Math.round(13f * density));
-        abp.rightMargin = Math.round(8.5f * density);
-        accentBar.setLayoutParams(abp);
-        GradientDrawable abBg = new GradientDrawable();
-        abBg.setColor((uiPrefs.getAccentColor() & 0x00FFFFFF) | 0xCC000000);
-        abBg.setCornerRadius(1.25f * density);
-        accentBar.setBackground(abBg);
-        row.addView(accentBar);
 
         TextView tv = new TextView(this);
         tv.setLayoutParams(new LinearLayout.LayoutParams(
@@ -3469,8 +3499,8 @@ public class MainActivity extends Activity implements
         if (countText != null) {
             String suffix = "  ·  " + countText;
             SpannableString span = new SpannableString(title + suffix);
-            span.setSpan(new ForegroundColorSpan(0xFFF4F7FB), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            span.setSpan(new ForegroundColorSpan(0xB8DCE6F2), title.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new ForegroundColorSpan(DesignTokens.INK_PRIMARY), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span.setSpan(new ForegroundColorSpan(DesignTokens.INK_SECONDARY), title.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             tv.setText(span);
         } else {
             tv.setText(title);
@@ -4228,7 +4258,7 @@ public class MainActivity extends Activity implements
         applyMoveHudText();
         if (allAppsSearchInput != null) allAppsSearchInput.setHint(L10n.t(uiPrefs, "search_hint"));
         if (hiddenModeBadgeTv != null) hiddenModeBadgeTv.setText(L10n.t(uiPrefs, "hidden_on"));
-        if (allAppsSortChip != null) allAppsSortChip.setText("↕ " + uiPrefs.getAllAppsSortName());
+        if (allAppsSortChip != null) allAppsSortChip.setText(uiPrefs.getAllAppsSortName());
         updateCompactDateText();
         rebuildFilterChips(getResources().getDisplayMetrics().density, false);
         reloadWidgets();
@@ -5123,10 +5153,14 @@ public class MainActivity extends Activity implements
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setClipChildren(false);
-        scroll.setClipToPadding(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(Math.round(16 * density));
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
         LinearLayout gridBox = new LinearLayout(this);
         gridBox.setOrientation(LinearLayout.VERTICAL);
+        gridBox.setPadding(Math.round(4 * density), Math.round(6 * density),
+                Math.round(4 * density), Math.round(8 * density));
         gridBox.setClipChildren(false);
         gridBox.setClipToPadding(false);
 
@@ -5134,13 +5168,13 @@ public class MainActivity extends Activity implements
         if (items.isEmpty()) {
             TextView emptyTv = new TextView(this);
             emptyTv.setText(L10n.t(uiPrefs, "folder_empty"));
-            emptyTv.setTextColor(0xFF94A3B8);
-            emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(14f));
+            emptyTv.setTextColor(DesignTokens.INK_SECONDARY);
+            emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.sp(UiFonts.SP_BODY));
             emptyTv.setPadding(0, Math.round(18 * density), 0, Math.round(18 * density));
             gridBox.addView(emptyTv);
         } else {
-            int cols = 3;
-            int tileW = Math.round(184 * density);
+            int cols = (items.size() == 4) ? 4 : Math.min(3, Math.max(1, items.size()));
+            int tileW = Math.round((cols == 4 ? 164 : 184) * density);
             int tileH = Math.round(tileW * 0.5625f);
             LinearLayout row = null;
             for (int i = 0; i < items.size(); i++) {
@@ -5615,11 +5649,11 @@ public class MainActivity extends Activity implements
         box.addView(urlTv);
 
         TextView pinTv = new TextView(this);
-        pinTv.setText(L10n.t(uiPrefs, "web_studio_pin") + ":  " + pin);
-        pinTv.setTextColor(0xFF94A3B8);
-        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        pinTv.setText(L10n.t(uiPrefs, "web_studio_pin"));
+        pinTv.setTextColor(DesignTokens.INK_SECONDARY);
+        pinTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, UiFonts.SP_LABEL);
         pinTv.setTypeface(UiFonts.MEDIUM);
-        pinTv.setLetterSpacing(0.02f);
+        pinTv.setLetterSpacing(0.03f);
         pinTv.setGravity(Gravity.CENTER_HORIZONTAL);
         pinTv.setFocusable(false);
         pinTv.setClickable(false);
@@ -5635,6 +5669,7 @@ public class MainActivity extends Activity implements
         pinKeycapsRow.setGravity(Gravity.CENTER);
         pinKeycapsRow.setFocusable(false);
         pinKeycapsRow.setClickable(false);
+        pinKeycapsRow.setContentDescription(L10n.t(uiPrefs, "web_studio_pin") + ": " + pin);
         LinearLayout.LayoutParams pkrp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pkrp.bottomMargin = Math.round(22 * density);

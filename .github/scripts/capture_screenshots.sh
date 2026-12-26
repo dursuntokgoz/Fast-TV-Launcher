@@ -364,7 +364,7 @@ sleep 0.4
 adb shell input keyevent 4
 sleep 1.2
 dump_ui /tmp/ui_stress_home.xml
-assert_ui_contains /tmp/ui_stress_home.xml "OTT &amp; TV Kanalları"
+assert_ui_contains /tmp/ui_stress_home.xml "Canlı TV &amp; Yayınlar"
 assert_ui_contains /tmp/ui_stress_home.xml "Favoriler"
 assert_ui_contains /tmp/ui_stress_home.xml "YouTube"
 python3 - /tmp/ui_stress_home.xml <<'PYEOF'
@@ -383,14 +383,14 @@ for el in tree.getroot().iter('node'):
             max_bottom = y2
         if y2 > 1080:
             overflow_nodes.append((t, b))
-        for key in ("OTT & TV Kanalları", "Favoriler", "YouTube"):
+        for key in ("Canlı TV & Yayınlar", "Favoriler", "YouTube"):
             if key in t and (y2 - y1) > 0 and y2 <= 1080:
                 found_labels[key] = b
 print(f"STRESS BOUNDS CHECK: max_bottom={max_bottom}px, overflow_count={len(overflow_nodes)}, labels={found_labels}")
 if overflow_nodes:
     print("VERTICAL OVERFLOW DETECTED:", overflow_nodes[:8])
     sys.exit(1)
-for key in ("OTT & TV Kanalları", "Favoriler", "YouTube"):
+for key in ("Canlı TV & Yayınlar", "Favoriler", "YouTube"):
     if key not in found_labels:
         print(f"MISSING OR CLIPPED ELEMENT ON STRESS HOME: {key}")
         sys.exit(1)
@@ -910,7 +910,20 @@ adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_all_apps tr
 sleep 1.5
 dump_ui /tmp/ui_stage14_before_uninstall_all.xml
 assert_ui_contains /tmp/ui_stage14_before_uninstall_all.xml "Uygulamalar  ·  24"
-assert_ui_contains /tmp/ui_stage14_before_uninstall_all.xml "TV Ayarlar"
+TV_SETTINGS_VISIBLE=0
+for step in 0 1 2 3; do
+    if grep -Fq "TV Ayarlar" /tmp/ui_stage14_before_uninstall_all.xml; then
+        TV_SETTINGS_VISIBLE=1
+        break
+    fi
+    adb shell input keyevent 20
+    sleep 0.5
+    dump_ui /tmp/ui_stage14_before_uninstall_all.xml
+done
+if [ "$TV_SETTINGS_VISIBLE" -ne 1 ]; then
+    echo "ASSERTION FAILED: Expected UI text 'TV Ayarlar' not found in /tmp/ui_stage14_before_uninstall_all.xml"
+    exit 1
+fi
 
 echo "Uninstalling com.demo.tvsettings while Launcher is live (expect instant auto-disappearance)..."
 adb uninstall com.demo.tvsettings
@@ -960,7 +973,7 @@ assert_ui_contains /tmp/ui_stage14_after_paused_uninstall.xml "Uygulamalar  ·  
 echo "Stage 15: v7.0 Global Multi-Language (English), °F & 12h Clock Live Switch..."
 adb shell am start -n com.dursun.atvlauncher/.MainActivity --ez open_system true
 sleep 1.2
-# Row 9 = Dil / Language (from Row 1: down 8)
+# Row 9 = Dil (from Row 1: down 8)
 for _ in 1 2 3 4 5 6 7 8; do
     adb shell input keyevent 20
     sleep 0.18
@@ -996,7 +1009,7 @@ sleep 1.2
 adb exec-out screencap -p > screenshots/stage15_global_en.png
 dump_ui /tmp/ui_stage15_home_en.xml
 assert_ui_contains /tmp/ui_stage15_home_en.xml "Favorites"
-assert_ui_contains /tmp/ui_stage15_home_en.xml "OTT &amp; TV Channels"
+assert_ui_contains /tmp/ui_stage15_home_en.xml "Live TV &amp; Streams"
 assert_ui_contains /tmp/ui_stage15_home_en.xml "°F"
 
 # Verify Settings drawer AND subpage are localized in English
@@ -1222,7 +1235,7 @@ tree = ET.parse(sys.argv[1])
 pin = None
 for el in tree.getroot().iter('node'):
     txt = el.attrib.get('text', '')
-    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt + ' ' + el.attrib.get('content-desc', ''))
     if m:
         pin = m.group(1)
         break
@@ -1439,7 +1452,7 @@ tree = ET.parse(sys.argv[1])
 pin = None
 for el in tree.getroot().iter('node'):
     txt = el.attrib.get('text', '')
-    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt + ' ' + el.attrib.get('content-desc', ''))
     if m:
         pin = m.group(1)
         break
@@ -1678,7 +1691,7 @@ assert_ui_contains /tmp/ui_stage26_app_en.xml "Clean Grid"
 assert_ui_contains /tmp/ui_stage26_app_en.xml "Sharp"
 assert_ui_contains /tmp/ui_stage26_app_en.xml "Widescreen"
 assert_ui_contains /tmp/ui_stage26_app_en.xml "Vibrant Tile"
-assert_ui_not_contains /tmp/ui_stage26_app_en.xml "Şeffaf Grid"
+assert_ui_not_contains /tmp/ui_stage26_app_en.xml "Temiz Düzen"
 assert_ui_not_contains /tmp/ui_stage26_app_en.xml "Dikdörtgen"
 adb shell input keyevent 4
 sleep 0.3
@@ -1730,7 +1743,7 @@ assert_ui_contains /tmp/ui_stage26_app_de.xml "Klares Raster"
 assert_ui_contains /tmp/ui_stage26_app_de.xml "Kantig"
 assert_ui_contains /tmp/ui_stage26_app_de.xml "Breitbild"
 assert_ui_contains /tmp/ui_stage26_app_de.xml "Farbkachel"
-assert_ui_not_contains /tmp/ui_stage26_app_de.xml "Şeffaf Grid"
+assert_ui_not_contains /tmp/ui_stage26_app_de.xml "Temiz Düzen"
 adb shell input keyevent 4
 sleep 0.3
 adb shell input keyevent 4
@@ -1897,7 +1910,7 @@ pin = None
 single_digits = []
 for el in tree.getroot().iter('node'):
     txt = el.attrib.get('text', '')
-    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt)
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', txt + ' ' + el.attrib.get('content-desc', ''))
     if m:
         pin = m.group(1)
     if re.fullmatch(r'\d', txt) and el.attrib.get('focusable') == 'false':
@@ -1996,7 +2009,7 @@ import json, re, sys, urllib.request, urllib.error, xml.etree.ElementTree as ET
 tree = ET.parse(sys.argv[1])
 pin = None
 for el in tree.getroot().iter('node'):
-    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', ''))
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', '') + ' ' + el.attrib.get('content-desc', ''))
     if m:
         pin = m.group(1)
         break
@@ -2132,7 +2145,7 @@ import json, re, sys, urllib.request, xml.etree.ElementTree as ET
 tree = ET.parse(sys.argv[1])
 pin = None
 for el in tree.getroot().iter('node'):
-    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', ''))
+    m = re.search(r'Oturum PIN Kodu:\s+(\d{4})', el.attrib.get('text', '') + ' ' + el.attrib.get('content-desc', ''))
     if m:
         pin = m.group(1)
         break

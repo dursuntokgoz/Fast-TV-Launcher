@@ -116,7 +116,7 @@ public class SettingsDrawer {
         scrimBackdrop = new View(activity);
         scrimBackdrop.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        scrimBackdrop.setBackgroundColor(0x5204060A);
+        scrimBackdrop.setBackgroundColor(DesignTokens.SCRIM_DRAWER);
         scrimBackdrop.setVisibility(View.GONE);
         scrimBackdrop.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -133,10 +133,10 @@ public class SettingsDrawer {
         drawerRoot.setLayoutParams(rp);
         drawerRoot.setVisibility(View.GONE);
         drawerRoot.setTranslationX(drawerOffscreenPx);
-        drawerRoot.setElevation(Math.round(28 * density));
+        drawerRoot.setElevation(Math.round(24 * density));
 
         drawerGlassBg = new WallpaperBlurEngine.FrostedGlassDrawable(
-                drawerRoot, 0xC40D1420, 0xD8080D15, Math.round(20 * density), density, true);
+                drawerRoot, 0xE610141E, 0xF20A0D14, Math.round(DesignTokens.RADIUS_SHEET * density), density, true);
         drawerRoot.setBackground(drawerGlassBg);
 
         LinearLayout inner = new LinearLayout(activity);
@@ -145,16 +145,16 @@ public class SettingsDrawer {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         inner.setPadding(
                 Math.round(20 * density), Math.round(20 * density),
-                Math.round(20 * density), Math.round(16 * density));
+                Math.round(20 * density), Math.round(14 * density));
 
         headerTitle = new TextView(activity);
-        headerTitle.setTextColor(0xFFF8FAFC);
-        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(20f, 1.15f));
+        headerTitle.setTextColor(DesignTokens.INK_PRIMARY);
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(UiFonts.SP_SHEET_TITLE, 1.15f));
         headerTitle.setTypeface(UiFonts.MEDIUM);
         inner.addView(headerTitle);
 
         headerSub = new TextView(activity);
-        headerSub.setTextColor(0xFF9BAAC0);
+        headerSub.setTextColor(DesignTokens.INK_SECONDARY);
         headerSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.15f));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -168,16 +168,19 @@ public class SettingsDrawer {
         sepP.topMargin = Math.round(12 * density);
         sepP.bottomMargin = Math.round(10 * density);
         topSep.setLayoutParams(sepP);
-        topSep.setBackgroundColor(0x20FFFFFF);
+        topSep.setBackgroundColor(DesignTokens.HAIRLINE);
         inner.addView(topSep);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(Math.round(20 * density));
         scroll.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         listContainer = new LinearLayout(activity);
         listContainer.setOrientation(LinearLayout.VERTICAL);
+        listContainer.setPadding(0, 0, 0, Math.round(12 * density));
         scroll.addView(listContainer);
         inner.addView(scroll);
 
@@ -854,7 +857,7 @@ public class SettingsDrawer {
                 }
             }));
             rows.add(new RowSpec(0, L10n.t(uiPrefs, "hidden_apps"),
-                    hiddenCount > 0 ? (hiddenCount + L10n.t(uiPrefs, "hidden_count_suffix")) : L10n.t(uiPrefs, "off"),
+                    hiddenCount > 0 ? (hiddenCount + L10n.t(uiPrefs, "hidden_count_suffix")) : L10n.t(uiPrefs, "no_hidden_apps_short"),
                     AccessoryType.CHEVRON, false, 0, 0, new Runnable() {
                 @Override
                 public void run() {
@@ -1321,12 +1324,13 @@ public class SettingsDrawer {
         row.setDefaultFocusHighlightEnabled(false);
 
         final GradientDrawable normalBg = new GradientDrawable();
-        normalBg.setColor(0x0EFFFFFF);
+        normalBg.setColor(0x0DFFFFFF);
         normalBg.setCornerRadius(Math.round(10 * density));
 
         final GradientDrawable focusBg = new GradientDrawable();
-        focusBg.setColor(0xFFF4F7FB);
+        focusBg.setColor(DesignTokens.SURFACE_ELEVATED);
         focusBg.setCornerRadius(Math.round(10 * density));
+        focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
 
         row.setBackground(normalBg);
 
@@ -1338,7 +1342,7 @@ public class SettingsDrawer {
             bp.rightMargin = Math.round(8 * density);
             backIcon.setLayoutParams(bp);
             backIcon.setImageResource(spec.iconRes);
-            backIcon.setColorFilter(0xFFA6B2C4);
+            backIcon.setColorFilter(DesignTokens.INK_SECONDARY);
             row.addView(backIcon);
         } else {
             backIcon = null;
@@ -1346,7 +1350,7 @@ public class SettingsDrawer {
 
         final TextView titleTv = new TextView(activity);
         titleTv.setText(spec.title);
-        titleTv.setTextColor(spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFEAF0FA);
+        titleTv.setTextColor(spec.accessory == AccessoryType.BACK ? DesignTokens.INK_SECONDARY : DesignTokens.INK_PRIMARY);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.2f, 1.14f));
         titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setMaxLines(1);
@@ -1365,7 +1369,7 @@ public class SettingsDrawer {
             track.setLayoutParams(tp);
 
             final GradientDrawable onTrackBg = new GradientDrawable();
-            onTrackBg.setColor(0xFF34D399);
+            onTrackBg.setColor(DesignTokens.STATUS_LIVE);
             onTrackBg.setCornerRadius(th / 2f);
 
             final GradientDrawable offTrackNormal = new GradientDrawable();
@@ -1373,7 +1377,7 @@ public class SettingsDrawer {
             offTrackNormal.setCornerRadius(th / 2f);
 
             final GradientDrawable offTrackFocus = new GradientDrawable();
-            offTrackFocus.setColor(0x380B0E14);
+            offTrackFocus.setColor(0x52FFFFFF);
             offTrackFocus.setCornerRadius(th / 2f);
 
             track.setBackground(spec.boolVal ? onTrackBg : offTrackNormal);
@@ -1420,103 +1424,50 @@ public class SettingsDrawer {
                         active ? Color.WHITE : 0x55000000);
                 dot.setBackground(dg);
                 swatches.addView(dot);
-                final int swatchColor = colors[i];
-                reactiveParts.add(new FocusReactive() {
-                    @Override
-                    public void apply(boolean hasFocus) {
-                        if (active) {
-                            dg.setStroke(Math.round(2f * density), hasFocus ? 0xFF0B0E14 : Color.WHITE);
-                        } else if (swatchColor == Color.WHITE && hasFocus) {
-                            dg.setStroke(Math.round(1.5f * density), 0xFF0B0E14);
-                        }
-                    }
-                });
             }
             row.addView(swatches);
         } else if (spec.accessory == AccessoryType.SEGMENTS || spec.accessory == AccessoryType.PILL) {
-            LinearLayout rightRow = new LinearLayout(activity);
-            rightRow.setOrientation(LinearLayout.HORIZONTAL);
-            rightRow.setGravity(Gravity.CENTER_VERTICAL);
+            final TextView pill = new TextView(activity);
             LinearLayout.LayoutParams rcp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rcp.leftMargin = Math.round(6 * density);
-            rightRow.setLayoutParams(rcp);
-
-            if (spec.accessory == AccessoryType.SEGMENTS && spec.stepCount > 1) {
-                LinearLayout dots = new LinearLayout(activity);
-                dots.setOrientation(LinearLayout.HORIZONTAL);
-                dots.setGravity(Gravity.CENTER_VERTICAL);
-                LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                dp.rightMargin = Math.round(7 * density);
-                dots.setLayoutParams(dp);
-                for (int s = 0; s < spec.stepCount; s++) {
-                    final boolean active = (s == spec.activeStep);
-                    View seg = new View(activity);
-                    LinearLayout.LayoutParams sp2 = new LinearLayout.LayoutParams(
-                            Math.round((active ? 11 : 5) * density),
-                            Math.max(2, Math.round(3 * density)));
-                    sp2.leftMargin = Math.round(2.5f * density);
-                    seg.setLayoutParams(sp2);
-                    final GradientDrawable sg = new GradientDrawable();
-                    sg.setCornerRadius(Math.round(2 * density));
-                    sg.setColor(active ? 0xFFF8FAFC : 0x3CFFFFFF);
-                    seg.setBackground(sg);
-                    dots.addView(seg);
-                    reactiveParts.add(new FocusReactive() {
-                        @Override
-                        public void apply(boolean hasFocus) {
-                            if (active) {
-                                sg.setColor(hasFocus ? 0xFF0B0E14 : 0xFFF8FAFC);
-                            } else {
-                                sg.setColor(hasFocus ? 0x440B0E14 : 0x3CFFFFFF);
-                            }
-                        }
-                    });
-                }
-                rightRow.addView(dots);
-            }
-
-            final TextView pill = new TextView(activity);
-            pill.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            rcp.leftMargin = Math.round(8 * density);
+            pill.setLayoutParams(rcp);
             pill.setText(spec.subtitleOrValue);
-            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.2f, 1.14f));
-            pill.setTextColor(0xFFEAF0FA);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.4f, 1.14f));
+            pill.setTextColor(DesignTokens.INK_PRIMARY);
             pill.setTypeface(UiFonts.MEDIUM);
-            pill.setPadding(Math.round(9 * density), Math.round(3 * density),
-                    Math.round(9 * density), Math.round(3 * density));
+            pill.setPadding(Math.round(10 * density), Math.round(3.5f * density),
+                    Math.round(10 * density), Math.round(3.5f * density));
             pill.setMaxLines(1);
             pill.setEllipsize(TextUtils.TruncateAt.END);
             final GradientDrawable pillNormal = new GradientDrawable();
-            pillNormal.setColor(0x20FFFFFF);
+            pillNormal.setColor(0x1CFFFFFF);
             pillNormal.setCornerRadius(Math.round(8 * density));
             final GradientDrawable pillFocus = new GradientDrawable();
-            pillFocus.setColor(0x160B0E14);
+            pillFocus.setColor(0x30FFFFFF);
             pillFocus.setCornerRadius(Math.round(8 * density));
             pill.setBackground(pillNormal);
-            rightRow.addView(pill);
+            row.addView(pill);
 
-            row.addView(rightRow);
             reactiveParts.add(new FocusReactive() {
                 @Override
                 public void apply(boolean hasFocus) {
                     pill.setBackground(hasFocus ? pillFocus : pillNormal);
-                    pill.setTextColor(hasFocus ? 0xFF0B0E14 : 0xFFEAF0FA);
+                    pill.setTextColor(hasFocus ? Color.WHITE : DesignTokens.INK_PRIMARY);
                 }
             });
         } else if (spec.accessory == AccessoryType.CHEVRON) {
             if (spec.subtitleOrValue != null) {
                 final TextView sub = new TextView(activity);
                 sub.setText(spec.subtitleOrValue);
-                sub.setTextColor(0xFF9BAAC0);
+                sub.setTextColor(DesignTokens.INK_SECONDARY);
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.2f, 1.14f));
                 sub.setPadding(Math.round(8 * density), 0, Math.round(4 * density), 0);
                 row.addView(sub);
                 reactiveParts.add(new FocusReactive() {
                     @Override
                     public void apply(boolean hasFocus) {
-                        sub.setTextColor(hasFocus ? 0xFF475569 : 0xFF9BAAC0);
+                        sub.setTextColor(hasFocus ? DesignTokens.INK_PRIMARY : DesignTokens.INK_SECONDARY);
                     }
                 });
             }
@@ -1524,12 +1475,12 @@ public class SettingsDrawer {
             int cs = Math.round(16 * density);
             chev.setLayoutParams(new LinearLayout.LayoutParams(cs, cs));
             chev.setImageResource(R.drawable.ic_chevron_right);
-            chev.setColorFilter(0xFF8E9BB0);
+            chev.setColorFilter(DesignTokens.INK_SECONDARY);
             row.addView(chev);
             reactiveParts.add(new FocusReactive() {
                 @Override
                 public void apply(boolean hasFocus) {
-                    chev.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFF8E9BB0);
+                    chev.setColorFilter(hasFocus ? Color.WHITE : DesignTokens.INK_SECONDARY);
                 }
             });
         }
@@ -1540,12 +1491,15 @@ public class SettingsDrawer {
                 if (hasFocus && v.getTag() instanceof Integer) {
                     lastFocusIndex = (Integer) v.getTag();
                 }
+                if (hasFocus) {
+                    focusBg.setStroke(Math.max(1, Math.round(1.5f * density)), uiPrefs.getAccentColor());
+                }
                 row.setBackground(hasFocus ? focusBg : normalBg);
                 titleTv.setTextColor(hasFocus
-                        ? 0xFF0B0E14
-                        : (spec.accessory == AccessoryType.BACK ? 0xFFA6B2C4 : 0xFFEAF0FA));
+                        ? Color.WHITE
+                        : (spec.accessory == AccessoryType.BACK ? DesignTokens.INK_SECONDARY : DesignTokens.INK_PRIMARY));
                 if (backIcon != null) {
-                    backIcon.setColorFilter(hasFocus ? 0xFF0B0E14 : 0xFFA6B2C4);
+                    backIcon.setColorFilter(hasFocus ? Color.WHITE : DesignTokens.INK_SECONDARY);
                 }
                 for (FocusReactive part : reactiveParts) {
                     part.apply(hasFocus);

@@ -121,6 +121,8 @@ public class UiPreferences {
     private static final String KEY_WEATHER_CODE = "ui_weather_code";
     private static final String KEY_WEATHER_HUMIDITY = "ui_weather_humidity";
     private static final String KEY_WEATHER_FORECAST_CSV = "ui_weather_forecast_5d";
+    private static final String KEY_WEATHER_IS_DAY = "ui_weather_is_day";
+    private static final String KEY_WEATHER_FORECAST_DATE = "ui_weather_forecast_date";
     private static final String KEY_WEATHER_TS = "ui_weather_ts";
 
     private static final int[] ACCENT_COLORS = {
@@ -574,17 +576,33 @@ public class UiPreferences {
     }
 
     public void cacheWeatherFull(float temp, float min, float max, int code, int humidity, String forecastCsv) {
+        cacheWeatherFull(temp, min, max, code, humidity, forecastCsv, true, "");
+    }
+
+    public void cacheWeatherFull(
+            float temp,
+            float min,
+            float max,
+            int code,
+            int humidity,
+            String forecastCsv,
+            boolean isDay,
+            String forecastDateIso) {
         SharedPreferences.Editor ed = prefs.edit()
                 .putFloat(KEY_WEATHER_TEMP, temp)
                 .putFloat(KEY_WEATHER_MIN, min)
                 .putFloat(KEY_WEATHER_MAX, max)
                 .putInt(KEY_WEATHER_CODE, code)
+                .putBoolean(KEY_WEATHER_IS_DAY, isDay)
                 .putLong(KEY_WEATHER_TS, System.currentTimeMillis());
         if (humidity >= 0) {
             ed.putInt(KEY_WEATHER_HUMIDITY, humidity);
         }
         if (forecastCsv != null) {
             ed.putString(KEY_WEATHER_FORECAST_CSV, forecastCsv);
+        }
+        if (forecastDateIso != null) {
+            ed.putString(KEY_WEATHER_FORECAST_DATE, forecastDateIso);
         }
         ed.apply();
     }
@@ -605,6 +623,8 @@ public class UiPreferences {
     public int getCachedWeatherCode() { return prefs.getInt(KEY_WEATHER_CODE, 0); }
     public int getCachedHumidity() { return prefs.getInt(KEY_WEATHER_HUMIDITY, -1); }
     public String getCachedForecastCsv() { return prefs.getString(KEY_WEATHER_FORECAST_CSV, ""); }
+    public boolean isCachedWeatherDay() { return prefs.getBoolean(KEY_WEATHER_IS_DAY, true); }
+    public String getCachedForecastDate() { return prefs.getString(KEY_WEATHER_FORECAST_DATE, ""); }
     public long getWeatherTimestamp() { return prefs.getLong(KEY_WEATHER_TS, 0L); }
 
     // v7.0 Global i18n, Units, Clock Format, Turbo Performance, Boot Auto-Launch & Sort

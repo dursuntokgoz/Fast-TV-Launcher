@@ -82,78 +82,69 @@ public final class GoogleTvHeroBuilder {
 
         final boolean hasLiveFeatured = (featuredChannel != null && totalIptvCount > 0);
 
-        // Eyebrow pill (LIVE badge or Greeting + Date)
-        LinearLayout eyebrowPill = new LinearLayout(ctx);
-        eyebrowPill.setOrientation(LinearLayout.HORIZONTAL);
-        eyebrowPill.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        eyebrowPill.setLayoutParams(ep);
-        eyebrowPill.setPadding(Math.round(11 * density), Math.round(4.5f * density),
-                Math.round(12 * density), Math.round(4.5f * density));
-        GradientDrawable eyebrowBg = new GradientDrawable();
-        eyebrowBg.setColor(hasLiveFeatured ? 0x3310B981 : 0x22FFFFFF);
-        eyebrowBg.setCornerRadius(Math.round(999 * density));
-        eyebrowBg.setStroke(Math.max(1, Math.round(0.9f * density)),
-                hasLiveFeatured ? 0x5534D399 : 0x28FFFFFF);
-        eyebrowPill.setBackground(eyebrowBg);
+        // Clean status line above headline (no boxed eyebrow pill, no middle-dot spam)
+        LinearLayout statusRow = new LinearLayout(ctx);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (hasLiveFeatured) {
             View liveDot = new View(ctx);
-            int dSz = Math.round(6.5f * density);
+            int dSz = Math.round(7 * density);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(dSz, dSz);
-            dp.rightMargin = Math.round(7 * density);
+            dp.rightMargin = Math.round(8 * density);
             liveDot.setLayoutParams(dp);
             GradientDrawable dotBg = new GradientDrawable();
             dotBg.setShape(GradientDrawable.OVAL);
-            dotBg.setColor(0xFF34D399);
+            dotBg.setColor(DesignTokens.STATUS_LIVE);
             liveDot.setBackground(dotBg);
-            eyebrowPill.addView(liveDot);
+            statusRow.addView(liveDot);
         }
 
-        TextView eyebrowTv = new TextView(ctx);
+        TextView statusTv = new TextView(ctx);
         if (hasLiveFeatured) {
             String grpPart = (featuredChannel.group != null && !featuredChannel.group.isEmpty())
-                    ? (" · " + featuredChannel.group) : "";
-            eyebrowTv.setText(L10n.t(uiPrefs, "gtv_live_now")
-                    + " · CH " + featuredChannel.number + grpPart);
-            eyebrowTv.setTextColor(0xFF6EE7B7);
+                    ? ("   " + featuredChannel.group) : "";
+            statusTv.setText(L10n.t(uiPrefs, "gtv_live_now")
+                    + "   CH " + featuredChannel.number + grpPart);
+            statusTv.setTextColor(0xFF6EE7B7);
         } else {
             int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             String greeting = L10n.t(uiPrefs, getGreetingKeyForHour(hour));
             String dateLine = WeatherWidgetHelper.formatTopBarDateLine(uiPrefs);
-            eyebrowTv.setText(greeting + "  ·  " + dateLine);
-            eyebrowTv.setTextColor(0xFFE2E8F0);
+            statusTv.setText(greeting + "   " + dateLine);
+            statusTv.setTextColor(DesignTokens.INK_SECONDARY);
         }
-        eyebrowTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.5f, 1.12f));
-        eyebrowTv.setTypeface(UiFonts.MEDIUM);
-        eyebrowTv.setLetterSpacing(0.04f);
-        eyebrowTv.setSingleLine(true);
-        eyebrowPill.addView(eyebrowTv);
-        leftCol.addView(eyebrowPill);
+        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(UiFonts.SP_LABEL, 1.12f));
+        statusTv.setTypeface(UiFonts.MEDIUM);
+        statusTv.setLetterSpacing(0.03f);
+        statusTv.setSingleLine(true);
+        statusRow.addView(statusTv);
+        leftCol.addView(statusRow);
 
         // Display Headline
         TextView titleTv = new TextView(ctx);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = Math.round(10 * density);
+        tp.topMargin = Math.round(8 * density);
         titleTv.setLayoutParams(tp);
         if (hasLiveFeatured) {
             titleTv.setText(featuredChannel.name);
         } else if (uiPrefs.isWeatherEnabled() && uiPrefs.hasAnyWeatherCache()) {
             String city = uiPrefs.getWeatherCity();
             String cond = WeatherWidgetHelper.resolveWeatherLabel(uiPrefs, uiPrefs.getCachedWeatherCode());
-            titleTv.setText(!city.isEmpty() ? (city + " · " + cond) : "Fast TV");
+            titleTv.setText(!city.isEmpty() ? (city + " — " + cond) : "Fast TV");
         } else {
             titleTv.setText("Fast TV");
         }
-        titleTv.setTextColor(0xFFF8FAFC);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(30f, 1.14f));
+        titleTv.setTextColor(DesignTokens.INK_PRIMARY);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(UiFonts.SP_HERO_TITLE, 1.14f));
         titleTv.setTypeface(UiFonts.MEDIUM);
         titleTv.setLetterSpacing(-0.015f);
         titleTv.setMaxLines(1);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        titleTv.setShadowLayer(12f, 0f, 3f, 0xA8000000);
+        titleTv.setShadowLayer(10f, 0f, 2f, 0x98000000);
         leftCol.addView(titleTv);
 
         // Subtitle
@@ -164,12 +155,12 @@ public final class GoogleTvHeroBuilder {
         subTv.setLayoutParams(sp);
         if (hasLiveFeatured) {
             subTv.setText(totalIptvCount + L10n.t(uiPrefs, "iptv_channels_suffix")
-                    + "  ·  Media3 ExoPlayer (" + IptvStreamHelper.formatBadgeLabel(featuredChannel.url) + ")");
+                    + "   " + IptvStreamHelper.formatBadgeLabel(featuredChannel.url));
         } else {
             subTv.setText(L10n.t(uiPrefs, "gtv_hero_sub_empty"));
         }
         subTv.setTextColor(0xCCD1D9E6);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13.5f, 1.12f));
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(UiFonts.SP_SECTION, 1.12f));
         subTv.setTypeface(UiFonts.REGULAR);
         subTv.setMaxLines(2);
         subTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -189,7 +180,7 @@ public final class GoogleTvHeroBuilder {
 
         if (hasLiveFeatured) {
             View watchBtn = createHeroActionPill(
-                    ctx, uiPrefs, "▶  " + L10n.t(uiPrefs, "gtv_watch_now"), true, density,
+                    ctx, uiPrefs, R.drawable.ic_play, L10n.t(uiPrefs, "gtv_watch_now"), true, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -199,7 +190,7 @@ public final class GoogleTvHeroBuilder {
             actionsRow.addView(watchBtn);
 
             View listBtn = createHeroActionPill(
-                    ctx, uiPrefs, L10n.t(uiPrefs, "gtv_channel_guide"), false, density,
+                    ctx, uiPrefs, 0, L10n.t(uiPrefs, "gtv_channel_guide"), false, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -210,7 +201,7 @@ public final class GoogleTvHeroBuilder {
             actionsRow.addView(listBtn);
 
             View appsBtn = createHeroActionPill(
-                    ctx, uiPrefs, L10n.t(uiPrefs, "nav_apps"), false, density,
+                    ctx, uiPrefs, 0, L10n.t(uiPrefs, "nav_apps"), false, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -221,7 +212,7 @@ public final class GoogleTvHeroBuilder {
             actionsRow.addView(appsBtn);
         } else {
             View appsBtn = createHeroActionPill(
-                    ctx, uiPrefs, L10n.t(uiPrefs, "nav_apps"), true, density,
+                    ctx, uiPrefs, 0, L10n.t(uiPrefs, "nav_apps"), true, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -231,7 +222,7 @@ public final class GoogleTvHeroBuilder {
             actionsRow.addView(appsBtn);
 
             View iptvBtn = createHeroActionPill(
-                    ctx, uiPrefs, L10n.t(uiPrefs, "gtv_open_iptv_setup"), false, density,
+                    ctx, uiPrefs, 0, L10n.t(uiPrefs, "gtv_open_iptv_setup"), false, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -242,7 +233,7 @@ public final class GoogleTvHeroBuilder {
             actionsRow.addView(iptvBtn);
 
             View custBtn = createHeroActionPill(
-                    ctx, uiPrefs, L10n.t(uiPrefs, "customize"), false, density,
+                    ctx, uiPrefs, 0, L10n.t(uiPrefs, "customize"), false, density,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -272,56 +263,91 @@ public final class GoogleTvHeroBuilder {
     }
 
     /**
-     * Builds a Material 3 TV Hero action pill (high-contrast solid white when focused).
+     * Builds a Material 3 TV Hero action pill (high-contrast solid white when focused, optional vector icon).
      */
     private static View createHeroActionPill(
-            Context ctx,
+            final Context ctx,
             final UiPreferences uiPrefs,
+            int iconResOrZero,
             String label,
             final boolean emphasized,
             final float density,
             View.OnClickListener onClick) {
+
+        final LinearLayout pill = new LinearLayout(ctx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(Math.round(18 * density), Math.round(9 * density),
+                Math.round(18 * density), Math.round(9 * density));
+        pill.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pill.setFocusable(true);
+        pill.setFocusableInTouchMode(false);
+        pill.setClickable(true);
+        pill.setDefaultFocusHighlightEnabled(false);
+
+        final ImageView iconIv;
+        if (iconResOrZero != 0) {
+            iconIv = new ImageView(ctx);
+            int sz = Math.round(15 * density);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(sz, sz);
+            ip.rightMargin = Math.round(7 * density);
+            iconIv.setLayoutParams(ip);
+            iconIv.setImageResource(iconResOrZero);
+            iconIv.setColorFilter(DesignTokens.INK_PRIMARY);
+            pill.addView(iconIv);
+        } else {
+            iconIv = null;
+        }
 
         final TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13f, 1.12f));
         tv.setTypeface(UiFonts.MEDIUM);
         tv.setSingleLine(true);
-        tv.setPadding(Math.round(18 * density), Math.round(9 * density),
-                Math.round(18 * density), Math.round(9 * density));
-        tv.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        tv.setFocusable(true);
-        tv.setFocusableInTouchMode(false);
-        tv.setClickable(true);
-        tv.setDefaultFocusHighlightEnabled(false);
+        tv.setTextColor(DesignTokens.INK_PRIMARY);
+        pill.addView(tv);
 
         final GradientDrawable normalBg = new GradientDrawable();
         normalBg.setColor(emphasized ? 0x36FFFFFF : 0x20FFFFFF);
         normalBg.setCornerRadius(Math.round(999 * density));
         normalBg.setStroke(Math.max(1, Math.round(1 * density)),
-                emphasized ? 0x55FFFFFF : 0x26FFFFFF);
+                emphasized ? 0x55FFFFFF : DesignTokens.HAIRLINE_STRONG);
 
         final GradientDrawable focusBg = new GradientDrawable();
         focusBg.setColor(0xFFF8FAFC);
         focusBg.setCornerRadius(Math.round(999 * density));
 
-        tv.setBackground(normalBg);
-        tv.setTextColor(0xFFF8FAFC);
-        tv.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+        pill.setBackground(normalBg);
+        pill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 if (hasFocus && uiPrefs.isFocusSoundEnabled()) {
                     v.playSoundEffect(SoundEffectConstants.CLICK);
                 }
-                tv.setBackground(hasFocus ? focusBg : normalBg);
-                tv.setTextColor(hasFocus ? 0xFF0E1014 : 0xFFF8FAFC);
-                float sc = hasFocus ? 1.06f : 1.0f;
-                v.animate().scaleX(sc).scaleY(sc).setDuration(110).start();
+                pill.setBackground(hasFocus ? focusBg : normalBg);
+                tv.setTextColor(hasFocus ? DesignTokens.BG_CANVAS : DesignTokens.INK_PRIMARY);
+                if (iconIv != null) {
+                    iconIv.setColorFilter(hasFocus ? DesignTokens.BG_CANVAS : DesignTokens.INK_PRIMARY);
+                }
+                float sc = hasFocus ? 1.05f : 1.0f;
+                long dur = DesignTokens.scaledDuration(ctx, uiPrefs, DesignTokens.DUR_FOCUS_MS);
+                v.animate().cancel();
+                if (dur == 0L) {
+                    v.setScaleX(sc);
+                    v.setScaleY(sc);
+                } else {
+                    v.animate()
+                            .scaleX(sc)
+                            .scaleY(sc)
+                            .setDuration(dur)
+                            .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                            .start();
+                }
             }
         });
-        tv.setOnClickListener(onClick);
-        return tv;
+        pill.setOnClickListener(onClick);
+        return pill;
     }
 
     /**
