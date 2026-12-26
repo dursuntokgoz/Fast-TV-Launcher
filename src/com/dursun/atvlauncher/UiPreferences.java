@@ -124,6 +124,8 @@ public class UiPreferences {
     private static final String KEY_WEATHER_IS_DAY = "ui_weather_is_day";
     private static final String KEY_WEATHER_FORECAST_DATE = "ui_weather_forecast_date";
     private static final String KEY_WEATHER_TS = "ui_weather_ts";
+    private static final String KEY_LAST_UPDATE_CHECK_MS = "ui_last_update_check_ms";
+    private static final String KEY_DISMISSED_UPDATE_VER = "ui_dismissed_update_ver";
 
     private static final int[] ACCENT_COLORS = {
             0xFFFFFFFF, // Saf Beyaz
@@ -626,6 +628,22 @@ public class UiPreferences {
     public boolean isCachedWeatherDay() { return prefs.getBoolean(KEY_WEATHER_IS_DAY, true); }
     public String getCachedForecastDate() { return prefs.getString(KEY_WEATHER_FORECAST_DATE, ""); }
     public long getWeatherTimestamp() { return prefs.getLong(KEY_WEATHER_TS, 0L); }
+
+    public long getLastUpdateCheckMs() {
+        return prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L);
+    }
+
+    public void setLastUpdateCheckMs(long tsMs) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, Math.max(0L, tsMs)).apply();
+    }
+
+    public String getDismissedUpdateVersion() {
+        return prefs.getString(KEY_DISMISSED_UPDATE_VER, "");
+    }
+
+    public void setDismissedUpdateVersion(String version) {
+        prefs.edit().putString(KEY_DISMISSED_UPDATE_VER, version != null ? version.trim() : "").apply();
+    }
 
     // v7.0 Global i18n, Units, Clock Format, Turbo Performance, Boot Auto-Launch & Sort
     public int getLanguageMode() {

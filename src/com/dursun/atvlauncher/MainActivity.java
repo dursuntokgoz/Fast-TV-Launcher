@@ -205,6 +205,11 @@ public class MainActivity extends Activity implements
     private TextView otaPermBtnRef;
     private TextView otaInstallBtnRef;
     private String otaVerifiedShortHash = "";
+    private LinearLayout updateBannerPill;
+    private TextView updateBannerTextView;
+    private UpdateChecker.CheckResult pendingUpdateResult;
+    private final Handler autoUpdateHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingAutoUpdateCheck;
 
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
@@ -872,8 +877,9 @@ public class MainActivity extends Activity implements
         if (otaWaitingUnknownSources && otaDownloadDialog != null && otaDownloadDialog.isShowing()
                 && OtaUpdateManager.canInstallPackages(this)) {
             otaWaitingUnknownSources = false;
+            boolean launched = OtaUpdateManager.launchPackageInstaller(this);
             if (otaStatusViewRef != null) {
-                otaStatusViewRef.setText(L10n.t(uiPrefs, "ota_permission_granted"));
+                otaStatusViewRef.setText(L10n.t(uiPrefs, launched ? "ota_installing" : "ota_permission_granted"));
             }
             if (otaDetailViewRef != null) {
                 otaDetailViewRef.setText(otaVerifiedShortHash);
@@ -885,6 +891,7 @@ public class MainActivity extends Activity implements
                 otaInstallBtnRef.requestFocus();
             }
         }
+        scheduleSilentUpdateCheck();
 
         IntentFilter timeFilter = new IntentFilter();
         timeFilter.addAction(Intent.ACTION_TIME_TICK);
@@ -964,6 +971,9 @@ public class MainActivity extends Activity implements
     @Override
     protected void onPause() {
         mainHandler.removeCallbacks(idleScreensaverTask);
+        if (pendingAutoUpdateCheck != null) {
+            autoUpdateHandler.removeCallbacks(pendingAutoUpdateCheck);
+        }
         cancelPendingBootAutoLaunch();
         if (liveShaderView != null) {
             liveShaderView.onPause();
@@ -1591,6 +1601,82 @@ public class MainActivity extends Activity implements
         moveModeBanner.addView(moveHudTextView);
 
         centerBannerSlot.addView(moveModeBanner);
+
+        // In-App Update Notification Pill (shown automatically when a newer GitHub release is available)
+        updateBannerPill = new LinearLayout(this);
+        updateBannerPill.setOrientation(LinearLayout.HORIZONTAL);
+        updateBannerPill.setGravity(Gravity.CENTER_VERTICAL);
+        updateBannerPill.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        updateBannerPill.setPadding(
+                Math.round(13 * density), Math.round(6 * density),
+                Math.round(15 * density), Math.round(6 * density));
+        updateBannerPill.setFocusable(true);
+        updateBannerPill.setFocusableInTouchMode(false);
+        updateBannerPill.setClickable(true);
+        updateBannerPill.setDefaultFocusHighlightEnabled(false);
+        final GradientDrawable updNormalBg = new GradientDrawable();
+        updNormalBg.setColor(0xE6151922);
+        updNormalBg.setCornerRadius(Math.round(999 * density));
+        updNormalBg.setStroke(Math.max(1, Math.round(1f * density)), 0x5510B981);
+        final GradientDrawable updFocusBg = new GradientDrawable();
+        updFocusBg.setColor(0xFFF1F5F9);
+        updFocusBg.setCornerRadius(Math.round(999 * density));
+        updateBannerPill.setBackground(updNormalBg);
+        updateBannerPill.setVisibility(View.GONE);
+
+        final View updDot = new View(this);
+        int updDotSz = Math.round(7 * density);
+        LinearLayout.LayoutParams udp = new LinearLayout.LayoutParams(updDotSz, updDotSz);
+        udp.rightMargin = Math.round(8 * density);
+        updDot.setLayoutParams(udp);
+        GradientDrawable updDotBg = new GradientDrawable();
+        updDotBg.setShape(GradientDrawable.OVAL);
+        updDotBg.setColor(DesignTokens.STATUS_LIVE);
+        updDot.setBackground(updDotBg);
+        updateBannerPill.addView(updDot);
+
+        updateBannerTextView = new TextView(this);
+        updateBannerTextView.setTextColor(DesignTokens.INK_PRIMARY);
+        updateBannerTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(11.8f, 1.12f));
+        updateBannerTextView.setTypeface(UiFonts.MEDIUM);
+        updateBannerTextView.setSingleLine(true);
+        updateBannerTextView.setIncludeFontPadding(false);
+        updateBannerPill.addView(updateBannerTextView);
+
+        updateBannerPill.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus && uiPrefs.isFocusSoundEnabled()) {
+                    v.playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                }
+                updateBannerPill.setBackground(hasFocus ? updFocusBg : updNormalBg);
+                updateBannerTextView.setTextColor(hasFocus ? DesignTokens.BG_CANVAS : DesignTokens.INK_PRIMARY);
+                float sc = hasFocus ? 1.05f : 1.0f;
+                long dur = DesignTokens.scaledDuration(MainActivity.this, uiPrefs, DesignTokens.DUR_FOCUS_MS);
+                v.animate().cancel();
+                if (dur == 0L) {
+                    v.setScaleX(sc);
+                    v.setScaleY(sc);
+                } else {
+                    v.animate()
+                            .scaleX(sc)
+                            .scaleY(sc)
+                            .setDuration(dur)
+                            .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                            .start();
+                }
+            }
+        });
+        updateBannerPill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (pendingUpdateResult != null) {
+                    showUpdateNotificationModal(pendingUpdateResult);
+                }
+            }
+        });
+        centerBannerSlot.addView(updateBannerPill);
         topBar.addView(centerBannerSlot);
 
         // Google TV Right Quick Actions (Assistant · HDMI · Settings) next to clock
@@ -3635,6 +3721,7 @@ public class MainActivity extends Activity implements
         if (moveModeBanner != null) {
             moveModeBanner.setVisibility(View.VISIBLE);
         }
+        refreshUpdateBannerVisibility();
         if (zone == MoveZone.OTT) {
             reloadWidgets();
         } else {
@@ -3651,6 +3738,7 @@ public class MainActivity extends Activity implements
         if (moveModeBanner != null) {
             moveModeBanner.setVisibility(View.GONE);
         }
+        refreshUpdateBannerVisibility();
         if (prevZone == MoveZone.OTT) {
             reloadWidgets();
             if (prevPkg != null && widgetAreaContainer != null) {
@@ -4365,13 +4453,201 @@ public class MainActivity extends Activity implements
                 });
     }
 
+    private boolean isNetworkOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                Network active = cm.getActiveNetwork();
+                NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                if (caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void scheduleSilentUpdateCheck() {
+        if (pendingAutoUpdateCheck != null) {
+            autoUpdateHandler.removeCallbacks(pendingAutoUpdateCheck);
+        }
+        long now = System.currentTimeMillis();
+        if (!UpdateChecker.shouldAutoCheck(uiPrefs.getLastUpdateCheckMs(), now)) {
+            refreshUpdateBannerVisibility();
+            return;
+        }
+        pendingAutoUpdateCheck = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                if (!isNetworkOnline()) return;
+                long checkTime = System.currentTimeMillis();
+                if (!UpdateChecker.shouldAutoCheck(uiPrefs.getLastUpdateCheckMs(), checkTime)) return;
+                uiPrefs.setLastUpdateCheckMs(checkTime);
+                UpdateChecker.checkLatestRelease(MainActivity.this, new UpdateChecker.Callback() {
+                    @Override
+                    public void onResult(UpdateChecker.CheckResult result) {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (UpdateChecker.shouldNotifyUpdate(result, uiPrefs.getDismissedUpdateVersion())) {
+                            pendingUpdateResult = result;
+                            refreshUpdateBannerVisibility();
+                            if ((settingsDrawer == null || !settingsDrawer.isOpen())
+                                    && (otaDownloadDialog == null || !otaDownloadDialog.isShowing())
+                                    && moveZone == MoveZone.NONE) {
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        L10n.t(uiPrefs, "update_toast_ready") + result.latestVersion,
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        } else if (result != null && result.status == UpdateChecker.Status.UP_TO_DATE) {
+                            pendingUpdateResult = null;
+                            refreshUpdateBannerVisibility();
+                        }
+                    }
+                });
+            }
+        };
+        autoUpdateHandler.postDelayed(pendingAutoUpdateCheck, 2500L);
+    }
+
+    private void refreshUpdateBannerVisibility() {
+        if (updateBannerPill == null || updateBannerTextView == null) return;
+        boolean shouldShow = (moveZone == MoveZone.NONE)
+                && UpdateChecker.shouldNotifyUpdate(pendingUpdateResult, uiPrefs.getDismissedUpdateVersion());
+        if (shouldShow) {
+            updateBannerTextView.setText(
+                    L10n.t(uiPrefs, "update_banner_prefix")
+                            + " v" + pendingUpdateResult.latestVersion
+                            + "  —  " + L10n.t(uiPrefs, "update_banner_cta"));
+            if (updateBannerPill.getVisibility() != View.VISIBLE) {
+                long dur = DesignTokens.scaledDuration(this, uiPrefs, DesignTokens.DUR_OVERLAY_MS);
+                updateBannerPill.animate().cancel();
+                updateBannerPill.setVisibility(View.VISIBLE);
+                if (dur == 0L) {
+                    updateBannerPill.setAlpha(1f);
+                } else {
+                    updateBannerPill.setAlpha(0f);
+                    updateBannerPill.animate()
+                            .alpha(1f)
+                            .setDuration(dur)
+                            .setInterpolator(DesignTokens.EASE_OUT_STANDARD)
+                            .start();
+                }
+            }
+        } else {
+            updateBannerPill.animate().cancel();
+            updateBannerPill.setVisibility(View.GONE);
+        }
+    }
+
+    private void showUpdateNotificationModal(final UpdateChecker.CheckResult res) {
+        if (res == null || !res.canInAppOta() || isFinishing() || isDestroyed()) return;
+        final float density = getResources().getDisplayMetrics().density;
+        final android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+
+        FrameLayout backdrop = new FrameLayout(this);
+        backdrop.setBackgroundColor(DesignTokens.SCRIM_DRAWER);
+        backdrop.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Math.round(28 * density), Math.round(24 * density),
+                Math.round(28 * density), Math.round(24 * density));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(DesignTokens.SURFACE_CARD);
+        cardBg.setCornerRadius(Math.round(DesignTokens.RADIUS_SHEET * density));
+        cardBg.setStroke(Math.max(1, Math.round(1f * density)), DesignTokens.HAIRLINE_STRONG);
+        card.setBackground(cardBg);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
+                Math.round(480 * density), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        card.setLayoutParams(cp);
+
+        TextView titleTv = new TextView(this);
+        titleTv.setText(L10n.t(uiPrefs, "update_available") + "  (v" + res.latestVersion + ")");
+        titleTv.setTextColor(DesignTokens.INK_PRIMARY);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(UiFonts.SP_SHEET_TITLE, 1.15f));
+        titleTv.setTypeface(UiFonts.MEDIUM);
+        card.addView(titleTv);
+
+        String sizeStr = (res.apkSizeBytes > 0L)
+                ? String.format(Locale.US, " · %.1f MB", res.apkSizeBytes / (1024f * 1024f))
+                : "";
+        TextView verTv = new TextView(this);
+        verTv.setText("v" + res.currentVersion + " → v" + res.latestVersion + sizeStr);
+        verTv.setTextColor(0xFF34D399);
+        verTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13f, 1.14f));
+        verTv.setTypeface(UiFonts.MEDIUM);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vp.topMargin = Math.round(6 * density);
+        verTv.setLayoutParams(vp);
+        card.addView(verTv);
+
+        if (!res.releaseNotes.isEmpty()) {
+            TextView notesTv = new TextView(this);
+            notesTv.setText(res.releaseNotes);
+            notesTv.setTextColor(DesignTokens.INK_SECONDARY);
+            notesTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, uiPrefs.spClamped(13f, 1.14f));
+            notesTv.setLineSpacing(Math.round(3 * density), 1f);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            np.topMargin = Math.round(12 * density);
+            notesTv.setLayoutParams(np);
+            card.addView(notesTv);
+        }
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setGravity(Gravity.END);
+        LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brp.topMargin = Math.round(22 * density);
+        btnRow.setLayoutParams(brp);
+
+        View laterBtn = createDialogPillButton(L10n.t(uiPrefs, "update_later"), density, false, new Runnable() {
+            @Override
+            public void run() {
+                uiPrefs.setDismissedUpdateVersion(res.latestVersion);
+                refreshUpdateBannerVisibility();
+                dialog.dismiss();
+            }
+        });
+        btnRow.addView(laterBtn);
+
+        View updateNowBtn = createDialogPillButton(L10n.t(uiPrefs, "update_now"), density, false, new Runnable() {
+            @Override
+            public void run() {
+                dialog.dismiss();
+                showOtaDownloadDialog(res);
+            }
+        });
+        ((LinearLayout.LayoutParams) updateNowBtn.getLayoutParams()).leftMargin = Math.round(10 * density);
+        btnRow.addView(updateNowBtn);
+
+        card.addView(btnRow);
+        backdrop.addView(card);
+        dialog.setContentView(backdrop);
+        dialog.show();
+        updateNowBtn.requestFocus();
+    }
+
     @Override
     public void onCheckForUpdates() {
         Toast.makeText(this, L10n.t(uiPrefs, "update_checking"), Toast.LENGTH_SHORT).show();
+        uiPrefs.setLastUpdateCheckMs(System.currentTimeMillis());
         UpdateChecker.checkLatestRelease(this, new UpdateChecker.Callback() {
             @Override
             public void onResult(UpdateChecker.CheckResult result) {
                 if (isFinishing() || isDestroyed()) return;
+                if (result != null && result.status == UpdateChecker.Status.UPDATE_AVAILABLE && result.canInAppOta()) {
+                    pendingUpdateResult = result;
+                    uiPrefs.setDismissedUpdateVersion("");
+                    refreshUpdateBannerVisibility();
+                } else if (result != null && result.status == UpdateChecker.Status.UP_TO_DATE) {
+                    pendingUpdateResult = null;
+                    refreshUpdateBannerVisibility();
+                }
                 showUpdateResultDialog(result);
             }
         });

@@ -1155,5 +1155,37 @@ public final class FtlUnitTests {
                 htmlTr.contains("createElementNS(ns,'svg')") && !htmlTr.contains("'★'"));
         check("web html remains XSS-safe (no innerHTML, no ?pin=)",
                 !htmlTr.contains("innerHTML") && !htmlTr.contains("?pin="));
+
+        // 5. v15.2 Automatic release check & in-app update notification logic
+        long baseNow = 1_760_000_000_000L;
+        check("auto-check triggers on first run (last == 0)", UpdateChecker.shouldAutoCheck(0L, baseNow));
+        check("auto-check throttled within 6h",
+                !UpdateChecker.shouldAutoCheck(baseNow - (2L * 60L * 60L * 1000L), baseNow));
+        check("auto-check triggers after 6h",
+                UpdateChecker.shouldAutoCheck(baseNow - UpdateChecker.AUTO_CHECK_INTERVAL_MS, baseNow));
+        check("auto-check triggers if clock jumped backwards",
+                UpdateChecker.shouldAutoCheck(baseNow + 10_000L, baseNow));
+
+        UpdateChecker.CheckResult otaAvail = new UpdateChecker.CheckResult(
+                UpdateChecker.Status.UPDATE_AVAILABLE,
+                "15.1", "15.2", "v15.2", "Auto update",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/tag/v15.2",
+                "Fast-TV-Launcher-v15.2.apk",
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v15.2/Fast-TV-Launcher-v15.2.apk",
+                3_600_000L,
+                "https://github.com/dursuntokgoz/Fast-TV-Launcher/releases/download/v15.2/SHA256SUMS.txt",
+                "2026-12-26T12:00:00Z");
+        check("shouldNotifyUpdate true when not dismissed",
+                UpdateChecker.shouldNotifyUpdate(otaAvail, ""));
+        check("shouldNotifyUpdate false when same version dismissed",
+                !UpdateChecker.shouldNotifyUpdate(otaAvail, "15.2"));
+        check("shouldNotifyUpdate false when same version dismissed with v prefix",
+                !UpdateChecker.shouldNotifyUpdate(otaAvail, "v15.2"));
+        check("shouldNotifyUpdate true when older version was dismissed",
+                UpdateChecker.shouldNotifyUpdate(otaAvail, "15.1"));
+        check("update_now localized TR/EN/DE",
+                "Şimdi Güncelle".equals(L10n.tForLang(L10n.LANG_TR, "update_now"))
+                        && "Update Now".equals(L10n.tForLang(L10n.LANG_EN, "update_now"))
+                        && "Jetzt aktualisieren".equals(L10n.tForLang(L10n.LANG_DE, "update_now")));
     }
 }

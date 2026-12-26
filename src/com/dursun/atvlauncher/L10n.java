@@ -239,6 +239,11 @@ public final class L10n {
         put("check_updates", "Güncellemeleri Denetle", "Check for Updates", "Nach Updates suchen");
         put("update_checking", "Güncellemeler denetleniyor...", "Checking for updates...", "Suche nach Updates...");
         put("update_available", "Yeni sürüm mevcut", "New version available", "Neue Version verfügbar");
+        put("update_banner_prefix", "Yeni Sürüm", "Update", "Update");
+        put("update_banner_cta", "Güncelle", "Update", "Aktualisieren");
+        put("update_now", "Şimdi Güncelle", "Update Now", "Jetzt aktualisieren");
+        put("update_later", "Daha Sonra", "Later", "Später");
+        put("update_toast_ready", "Yeni sürüm mevcut: v", "New version available: v", "Neue Version verfügbar: v");
         put("update_up_to_date", "En güncel sürümü kullanıyorsunuz", "You are using the latest version", "Sie nutzen die neueste Version");
         put("update_no_release", "Henüz yayınlanmış GitHub sürümü bulunamadı",
                 "No published GitHub release found yet",

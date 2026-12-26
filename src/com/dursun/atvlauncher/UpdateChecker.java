@@ -37,8 +37,9 @@ public final class UpdateChecker {
 
     static final int MAX_JSON_BYTES = 256 * 1024;
     private static final int MAX_NOTES_CHARS = 220;
-    private static final String FALLBACK_VERSION_NAME = "12.3";
-    private static final long FALLBACK_VERSION_CODE = 17L;
+    public static final long AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L; // 6 hours
+    private static final String FALLBACK_VERSION_NAME = "15.2";
+    private static final long FALLBACK_VERSION_CODE = 25L;
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean CHECK_IN_FLIGHT = new AtomicBoolean(false);
@@ -147,6 +148,28 @@ public final class UpdateChecker {
             } catch (Exception ignored) {}
         }
         return FALLBACK_VERSION_CODE;
+    }
+
+    /**
+     * Returns true if at least AUTO_CHECK_INTERVAL_MS (6h) has elapsed since the last check
+     * (or if no check has run yet / system clock jumped backwards).
+     */
+    public static boolean shouldAutoCheck(long lastCheckMs, long nowMs) {
+        if (nowMs <= 0L) return false;
+        if (lastCheckMs <= 0L || nowMs < lastCheckMs) return true;
+        return (nowMs - lastCheckMs) >= AUTO_CHECK_INTERVAL_MS;
+    }
+
+    /**
+     * Returns true when a release check found a newer OTA-ready version that the user
+     * has not dismissed yet.
+     */
+    public static boolean shouldNotifyUpdate(CheckResult res, String dismissedVersion) {
+        if (res == null || !res.canInAppOta()) return false;
+        String latest = normalizeVersionString(res.latestVersion);
+        if (latest.isEmpty()) return false;
+        String dismissed = normalizeVersionString(dismissedVersion);
+        return !latest.equals(dismissed);
     }
 
     public static void checkLatestRelease(Context ctx, final Callback callback) {
